@@ -242,3 +242,30 @@ for (const [provider, host, model] of [
     } finally { store.close(); }
   });
 }
+
+test("PANT-1567: a new current model id seen after the baseline queues a bake-off due within 24 h", async () => {
+  const store = new StateStore(":memory:");
+  const registry = registryWithLane("claude", "CLAUDE_TOKEN", "sk-ant-fake");
+  const baseline = await refreshModelCatalog(store, registry, fakeFetch({ "api.anthropic.com": claudeModelsResponse() }), () => "2026-11-29T00:00:00.000Z");
+  assert.deepEqual(baseline.bakeoffQueued, [], "the first refresh is a baseline, not news");
+
+  const withNew = claudeModelsResponse();
+  withNew.data.unshift({ id: "claude-fable-5-2", created_at: "2026-11-20T00:00:00Z" });
+  const result = await refreshModelCatalog(store, registry, fakeFetch({ "api.anthropic.com": withNew }), () => "2026-11-30T10:00:00.000Z");
+  assert.deepEqual(result.bakeoffQueued, [{ provider: "claude", model_id: "claude-fable-5-2", due_by: "2026-12-01T10:00:00.000Z" }]);
+  assert.equal(store.getBakeoffTriggers("pending").length, 1);
+
+  const again = await refreshModelCatalog(store, registry, fakeFetch({ "api.anthropic.com": withNew }), () => "2026-11-30T11:00:00.000Z");
+  assert.deepEqual(again.bakeoffQueued, [], "an id already queued is never queued twice");
+  store.close();
+});
+
+test("PANT-1567: a new but stale Gemini id is not queued (the recency heuristic leaves it disabled)", async () => {
+  const store = new StateStore(":memory:");
+  const registry = registryWithLane("gemini", "GEMINI_KEY", "fake");
+  const list = (ids: string[]) => ({ models: ids.map((id) => ({ name: `models/${id}` })) });
+  await refreshModelCatalog(store, registry, fakeFetch({ "generativelanguage": list(["gemini-4-argon"]) }));
+  const result = await refreshModelCatalog(store, registry, fakeFetch({ "generativelanguage": list(["gemini-4-argon", "gemini-3.5-pro", "gemini-4-neon"]) }));
+  assert.deepEqual(result.bakeoffQueued.map((q) => q.model_id), ["gemini-4-neon"]);
+  store.close();
+});

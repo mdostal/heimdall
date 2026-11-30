@@ -10,6 +10,7 @@ import type { LaneStatus } from "../core/status-model.js";
 import type { SignalState } from "../core/signal-state.js";
 import { runRouteCommand, runRouteOutcomeCommand } from "../cli/route-command.js";
 import { runAgentCommand } from "../cli/agent-command.js";
+import { runBakeoffCommand } from "../cli/bakeoff-command.js";
 import { getStatusView, renderStatusText } from "../core/status-view.js";
 
 // PANT-823: getLaneStatuses() always sets signal_state; optional here so a
@@ -61,6 +62,17 @@ if (isMainModule) {
   const args = process.argv.slice(2);
   const command = args[0] && !args[0].startsWith("--") ? args[0] : "lanes";
 
+  // PANT-1567: async, opens its own store only when it needs one.
+  if (command === "bakeoff") {
+    runBakeoffCommand(args.slice(1)).then(
+      (code) => process.exit(code),
+      (error) => {
+        console.error(error instanceof Error ? error.message : String(error));
+        process.exit(1);
+      },
+    );
+  } else {
+
   const store = new StateStore(resolveDefaultDbPath());
   const registry = buildLaneRegistry(process.env, store);
   
@@ -81,5 +93,6 @@ if (isMainModule) {
     }
   } finally {
     store.close();
+  }
   }
 }

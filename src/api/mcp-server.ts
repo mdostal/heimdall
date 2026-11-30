@@ -44,11 +44,13 @@ import {
 } from "./http-server.js";
 import { getActiveRoutingStrategyName, getModelSwapsReport, getRoutingStrategyNames, getScoredRoute, reportRouteOutcome, parseTaskType } from "../core/route-selector.js";
 import { refreshModelCatalog, getModelCatalog, setModelEnabled } from "../core/model-catalog.js";
+import { getModelRole, getModelRoles, installModelRoles } from "../core/model-roles.js";
 import { listLaneModels, setLaneModelEnabled } from "../core/lane-models.js";
 import { getMaxUsageReport, setMaxUsage } from "../core/max-usage.js";
 import { DEFAULT_STATUS_SWAPS, getStatusView } from "../core/status-view.js";
 import { StateStore, resolveDefaultDbPath } from "../core/state-store.js";
 import type { LaneRegistry } from "../core/lane-registry.js";
+import type { JsonValue } from "../core/routing/route-ledger.js";
 
 export const LANES_LIST_TOOL_NAME = "heimdall.lanes.list";
 export const LANES_OVERRIDE_TOOL_NAME = "heimdall.lanes.override";
@@ -67,6 +69,9 @@ export const ROUTE_MODEL_SWAPS_TOOL_NAME = "heimdall.route.modelSwaps";
 export const LANES_MAX_USAGE_GET_TOOL_NAME = "heimdall.lanes.maxUsage.get";
 export const STATUS_TOOL_NAME = "heimdall.status";
 export const LANES_MAX_USAGE_SET_TOOL_NAME = "heimdall.lanes.maxUsage.set";
+export const MODEL_ROLES_LIST_TOOL_NAME = "heimdall.modelRoles.list";
+export const MODEL_ROLES_GET_TOOL_NAME = "heimdall.modelRoles.get";
+export const BAKEOFF_STATUS_TOOL_NAME = "heimdall.bakeoff.status";
 
 const DEFAULT_ENV_FILE_PATH = ".env";
 
@@ -188,6 +193,27 @@ export function listLaneToolsDescriptor() {
       },
     },
     {
+      name: MODEL_ROLES_LIST_TOOL_NAME,
+      description:
+        "Which model runs each role (review, research, code_build, captions_judging, vision, image, tts, fast), with its challengers, from Heimdall's role table (config/model-roles.yaml, re-evaluated by the weekly bake-off). Read this instead of hardcoding a model id.",
+      inputSchema: { type: "object" as const, properties: {} },
+    },
+    {
+      name: MODEL_ROLES_GET_TOOL_NAME,
+      description: "The model that currently runs one role, with its challengers and notes. Unknown role returns the list of known roles.",
+      inputSchema: {
+        type: "object" as const,
+        properties: { role: { type: "string" as const, description: "Role name, e.g. 'review' or 'fast'." } },
+        required: ["role"],
+      },
+    },
+    {
+      name: BAKEOFF_STATUS_TOOL_NAME,
+      description:
+        "Model bake-off state: pending triggers (new gateway model ids the recency heuristic saw, due for a bake-off within 24 h) and recent bake-off runs with their report path and summary.",
+      inputSchema: { type: "object" as const, properties: {} },
+    },
+    {
       name: MODELS_REFRESH_TOOL_NAME,
       description:
         "Fetch each configured lane's provider's live model list and update the local catalog. Newly-seen models get a default enabled/disabled state (recency heuristic); previously-seen models' enabled state is never touched by a refresh.",
@@ -229,13 +255,21 @@ export function listLaneToolsDescriptor() {
     {
       name: ROUTE_REPORT_OUTCOME_TOOL_NAME,
       description:
-        "Report what actually happened with a routing decision returned by route_selection/POST /route — closes the loop the decision ledger was designed for.",
+        "Report what actually happened with a routing decision returned by route_selection/POST /route — closes the loop the decision ledger was designed for. The weekly model bake-off (`heimdall bakeoff field`) reads outcome plus metadata.model, latency_ms, review_agreement and rerun_count per model and task type.",
       inputSchema: {
         type: "object" as const,
         properties: {
           decision_id: { type: "string" as const, description: "The decision_id returned by route_selection." },
-          outcome: { type: "string" as const, description: "Free-form outcome label, e.g. 'success' or 'failure'." },
+          outcome: {
+            type: "string" as const,
+            description: "Outcome label. The bake-off counts pass/success/ok/merged/approved as a pass and fail/failure/error/rejected/reverted/timeout as a fail.",
+          },
           actual_cost: { type: "number" as const },
+          metadata: {
+            type: "object" as const,
+            description:
+              "Optional facts about the run: model (the model id that actually answered), latency_ms (number), review_agreement (boolean: did review agree with the result), rerun_count (number), role. Prompt/content keys are dropped.",
+          },
         },
         required: ["decision_id"],
       },
@@ -347,6 +381,12 @@ export function callModelsListTool(store: StateStore, args: unknown) {
   return textResult(getModelCatalog(store, provider));
 }
 
+export function callModelRolesGetTool(store: StateStore, args: unknown) {
+  const input = (args ?? {}) as { role?: unknown };
+  const result = getModelRole(store, typeof input.role === "string" ? input.role : "");
+  return textResult(result.ok ? result.role : { error: result.error, known: result.known });
+}
+
 export function callModelsRefreshTool(store: StateStore, registry: LaneRegistry, fetchImpl?: typeof fetch) {
   return refreshModelCatalog(store, registry, fetchImpl).then((result) => textResult(result));
 }
@@ -402,14 +442,19 @@ export function callMaxUsageSetTool(registry: LaneRegistry, store: StateStore, a
 }
 
 export function callRouteReportOutcomeTool(args: unknown) {
-  const input = (args ?? {}) as { decision_id?: unknown; outcome?: unknown; actual_cost?: unknown };
+  const input = (args ?? {}) as { decision_id?: unknown; outcome?: unknown; actual_cost?: unknown; metadata?: unknown };
   const decisionId = typeof input.decision_id === "string" ? input.decision_id : "";
   if (!decisionId) {
     return textResult({ ok: false, error: "invalid_request", required: ["decision_id"] });
   }
   const outcome = typeof input.outcome === "string" ? input.outcome : undefined;
   const actualCost = typeof input.actual_cost === "number" ? input.actual_cost : undefined;
-  return textResult(reportRouteOutcome({ decisionId, outcome, actualCost }));
+  // PANT-1567: metadata was dropped here, so MCP callers could never report model/latency/agreement.
+  const metadata =
+    typeof input.metadata === "object" && input.metadata !== null && !Array.isArray(input.metadata)
+      ? (input.metadata as Record<string, JsonValue>)
+      : undefined;
+  return textResult(reportRouteOutcome({ decisionId, outcome, actualCost, metadata }));
 }
 
 /**
@@ -439,6 +484,9 @@ export function buildToolDispatch(
     [MODELS_LIST_TOOL_NAME]: (args) => callModelsListTool(store, args),
     [MODELS_REFRESH_TOOL_NAME]: () => callModelsRefreshTool(store, registry, fetchImpl),
     [MODELS_SET_ENABLED_TOOL_NAME]: (args) => callModelsSetEnabledTool(store, args),
+    [MODEL_ROLES_LIST_TOOL_NAME]: () => textResult({ roles: getModelRoles(store) }),
+    [MODEL_ROLES_GET_TOOL_NAME]: (args) => callModelRolesGetTool(store, args),
+    [BAKEOFF_STATUS_TOOL_NAME]: () => textResult({ triggers: store.getBakeoffTriggers(), runs: store.getBakeoffRuns() }),
     [ROUTE_SELECTION_TOOL_NAME]: (args) => callRouteSelectionTool(registry, store, args),
     [ROUTE_REPORT_OUTCOME_TOOL_NAME]: (args) => callRouteReportOutcomeTool(args),
     [ROUTE_MODEL_SWAPS_TOOL_NAME]: (args) => callRouteModelSwapsTool(store, args),
@@ -490,6 +538,7 @@ const isMainModule =
 if (isMainModule) {
   const store = new StateStore(resolveDefaultDbPath());
   const registry = buildLaneRegistry(process.env, store);
+  installModelRoles(store); // PANT-1567: the role table, readable via heimdall.modelRoles.*
   const server = createMcpServer(registry, store);
   const transport = new StdioServerTransport();
   await server.connect(transport);

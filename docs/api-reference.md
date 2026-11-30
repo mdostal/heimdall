@@ -214,6 +214,9 @@ Alerts are evaluated on every limit change and every `HEIMDALL_ALERT_EVAL_INTERV
 | `GET` | `/models` | List known models, optionally filtered by provider. |
 | `POST` | `/models/refresh` | Refresh the model catalog from provider APIs. |
 | `POST` | `/models/:provider/:model` | Enable or disable a specific model. |
+| `GET` | `/model-roles` | Which model runs each role: `{ roles: [{ role, provider, model_id, challengers, bakeoff_task, notes, synced_at }] }`. See [Model roles](model-roles.md). |
+| `GET` | `/model-roles/:role` | One role. 404 `{ ok: false, error: "unknown_role", known }`. |
+| `GET` | `/bakeoff` | Bake-off state: `{ triggers, runs }`. A trigger is a new gateway model id due for a bake-off within 24 h. |
 
 ### Rotation
 
@@ -288,6 +291,9 @@ npx heimdall agent init
 | `heimdall.models.list` | List known models (optionally filter by provider) |
 | `heimdall.models.refresh` | Refresh the model catalog |
 | `heimdall.models.setEnabled` | Enable or disable a specific model |
+| `heimdall.modelRoles.list` | Which model runs each role (same as `GET /model-roles`) |
+| `heimdall.modelRoles.get` | One role (`{ role }`); unknown role returns `{ error: "unknown_role", known }` |
+| `heimdall.bakeoff.status` | Pending bake-off triggers and recent runs (same as `GET /bakeoff`) |
 | `route_selection` | Select the best available lane for a task |
 | `heimdall.route.reportOutcome` | Report the outcome of a routed task |
 

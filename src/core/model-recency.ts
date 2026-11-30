@@ -27,16 +27,35 @@ function topNByCreatedAt(entries: RawModelEntry[], n: number): Set<string> {
 }
 
 // Gemini has no date field — extract the leading generation number from
-// the id (e.g. "gemini-3-pro-preview" -> 3, "gemini-2.5-pro" -> 2.5).
-// Enable every generation at 3.0 or later; generations below 3.0 stay off.
-// Unparseable ids default to included (safe-open).
-const GEMINI_GENERATION_RE = /^gemini-(\d+(?:\.\d+)?)/;
+// the id (e.g. "gemini-3.8-flash" -> 3.8, "google/gemini-4-neon" -> 4).
+//
+// PANT-1567 currency floor (founder, 2026-11-30): Gemini 3.x is acceptable
+// only for flash roles and never below 3.8; every other Gemini id must be
+// generation 4 or later. The same predicate gates the recency default here
+// AND the per-role model table (model-roles.ts), so "what Heimdall enables
+// by default" and "what a role may be assigned" can never drift apart.
+// Ids that don't carry a gemini-N generation (gemma, nano-banana, an
+// unrecognized name) are not Gemini-generation ids and stay safe-open.
+export const GEMINI_GENERATION_RE = /^(?:google\/)?gemini-(\d+(?:\.\d+)?)(?=[-:]|$)/;
+export const GEMINI_FLASH_FLOOR = 3.8;
+export const GEMINI_GENERAL_FLOOR = 4;
+
+export function geminiGeneration(modelId: string): number | null {
+  const match = modelId.match(GEMINI_GENERATION_RE);
+  return match ? Number(match[1]) : null;
+}
+
+/** True when `modelId` is a Gemini id older than the currency floor. Non-Gemini ids are never stale. */
+export function isStaleGeminiId(modelId: string): boolean {
+  const generation = geminiGeneration(modelId);
+  if (generation === null) return false;
+  if (generation >= GEMINI_GENERAL_FLOOR) return false;
+  const isFlash = /-flash(?:[-:]|$)/.test(modelId);
+  return !(isFlash && generation >= GEMINI_FLASH_FLOOR);
+}
 
 function geminiDefaults(entries: RawModelEntry[]): Set<string> {
-  return new Set(entries.filter((entry) => {
-    const match = entry.id.match(GEMINI_GENERATION_RE);
-    return !match || Number(match[1]) >= 3;
-  }).map((entry) => entry.id));
+  return new Set(entries.filter((entry) => !isStaleGeminiId(entry.id)).map((entry) => entry.id));
 }
 
 export function defaultEnabledModelIds(provider: string, entries: RawModelEntry[]): Set<string> {
@@ -59,10 +78,7 @@ export function defaultEnabledModelIds(provider: string, entries: RawModelEntry[
   }
 
   if (provider === "openrouter" || provider === "grok") {
-    return new Set(entries.filter((entry) => {
-      const match = entry.id.replace(/^google\//, "").match(GEMINI_GENERATION_RE);
-      return !match || Number(match[1]) >= 3;
-    }).map((entry) => entry.id));
+    return geminiDefaults(entries);
   }
 
   // An ungated/unrecognized provider reaching this function is not

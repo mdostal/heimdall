@@ -18,6 +18,7 @@ nav_order: 1
 | [API Reference](api-reference.md) | HTTP, MCP, and CLI surfaces |
 | [Operations Guide](operations.md) | Production, logging, metrics, autopilot |
 | [Troubleshooting](troubleshooting.md) | Common failures, diagnostics |
+| [Model roles and bake-off](model-roles.md) | Which model runs each role, and the weekly re-evaluation |
 
 ## Background reading
 

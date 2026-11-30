@@ -179,6 +179,46 @@ const SENSITIVE_KEYS = new Set([
   "tokens",
 ]);
 
+const DECISION_SELECT = `SELECT
+   d.decision_id,
+   d.request_summary,
+   d.candidate_scores,
+   d.result,
+   d.chosen_lane,
+   d.policy_version,
+   d.heuristic,
+   d.experiment_arm,
+   d.recorded_at,
+   o.outcome,
+   o.actual_cost,
+   o.metadata,
+   o.reported_at
+ FROM routing_decisions d
+ LEFT JOIN routing_outcomes o ON o.decision_id = d.decision_id`;
+
+function decisionEntryFromRow(row: DecisionRow): RouteDecisionEntry {
+  return {
+    decisionId: row.decision_id,
+    requestSummary: parseJson(row.request_summary) as JsonObject,
+    candidateScores: parseJson(row.candidate_scores) as unknown as CandidateScore[],
+    result: row.result,
+    chosenLane: row.chosen_lane,
+    policyVersion: row.policy_version,
+    heuristic: row.heuristic,
+    experimentArm: row.experiment_arm,
+    recordedAt: row.recorded_at,
+    outcome:
+      row.reported_at === null
+        ? null
+        : {
+            outcome: row.outcome,
+            actualCost: row.actual_cost,
+            metadata: parseJson(row.metadata ?? "{}") as JsonObject,
+            reportedAt: row.reported_at,
+          },
+  };
+}
+
 export class RouteLedger {
   private readonly db: DatabaseSync;
   private readonly ownsDatabase: boolean;
@@ -253,49 +293,20 @@ export class RouteLedger {
 
   getDecision(decisionId: string): RouteDecisionEntry | null {
     const row = this.db
-      .prepare(
-        `SELECT
-           d.decision_id,
-           d.request_summary,
-           d.candidate_scores,
-           d.result,
-           d.chosen_lane,
-           d.policy_version,
-           d.heuristic,
-           d.experiment_arm,
-           d.recorded_at,
-           o.outcome,
-           o.actual_cost,
-           o.metadata,
-           o.reported_at
-         FROM routing_decisions d
-         LEFT JOIN routing_outcomes o ON o.decision_id = d.decision_id
-         WHERE d.decision_id = ?`,
-      )
+      .prepare(`${DECISION_SELECT} WHERE d.decision_id = ?`)
       .get(decisionId) as unknown as DecisionRow | undefined;
+    return row ? decisionEntryFromRow(row) : null;
+  }
 
-    if (!row) return null;
-
-    return {
-      decisionId: row.decision_id,
-      requestSummary: parseJson(row.request_summary) as JsonObject,
-      candidateScores: parseJson(row.candidate_scores) as unknown as CandidateScore[],
-      result: row.result,
-      chosenLane: row.chosen_lane,
-      policyVersion: row.policy_version,
-      heuristic: row.heuristic,
-      experimentArm: row.experiment_arm,
-      recordedAt: row.recorded_at,
-      outcome:
-        row.reported_at === null
-          ? null
-          : {
-              outcome: row.outcome,
-              actualCost: row.actual_cost,
-              metadata: parseJson(row.metadata ?? "{}") as JsonObject,
-              reportedAt: row.reported_at,
-            },
-    };
+  /**
+   * PANT-1567: every decision recorded at or after `sinceIso` (oldest first), with its outcome
+   * when one was reported. The weekly bake-off reads model/lane/task outcomes from here.
+   */
+  listDecisionsSince(sinceIso: string, limit: number = 100_000): RouteDecisionEntry[] {
+    const rows = this.db
+      .prepare(`${DECISION_SELECT} WHERE d.recorded_at >= ? ORDER BY d.recorded_at ASC LIMIT ?`)
+      .all(sinceIso, limit) as unknown as DecisionRow[];
+    return rows.map(decisionEntryFromRow);
   }
 
   /** hdl-ot-03: grouped decision counts by result ("lane" | "no_route") — used by GET /metrics. */

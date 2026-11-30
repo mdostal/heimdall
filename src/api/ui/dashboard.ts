@@ -554,7 +554,7 @@ export function renderDashboardHtml(activeTheme: string = "mission-control", age
         <input type="text" name="provider" placeholder="provider (e.g. gemini)" required>
       </div>
       <div class="row">
-        <input type="text" name="model" placeholder="model (e.g. gemini-3-pro)" required>
+        <input type="text" name="model" placeholder="model (e.g. gemini-4-neon)" required>
         <input type="password" name="token" placeholder="token" required>
         <button type="submit">Add lane</button>
       </div>

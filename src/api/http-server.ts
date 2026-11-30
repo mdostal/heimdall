@@ -50,6 +50,7 @@ import { createRequire } from "node:module";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { refreshModelCatalog, getModelCatalog, setModelEnabled } from "../core/model-catalog.js";
+import { getModelRole, getModelRoles } from "../core/model-roles.js";
 import { NoHealthyAccountsAvailableError, type RotationController } from "../core/rotation-controller.js";
 import { renderMetrics } from "./metrics.js";
 import { evaluateReadiness, resolveReadinessStalenessMs } from "./readiness.js";
@@ -1492,6 +1493,33 @@ export function createHttpServer(
       const provider = url.searchParams.get("provider") ?? undefined;
       res.writeHead(200, { "content-type": "application/json" });
       res.end(JSON.stringify(getModelCatalog(store, provider)));
+      return;
+    }
+
+    // PANT-1567: which model runs each role (config/model-roles.yaml, synced
+    // into the store at startup), and the bake-off triggers/runs behind it.
+    if (req.method === "GET" && req.url?.startsWith("/model-roles")) {
+      const path = new URL(req.url, "http://localhost").pathname;
+      if (path === "/model-roles") {
+        res.writeHead(200, { "content-type": "application/json" });
+        res.end(JSON.stringify({ roles: getModelRoles(store) }));
+        return;
+      }
+      const match = /^\/model-roles\/([\w-]+)$/.exec(path);
+      const result = match ? getModelRole(store, match[1]) : null;
+      if (!result || !result.ok) {
+        res.writeHead(404, { "content-type": "application/json" });
+        res.end(JSON.stringify(result ?? { error: "not_found" }));
+        return;
+      }
+      res.writeHead(200, { "content-type": "application/json" });
+      res.end(JSON.stringify(result.role));
+      return;
+    }
+
+    if (req.method === "GET" && (req.url === "/bakeoff" || req.url?.startsWith("/bakeoff?"))) {
+      res.writeHead(200, { "content-type": "application/json" });
+      res.end(JSON.stringify({ triggers: store.getBakeoffTriggers(), runs: store.getBakeoffRuns() }));
       return;
     }
 

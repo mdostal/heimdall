@@ -19,6 +19,7 @@ import {
   endEventStreams,
 } from "./http-server.js";
 import { LaneRegistry } from "../core/lane-registry.js";
+import { loadModelRoles, syncModelRolesToStore } from "../core/model-roles.js";
 import { StateStore } from "../core/state-store.js";
 import { EnvCredentialSource } from "../core/credential-source.js";
 import { LANE_STATUS_VALUES, SIGNAL_SOURCES } from "../core/status-model.js";
@@ -3866,6 +3867,31 @@ test("PANT-1326: GET /status reports limits, models, mode and swaps; GET /events
     controller.abort();
     endEventStreams(server);
     await new Promise<void>((resolve) => server.close(() => resolve()));
+    store.close();
+  }
+});
+
+test("PANT-1567: GET /model-roles, /model-roles/:role (404 unknown_role) and /bakeoff", async () => {
+  const registry = registryWithOneConfiguredLane();
+  const store = new StateStore(":memory:");
+  syncModelRolesToStore(store, loadModelRoles(path.resolve("config/model-roles.yaml")));
+  store.enqueueBakeoffTrigger("openrouter", "google/gemini-5-test", "2026-11-30T00:00:00Z", "2026-12-01T00:00:00Z");
+  const server = createHttpServer(registry, store);
+  await new Promise<void>((resolve) => server.listen(0, resolve));
+  const { port } = server.address() as AddressInfo;
+  try {
+    const all = await (await fetch(`http://localhost:${port}/model-roles`)).json();
+    assert.ok(all.roles.some((r: { role: string }) => r.role === "review"));
+    const review = await (await fetch(`http://localhost:${port}/model-roles/review`)).json();
+    assert.equal(review.role, "review");
+    const missing = await fetch(`http://localhost:${port}/model-roles/nope`);
+    assert.equal(missing.status, 404);
+    assert.equal((await missing.json()).error, "unknown_role");
+    const bakeoff = await (await fetch(`http://localhost:${port}/bakeoff`)).json();
+    assert.equal(bakeoff.triggers[0].model_id, "google/gemini-5-test");
+    assert.deepEqual(bakeoff.runs, []);
+  } finally {
+    server.close();
     store.close();
   }
 });
