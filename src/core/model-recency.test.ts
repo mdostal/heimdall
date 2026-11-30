@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { defaultEnabledModelIds } from "./model-recency.js";
+import { defaultEnabledModelIds, isStaleGeminiId } from "./model-recency.js";
 import type { RawModelEntry } from "./signal-sources/model-list/claude.js";
 
 function entry(id: string, createdAt: string | null): RawModelEntry {
@@ -42,23 +42,26 @@ test("kimi: createdAt present -> behaves like the claude/codex top-N case", () =
   assert.ok(enabled.has("kimi-7"));
 });
 
-test("gemini: every generation at 3.0 or later is enabled, while 2.5 stays disabled", () => {
+test("gemini (PANT-1567): 4+ enabled for every role, 3.x only for flash at 3.8 or later", () => {
   const entries = [
     entry("gemini-2.5-pro", null),
     entry("gemini-2.5-flash", null),
     entry("gemini-3-pro-preview", null),
     entry("gemini-3-flash-preview", null),
-    entry("gemini-4-pro", null),
+    entry("gemini-3.7-flash", null),
+    entry("gemini-3.8-flash", null),
+    entry("gemini-3.8-flash-tts", null),
+    entry("gemini-3.8-live", null),
+    entry("gemini-4-neon", null),
   ];
   const enabled = defaultEnabledModelIds("gemini", entries);
-  assert.deepEqual([...enabled].sort(), ["gemini-3-flash-preview", "gemini-3-pro-preview", "gemini-4-pro"]);
-  assert.ok(!enabled.has("gemini-2.5-pro"), "generations below 3.0 must stay disabled");
+  assert.deepEqual([...enabled].sort(), ["gemini-3.8-flash", "gemini-3.8-flash-tts", "gemini-4-neon"]);
 });
 
 test("gemini: an id that doesn't match the generation pattern defaults to INCLUDED, not silently excluded", () => {
-  const entries = [entry("gemini-3-pro-preview", null), entry("some-unrecognized-model-name", null)];
+  const entries = [entry("gemini-4-neon", null), entry("some-unrecognized-model-name", null)];
   const enabled = defaultEnabledModelIds("gemini", entries);
-  assert.ok(enabled.has("gemini-3-pro-preview"));
+  assert.ok(enabled.has("gemini-4-neon"));
   assert.ok(enabled.has("some-unrecognized-model-name"), "unparseable ids must default to included (safe-open)");
 });
 
@@ -69,11 +72,21 @@ test("an empty entries array for any provider returns an empty set without throw
   assert.deepEqual(defaultEnabledModelIds("codex", []), new Set());
 });
 
-test("Gemini below 3.0 stays disabled even when no newer generation is listed", () => {
+test("stale Gemini stays disabled even when no newer generation is listed (gemini + openrouter)", () => {
   assert.equal(defaultEnabledModelIds("gemini", [entry("gemini-2.5-pro", null)]).size, 0);
   const enabled = defaultEnabledModelIds("openrouter", [
     entry("google/gemini-2.5-pro", null), entry("google/gemini-3-pro", null),
+    entry("google/gemini-3.8-flash:batch", null), entry("google/gemini-4-neon", null),
     entry("anthropic/claude-sonnet-4", null),
   ]);
-  assert.deepEqual([...enabled], ["google/gemini-3-pro", "anthropic/claude-sonnet-4"]);
+  assert.deepEqual([...enabled], ["google/gemini-3.8-flash:batch", "google/gemini-4-neon", "anthropic/claude-sonnet-4"]);
+});
+
+test("isStaleGeminiId: the PANT-1567 floor, and non-Gemini ids are never stale", () => {
+  for (const id of ["gemini-2.5-pro", "gemini-3-pro-preview", "gemini-3.1-pro-preview", "gemini-3.7-flash", "google/gemini-2.5-flash", "gemini-3.8-pro"]) {
+    assert.equal(isStaleGeminiId(id), true, id);
+  }
+  for (const id of ["gemini-4-neon", "google/gemini-4-argon:batch", "gemini-3.8-flash", "gemini-3.8-flash-lite-tts", "gemini-nano-banana-2.1", "gemma-4-31b-it", "claude-opus-5-5"]) {
+    assert.equal(isStaleGeminiId(id), false, id);
+  }
 });
