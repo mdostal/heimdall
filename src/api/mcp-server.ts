@@ -50,6 +50,7 @@ import { getMaxUsageReport, setMaxUsage } from "../core/max-usage.js";
 import { DEFAULT_STATUS_SWAPS, getStatusView } from "../core/status-view.js";
 import { StateStore, resolveDefaultDbPath } from "../core/state-store.js";
 import type { LaneRegistry } from "../core/lane-registry.js";
+import type { JsonValue } from "../core/routing/route-ledger.js";
 
 export const LANES_LIST_TOOL_NAME = "heimdall.lanes.list";
 export const LANES_OVERRIDE_TOOL_NAME = "heimdall.lanes.override";
@@ -254,13 +255,21 @@ export function listLaneToolsDescriptor() {
     {
       name: ROUTE_REPORT_OUTCOME_TOOL_NAME,
       description:
-        "Report what actually happened with a routing decision returned by route_selection/POST /route — closes the loop the decision ledger was designed for.",
+        "Report what actually happened with a routing decision returned by route_selection/POST /route — closes the loop the decision ledger was designed for. The weekly model bake-off (`heimdall bakeoff field`) reads outcome plus metadata.model, latency_ms, review_agreement and rerun_count per model and task type.",
       inputSchema: {
         type: "object" as const,
         properties: {
           decision_id: { type: "string" as const, description: "The decision_id returned by route_selection." },
-          outcome: { type: "string" as const, description: "Free-form outcome label, e.g. 'success' or 'failure'." },
+          outcome: {
+            type: "string" as const,
+            description: "Outcome label. The bake-off counts pass/success/ok/merged/approved as a pass and fail/failure/error/rejected/reverted/timeout as a fail.",
+          },
           actual_cost: { type: "number" as const },
+          metadata: {
+            type: "object" as const,
+            description:
+              "Optional facts about the run: model (the model id that actually answered), latency_ms (number), review_agreement (boolean: did review agree with the result), rerun_count (number), role. Prompt/content keys are dropped.",
+          },
         },
         required: ["decision_id"],
       },
@@ -433,14 +442,19 @@ export function callMaxUsageSetTool(registry: LaneRegistry, store: StateStore, a
 }
 
 export function callRouteReportOutcomeTool(args: unknown) {
-  const input = (args ?? {}) as { decision_id?: unknown; outcome?: unknown; actual_cost?: unknown };
+  const input = (args ?? {}) as { decision_id?: unknown; outcome?: unknown; actual_cost?: unknown; metadata?: unknown };
   const decisionId = typeof input.decision_id === "string" ? input.decision_id : "";
   if (!decisionId) {
     return textResult({ ok: false, error: "invalid_request", required: ["decision_id"] });
   }
   const outcome = typeof input.outcome === "string" ? input.outcome : undefined;
   const actualCost = typeof input.actual_cost === "number" ? input.actual_cost : undefined;
-  return textResult(reportRouteOutcome({ decisionId, outcome, actualCost }));
+  // PANT-1567: metadata was dropped here, so MCP callers could never report model/latency/agreement.
+  const metadata =
+    typeof input.metadata === "object" && input.metadata !== null && !Array.isArray(input.metadata)
+      ? (input.metadata as Record<string, JsonValue>)
+      : undefined;
+  return textResult(reportRouteOutcome({ decisionId, outcome, actualCost, metadata }));
 }
 
 /**

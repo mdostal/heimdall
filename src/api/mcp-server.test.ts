@@ -152,6 +152,21 @@ test("hdl-rof-02: callRouteReportOutcomeTool closes the loop for a real decision
   store.close();
 });
 
+test("PANT-1567: callRouteReportOutcomeTool accepts bake-off metadata (model, latency_ms, review_agreement, rerun_count)", () => {
+  const registry = registryWithOneConfiguredLane();
+  const store = new StateStore(":memory:");
+  const decisionId = JSON.parse(callRouteSelectionTool(registry, store, { task_id: "t-mcp-meta", task_type: "review" }).content[0].text).decision_id;
+  const payload = JSON.parse(
+    callRouteReportOutcomeTool({
+      decision_id: decisionId,
+      outcome: "pass",
+      metadata: { model: "google/gemini-4-neon", latency_ms: 1200, review_agreement: true, rerun_count: 0 },
+    }).content[0].text,
+  );
+  assert.deepEqual(payload, { ok: true });
+  store.close();
+});
+
 test("hdl-rof-02: callRouteReportOutcomeTool returns structured unknown_decision for an unrecognized id, never throws", () => {
   const result = callRouteReportOutcomeTool({ decision_id: "never-existed" });
   const payload = JSON.parse(result.content[0].text);
