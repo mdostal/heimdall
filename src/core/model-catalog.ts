@@ -29,7 +29,12 @@ const GATED_PROVIDER_LIST_FNS: Record<string, ModelListFn> = {
 export interface RefreshModelCatalogResult {
   providersRefreshed: string[];
   modelsSeen: number;
+  /** PANT-1567: newly-seen model ids queued for a bake-off within 24 h. */
+  bakeoffQueued: Array<{ provider: string; model_id: string; due_by: string }>;
 }
+
+/** PANT-1567: a new model id on the gateway owes a bake-off within this window. */
+export const BAKEOFF_TRIGGER_WINDOW_MS = 24 * 60 * 60 * 1000;
 
 /**
  * Fetches each configured lane's provider's live model list (deduped by
@@ -54,6 +59,7 @@ export async function refreshModelCatalog(
   const seenCredentials = new Set<string>();
   const providersRefreshed: string[] = [];
   let modelsSeen = 0;
+  const bakeoffQueued: RefreshModelCatalogResult["bakeoffQueued"] = [];
 
   for (const lane of registry.list()) {
     const listFn = GATED_PROVIDER_LIST_FNS[lane.provider];
@@ -97,11 +103,25 @@ export async function refreshModelCatalog(
       });
     }
 
+    // PANT-1567: hook into the recency heuristic. A genuinely new id that
+    // the heuristic counts as current (default-enabled) queues a bake-off.
+    // The very first refresh of a provider (empty catalog) is a baseline,
+    // not news: queueing the whole list would trigger a pointless run.
+    if (existing.size > 0) {
+      const dueBy = new Date(Date.parse(seenAt) + BAKEOFF_TRIGGER_WINDOW_MS).toISOString();
+      for (const entry of newEntries) {
+        if (!defaults.has(entry.id)) continue;
+        if (store.enqueueBakeoffTrigger(lane.provider, entry.id, seenAt, dueBy)) {
+          bakeoffQueued.push({ provider: lane.provider, model_id: entry.id, due_by: dueBy });
+        }
+      }
+    }
+
     providersRefreshed.push(lane.provider);
     modelsSeen += entries.length;
   }
 
-  return { providersRefreshed, modelsSeen };
+  return { providersRefreshed, modelsSeen, bakeoffQueued };
 }
 
 export function getModelCatalog(store: StateStore, provider?: string): ModelCatalogEntry[] {
