@@ -6,7 +6,7 @@
 
 import { currencyViolation, type ModelRoleConfig, type ModelRoleName, type ModelRolesFile, type BakeoffTaskKind } from "../model-roles.js";
 import type { CompleteFn, CompletionResult } from "./gateway.js";
-import { JUDGE_SYSTEM, TASK_MAX_TOKENS, TASK_SYSTEM, judgeUserPrompt, parseJudgeScore, parseReviewVerdict, taskUserPrompt } from "./prompts.js";
+import { JUDGE_SYSTEM, TASK_MAX_TOKENS, TASK_REASONING_TOKENS, TASK_SYSTEM, judgeUserPrompt, parseJudgeScore, parseReviewVerdict, taskUserPrompt } from "./prompts.js";
 import type { BakeoffSample, ReviewVerdict, SampleSet } from "./samples.js";
 import { decideRole, type CandidateStats, type RoleDecision } from "./verdict.js";
 
@@ -153,6 +153,7 @@ export async function runBakeoff(options: RunBakeoffOptions): Promise<BakeoffRes
           system: TASK_SYSTEM[sample.kind],
           user: taskUserPrompt(sample),
           maxTokens: TASK_MAX_TOKENS[sample.kind],
+          reasoningTokens: TASK_REASONING_TOKENS[sample.kind],
         });
         candidateSpendUsd += answer.costUsd;
         const base = { sampleId: sample.id, costUsd: answer.costUsd, latencyMs: answer.latencyMs };

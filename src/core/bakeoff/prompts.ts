@@ -30,6 +30,17 @@ export const TASK_MAX_TOKENS: Record<BakeoffTaskKind, number> = {
   captions: 1500,
 };
 
+/**
+ * Thinking budget per kind, on top of TASK_MAX_TOKENS. A 4k budget left
+ * fable-5.2 out of tokens on 5 of 6 real PR reviews (finish_reason length);
+ * a model must not lose a bake-off for running out of room to think.
+ */
+export const TASK_REASONING_TOKENS: Record<BakeoffTaskKind, number> = {
+  review: 16000,
+  research: 16000,
+  captions: 6000,
+};
+
 export function taskUserPrompt(sample: BakeoffSample): string {
   return `# ${sample.title}\n\n${sample.input}`;
 }
