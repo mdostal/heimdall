@@ -2,7 +2,7 @@
 //
 //   heimdall bakeoff collect --out samples.json [--days 7] [--max-review 4] [--max-research 3] [--max-captions 3]
 //   heimdall bakeoff run --samples samples.json [--out docs/bakeoffs/YYYY-MM-DD.md] [--json result.json]
-//                        [--reason "weekly"] [--only review,research] [--triggered] [--record] [--propose]
+//                        [--reason "weekly"] [--only review,research] [--triggered] [--record] [--propose] [--public]
 //   heimdall bakeoff propose --result result.json --report docs/bakeoffs/YYYY-MM-DD.md
 //
 // `run` needs OPENROUTER_API_KEY (or HEIMDALL_BAKEOFF_API_KEY with
@@ -102,7 +102,8 @@ export async function runBakeoffCommand(args: string[], runner: CommandRunner = 
         log: (message) => console.error(message),
       });
       const out = flag(args, "out") ?? `docs/bakeoffs/${today()}.md`;
-      writeFile(out, renderBakeoffReport(result));
+      // --public: no per-sample judge notes (they quote private PRs); the full JSON is still written to --json.
+      writeFile(out, renderBakeoffReport(result, { includeNotes: !args.includes("--public") }));
       const jsonOut = flag(args, "json") ?? out.replace(/\.md$/, ".json");
       writeFile(jsonOut, `${JSON.stringify(result, null, 2)}\n`);
       const summary = summarizeBakeoff(result);

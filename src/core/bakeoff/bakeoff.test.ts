@@ -110,6 +110,8 @@ test("runBakeoff end to end with a fake gateway: neon wins review, report and pr
   const report = renderBakeoffReport(result);
   assert.match(report, /\| review \| `anthropic\/claude-opus-5.5` \| switch \(PR to dev\)/);
   assert.match(report, /x-ai\/grok-4.7.*\| 3\/3 \|/);
+  assert.match(report, /Judge notes per sample/);
+  assert.doesNotMatch(renderBakeoffReport(result, { includeNotes: false }), /Judge notes per sample|r1:/);
   assert.match(summarizeBakeoff(result), /review: switch -> google\/gemini-4-neon/);
 
   const [change] = roleChangesFrom(result.roles);

@@ -22,7 +22,13 @@ function seconds(ms: number | null): string {
   return ms === null ? "–" : `${(ms / 1000).toFixed(1)}s`;
 }
 
-export function renderBakeoffReport(result: BakeoffResult): string {
+export interface ReportOptions {
+  /** Per-sample judge notes. Off for a report committed to a public repo: notes quote private PRs. */
+  includeNotes?: boolean;
+}
+
+export function renderBakeoffReport(result: BakeoffResult, options: ReportOptions = {}): string {
+  const includeNotes = options.includeNotes ?? true;
   const lines: string[] = [];
   lines.push(`# Model bake-off: ${result.finishedAt.slice(0, 10)}`);
   lines.push("");
@@ -69,6 +75,7 @@ export function renderBakeoffReport(result: BakeoffResult): string {
       lines.push("");
       lines.push(`Not run (currency floor): ${role.skipped.map((s) => `\`${s.model}\``).join(", ")}`);
     }
+    if (!includeNotes) continue;
     lines.push("");
     lines.push("<details><summary>Judge notes per sample</summary>");
     lines.push("");
