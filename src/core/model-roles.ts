@@ -57,7 +57,7 @@ export const DEFAULT_BAKEOFF_RULES: BakeoffRules = {
   tie_band: 0.25,
   cost_ratio: 0.7,
   max_error_rate: 0.1,
-  min_samples: 3,
+  min_samples: 30,
 };
 
 export class ModelRolesConfigError extends Error {}

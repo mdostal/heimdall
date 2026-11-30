@@ -25,6 +25,9 @@ import { loadSampleSet } from "../core/bakeoff/samples.js";
 import { loadModelRoles, resolveDefaultModelRolesPath, MODEL_ROLES, type ModelRoleName } from "../core/model-roles.js";
 import { StateStore, resolveDefaultDbPath } from "../core/state-store.js";
 import { collectSamples, realRunner, type CommandRunner } from "./bakeoff-collect.js";
+import { collectBoard, collectPrFacts, fetchPostOutcomes, readLedger } from "./bakeoff-field.js";
+import { summarizeContent, summarizeLedger, summarizeReviewField, type ScoredPost } from "../core/bakeoff/field.js";
+import { renderFieldReport } from "../core/bakeoff/field-report.js";
 
 /** Review agents whose verdict comments become review samples (auriga-review, auriga-review-gemini, flayr-review). */
 export const DEFAULT_REVIEWER_IDS = [
@@ -137,7 +140,9 @@ export async function runBakeoffCommand(args: string[], runner: CommandRunner = 
     return propose(JSON.parse(readFileSync(resultPath, "utf8")) as BakeoffResult, report, runner);
   }
 
-  console.error("usage: heimdall bakeoff <collect|run|propose> (see src/cli/bakeoff-command.ts)");
+  if (sub === "field") return field(args, runner);
+
+  console.error("usage: heimdall bakeoff <collect|run|propose|field> (see src/cli/bakeoff-command.ts)");
   return 2;
 }
 
@@ -172,5 +177,61 @@ export function propose(result: BakeoffResult, reportPath: string, runner: Comma
   if (pr.status !== 0 && needsFounder) pr = runner.run("gh", prArgs.slice(0, -2)); // label may not exist; the title and body still say it
   if (pr.status !== 0) throw new Error(`gh pr create failed: ${pr.stderr.trim()}`);
   console.log(pr.stdout.trim());
+  return 0;
+}
+
+/**
+ * `heimdall bakeoff field [--days 14] [--reviewers a,b] [--out docs/bakeoffs/field-<date>.md]
+ *   [--json <file>] [--db <heimdall.db>] [--scored-posts <file>] [--no-board]`
+ * Real outcomes per model and role. The markdown holds aggregates only (public-safe); the JSON
+ * with per-verdict rows (tickets, PR links) goes to --json, by default outside docs/.
+ */
+export async function field(args: string[], runner: CommandRunner): Promise<number> {
+  const now = new Date();
+  const days = Number(flag(args, "days") ?? 14);
+  const from = new Date(now.getTime() - days * 86_400_000).toISOString();
+  const to = now.toISOString();
+  const log = (message: string) => console.error(message);
+  const roles = loadModelRoles(flag(args, "roles") ?? resolveDefaultModelRolesPath());
+  const agentNames: Record<string, string> = {};
+  const agents = runner.run("multica", ["agent", "list", "--output", "json"]);
+  if (agents.status === 0) {
+    try {
+      for (const a of JSON.parse(agents.stdout) as Array<{ id: string; name: string }>) agentNames[a.id] = a.name;
+    } catch {
+      // names are cosmetic; ids are shown instead
+    }
+  }
+
+  let review = null;
+  let reviewRows: unknown[] = [];
+  if (!args.includes("--no-board")) {
+    const board = collectBoard(runner, { reviewerIds: (flag(args, "reviewers") ?? DEFAULT_REVIEWER_IDS.join(",")).split(","), from, to, log });
+    const facts = collectPrFacts(runner, board.verdicts, from, log);
+    const summary = summarizeReviewField(board.runs, board.verdicts, facts);
+    review = { models: summary.models, unparsed: board.unparsed, prsChecked: facts.size };
+    reviewRows = summary.rows;
+  }
+
+  const entries = readLedger(flag(args, "db") ?? resolveDefaultDbPath(), from);
+  const ledger = entries ? summarizeLedger(entries) : null;
+
+  let content = null;
+  const scoredPath = flag(args, "scored-posts");
+  const baseUrl = process.env.FLAYR_API_URL;
+  const apiKey = process.env.FLAYR_API_KEY;
+  if (scoredPath && baseUrl && apiKey) {
+    const scored = JSON.parse(readFileSync(scoredPath, "utf8")) as ScoredPost[];
+    content = summarizeContent(scored, await fetchPostOutcomes(scored, { baseUrl, apiKey, log }));
+  } else if (scoredPath) {
+    log("field: --scored-posts given but FLAYR_API_URL / FLAYR_API_KEY are not set; content skipped");
+  }
+
+  const out = flag(args, "out") ?? `docs/bakeoffs/field-${today()}.md`;
+  writeFile(out, renderFieldReport({ window: { from, to }, generatedAt: to, roles, agentNames, review, ledger, content }));
+  const jsonOut = flag(args, "json") ?? `bakeoff-field-${today()}.json`;
+  writeFile(jsonOut, `${JSON.stringify({ window: { from, to }, review, reviewRows, ledger, content }, null, 2)}\n`);
+  console.log(out);
+  console.log(jsonOut);
   return 0;
 }

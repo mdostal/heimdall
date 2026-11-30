@@ -11,6 +11,14 @@ import { candidatesFor, judgesFor, runBakeoff } from "./runner.js";
 import { parseSampleSet, SampleSetError, type SampleSet } from "./samples.js";
 import { decideRole, type CandidateStats } from "./verdict.js";
 
+// Small fixtures: the decision rules with a 3-sample floor (production is 30, founder 2026-11-30).
+const RULES = { ...DEFAULT_BAKEOFF_RULES, min_samples: 3 };
+
+test("default switch floor is 30 comparable tasks", () => {
+  assert.equal(DEFAULT_BAKEOFF_RULES.min_samples, 30);
+  assert.equal(parseModelRoles(ROLES_YAML).rules.min_samples, 30);
+});
+
 const ROLES_YAML = readFileSync(join(process.cwd(), "config", "model-roles.yaml"), "utf8");
 
 function stats(model: string, meanQuality: number, costPerTask: number, extra: Partial<CandidateStats> = {}): CandidateStats {
@@ -19,24 +27,24 @@ function stats(model: string, meanQuality: number, costPerTask: number, extra: P
 
 test("decideRole: clear quality win that is cheaper switches; pricier needs the founder", () => {
   const holder = stats("h", 7, 0.1);
-  assert.deepEqual(decideRole(holder, [stats("c", 7.6, 0.05)], DEFAULT_BAKEOFF_RULES).decision, "switch");
-  const pricey = decideRole(holder, [stats("c", 7.6, 0.2)], DEFAULT_BAKEOFF_RULES);
+  assert.deepEqual(decideRole(holder, [stats("c", 7.6, 0.05)], RULES).decision, "switch");
+  const pricey = decideRole(holder, [stats("c", 7.6, 0.2)], RULES);
   assert.equal(pricey.decision, "switch_needs_founder");
   assert.equal(pricey.winner, "c");
 });
 
 test("decideRole: inside the margin keeps the holder unless much cheaper at equal quality", () => {
   const holder = stats("h", 7, 0.1);
-  assert.equal(decideRole(holder, [stats("c", 7.4, 0.09)], DEFAULT_BAKEOFF_RULES).decision, "keep");
-  assert.equal(decideRole(holder, [stats("c", 6.8, 0.05)], DEFAULT_BAKEOFF_RULES).decision, "switch");
-  assert.equal(decideRole(holder, [stats("c", 6.5, 0.01)], DEFAULT_BAKEOFF_RULES).decision, "keep");
+  assert.equal(decideRole(holder, [stats("c", 7.4, 0.09)], RULES).decision, "keep");
+  assert.equal(decideRole(holder, [stats("c", 6.8, 0.05)], RULES).decision, "switch");
+  assert.equal(decideRole(holder, [stats("c", 6.5, 0.01)], RULES).decision, "keep");
 });
 
 test("decideRole: error rate, sample count and holder sample count gate the verdict", () => {
   const holder = stats("h", 5, 0.1);
-  assert.equal(decideRole(holder, [stats("c", 9, 0.01, { errors: 2, errorRate: 0.4 })], DEFAULT_BAKEOFF_RULES).decision, "keep");
-  assert.equal(decideRole(holder, [stats("c", 9, 0.01, { scored: 2 })], DEFAULT_BAKEOFF_RULES).decision, "keep");
-  assert.equal(decideRole(stats("h", 5, 0.1, { scored: 1 }), [stats("c", 9, 0.01)], DEFAULT_BAKEOFF_RULES).decision, "no_verdict");
+  assert.equal(decideRole(holder, [stats("c", 9, 0.01, { errors: 2, errorRate: 0.4 })], RULES).decision, "keep");
+  assert.equal(decideRole(holder, [stats("c", 9, 0.01, { scored: 2 })], RULES).decision, "keep");
+  assert.equal(decideRole(stats("h", 5, 0.1, { scored: 1 }), [stats("c", 9, 0.01)], RULES).decision, "no_verdict");
 });
 
 test("prompts: judge JSON and review VERDICT parsing", () => {
@@ -76,7 +84,7 @@ test("candidatesFor applies the currency floor per role", () => {
 });
 
 test("runBakeoff end to end with a fake gateway: neon wins review, report and proposal follow", async () => {
-  const file = parseModelRoles(ROLES_YAML);
+  const file = { ...parseModelRoles(ROLES_YAML), rules: RULES };
   const quality: Record<string, number> = { "google/gemini-4-neon": 9 };
   const calls: CompletionRequest[] = [];
   const complete = async (request: CompletionRequest): Promise<CompletionResult> => {

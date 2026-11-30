@@ -37,7 +37,11 @@ rules:
   # A challenger that fails more than this share of tasks can't win.
   max_error_rate: 0.1
   # Fewer scored tasks than this for a role: report only, no verdict.
-  min_samples: 3
+  # Founder, 2026-11-30 (PANT-1567): never switch a role on fewer than ~30
+  # comparable tasks. A weekly offline run judges a handful of samples per
+  # role, so it reports; a switch needs 30 across accumulated runs or field data
+  # (`heimdall bakeoff field`).
+  min_samples: 30
 
 roles:
   review:
