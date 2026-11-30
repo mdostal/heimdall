@@ -56,10 +56,19 @@ test("collectSamples builds review and research samples from multica + gh output
   const set = collectSamples(runner, {
     days: 7, now, reviewerIds: [reviewer], maxPerKind: { review: 4, research: 3, captions: 3 }, maxIssuePages: 1, maxDiffChars: 1000, log: () => {},
   });
-  assert.deepEqual(set.samples.map((s) => s.id), ["review:PANT-1:r#5", "research:PANT-2"]);
-  const review = set.samples[0];
+  assert.deepEqual(set.samples.map((s) => s.id).sort(), ["research:PANT-2", "review:PANT-1:r#5"]);
+  const review = set.samples.find((s) => s.kind === "review")!;
   assert.equal(review.expected_verdict, "changes");
   assert.match(review.input, /Builder's hand-off\nPR: https:\/\/github.com\/o\/r\/pull\/5/);
   assert.match(review.input, /\+line/);
   assert.ok(!calls.some((c) => c.includes("i3")), "issues outside the window are not read");
+});
+
+test("balanceReviews alternates verdicts and rotates repos", async () => {
+  const { balanceReviews } = await import("./bakeoff-collect.js");
+  const items = [
+    { v: "approve" as const, r: "a", n: 1 }, { v: "approve" as const, r: "a", n: 2 }, { v: "approve" as const, r: "b", n: 3 },
+    { v: "changes" as const, r: "c", n: 4 }, { v: "changes" as const, r: "c", n: 5 },
+  ];
+  assert.deepEqual(balanceReviews(items, (i) => i.v, (i) => i.r).map((i) => i.n), [4, 1, 5, 3, 2]);
 });

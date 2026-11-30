@@ -56,7 +56,7 @@ export function classifyReviewComment(content: string): { verdict: ReviewVerdict
   return { verdict, pr: { owner: match[1], repo: match[2], number: Number(match[3]), url: match[0] } };
 }
 
-export const RESEARCH_TITLE_RE = /\b(research|investigat\w*|compare|comparison|vs\.?|versus|evaluat\w*|options|decision doc|feasibility|audit of|survey|brief)\b/i;
+export const RESEARCH_TITLE_RE = /\b(research|investigat\w*|compare|comparison|vs\.?|versus|evaluat\w*|feasibility|decision doc|trade-?offs?)\b/i;
 export const CAPTIONS_TITLE_RE = /\b(caption|hook|hooks|hook bank|scorecard)\b/i;
 const SCORE_LINE_RE = /\b(?:10|[0-9](?:\.\d)?)\s*\/\s*10\b/g;
 
@@ -66,6 +66,36 @@ export function looksLikeCaptionScoring(content: string): boolean {
 
 function clip(text: string, max: number): string {
   return text.length <= max ? text : `${text.slice(0, max)}\n[... ${text.length - max} more chars]`;
+}
+
+/**
+ * Orders review candidates so verdicts alternate (a run of approvals can't
+ * hide a model that approves everything) and, within a verdict, repos rotate.
+ */
+export function balanceReviews<T>(items: T[], verdictOf: (item: T) => ReviewVerdict, repoOf: (item: T) => string): T[] {
+  const byVerdict = (verdict: ReviewVerdict) => {
+    const queue = items.filter((item) => verdictOf(item) === verdict);
+    const ordered: T[] = [];
+    const seen = new Set<string>();
+    while (queue.length) {
+      const index = queue.findIndex((item) => !seen.has(repoOf(item)));
+      if (index < 0) {
+        seen.clear();
+        continue;
+      }
+      seen.add(repoOf(queue[index]));
+      ordered.push(...queue.splice(index, 1));
+    }
+    return ordered;
+  };
+  const changes = byVerdict("changes");
+  const approve = byVerdict("approve");
+  const out: T[] = [];
+  while (changes.length || approve.length) {
+    if (changes.length) out.push(changes.shift() as T);
+    if (approve.length) out.push(approve.shift() as T);
+  }
+  return out;
 }
 
 export interface CollectOptions {
@@ -136,46 +166,36 @@ export function collectSamples(runner: CommandRunner, options: CollectOptions): 
   const count = { review: 0, research: 0, captions: 0 };
   const reviewers = new Set(options.reviewerIds);
 
+  interface ReviewCandidate {
+    issue: IssueRow;
+    ticket: string;
+    comments: CommentRow[];
+    review: CommentRow;
+    parsed: NonNullable<ReturnType<typeof classifyReviewComment>>;
+  }
+  const reviewCandidates: ReviewCandidate[] = [];
+
   for (const issue of issues) {
-    const full = count.review >= options.maxPerKind.review && count.research >= options.maxPerKind.research && count.captions >= options.maxPerKind.captions;
-    if (full) break;
     const comments = listComments(runner, issue.id).filter((c) => c.created_at >= from && c.created_at <= to);
     if (comments.length === 0) continue;
     const ticket = `Ticket ${issue.identifier}: ${issue.title}\n\n${clip(issue.description ?? "", 6000)}`;
 
-    // review: one sample per issue (its first verdict in the window), so one busy ticket can't dominate.
-    if (count.review < options.maxPerKind.review) {
-      const review = comments.find((c) => reviewers.has(c.author_id) && classifyReviewComment(c.content));
-      const parsed = review ? classifyReviewComment(review.content) : null;
-      if (review && parsed) {
-        const handoff = [...comments].reverse().find((c) => c.created_at < review.created_at && c.author_type === "agent" && !reviewers.has(c.author_id) && c.content.includes(parsed.pr.url));
-        const diff = diffAtReview(runner, parsed.pr, review.created_at, parsed.verdict, options.maxDiffChars);
-        if (diff) {
-          samples.push({
-            id: `review:${issue.identifier}:${parsed.pr.repo}#${parsed.pr.number}`,
-            kind: "review",
-            source: `${issue.identifier} / ${parsed.pr.url}`,
-            title: `Review ${parsed.pr.owner}/${parsed.pr.repo}#${parsed.pr.number} for ${issue.identifier}`,
-            input: `${ticket}\n\n## Builder's hand-off\n${clip(handoff?.content ?? "(none)", 4000)}\n\n## Diff\n${diff}`,
-            reference: review.content,
-            expected_verdict: parsed.verdict,
-          });
-          count.review++;
-        } else {
-          options.log(`[collect] ${issue.identifier}: no diff for ${parsed.pr.url}; skipped`);
-        }
-      }
-    }
+    // review: one candidate per issue (its first verdict in the window), so one busy ticket can't dominate.
+    const review = comments.find((c) => reviewers.has(c.author_id) && classifyReviewComment(c.content));
+    const parsed = review ? classifyReviewComment(review.content) : null;
+    if (review && parsed) reviewCandidates.push({ issue, ticket, comments, review, parsed });
 
-    const assigneeFinal = [...comments].reverse().find((c) => c.author_type === "agent" && c.author_id === issue.assignee_id && c.content.length >= 800);
-    if (count.research < options.maxPerKind.research && RESEARCH_TITLE_RE.test(issue.title) && assigneeFinal && !/^\s*\**\s*(Blocked|Not started)/i.test(assigneeFinal.content)) {
+    // research: the builder's (non-reviewer) last substantial comment. Tickets end
+    // assigned to the review agent, so the assignee is not a reliable author filter.
+    const builderFinal = [...comments].reverse().find((c) => c.author_type === "agent" && !reviewers.has(c.author_id) && c.content.length >= 800);
+    if (count.research < options.maxPerKind.research && RESEARCH_TITLE_RE.test(issue.title) && builderFinal && !/^\s*\**\s*(Blocked|Not started)/i.test(builderFinal.content)) {
       samples.push({
         id: `research:${issue.identifier}`,
         kind: "research",
         source: issue.identifier,
         title: issue.title,
         input: ticket,
-        reference: assigneeFinal.content,
+        reference: builderFinal.content,
       });
       count.research++;
     }
@@ -192,6 +212,27 @@ export function collectSamples(runner: CommandRunner, options: CollectOptions): 
       });
       count.captions++;
     }
+  }
+
+  for (const candidate of balanceReviews(reviewCandidates, (c) => c.parsed.verdict, (c) => c.parsed.pr.repo)) {
+    if (count.review >= options.maxPerKind.review) break;
+    const { issue, ticket, comments, review, parsed } = candidate;
+    const handoff = [...comments].reverse().find((c) => c.created_at < review.created_at && c.author_type === "agent" && !reviewers.has(c.author_id) && c.content.includes(parsed.pr.url));
+    const diff = diffAtReview(runner, parsed.pr, review.created_at, parsed.verdict, options.maxDiffChars);
+    if (!diff) {
+      options.log(`[collect] ${issue.identifier}: no diff for ${parsed.pr.url}; skipped`);
+      continue;
+    }
+    samples.push({
+      id: `review:${issue.identifier}:${parsed.pr.repo}#${parsed.pr.number}`,
+      kind: "review",
+      source: `${issue.identifier} / ${parsed.pr.url}`,
+      title: `Review ${parsed.pr.owner}/${parsed.pr.repo}#${parsed.pr.number} for ${issue.identifier}`,
+      input: `${ticket}\n\n## Builder's hand-off\n${clip(handoff?.content ?? "(none)", 4000)}\n\n## Diff\n${diff}`,
+      reference: review.content,
+      expected_verdict: parsed.verdict,
+    });
+    count.review++;
   }
   options.log(`[collect] samples: ${count.review} review, ${count.research} research, ${count.captions} captions`);
   return { window: { from, to }, collected_at: to, samples };
