@@ -13,6 +13,7 @@
 // heimdall.bakeoff.status show it. `propose` opens one PR against `dev` per
 // run that changes config/model-roles.yaml; a switch that costs more goes in
 // with a founder-approval banner and the `founder-approval` label.
+// HEIMDALL_COMMIT_TRAILERS adds attribution lines to that commit.
 
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
@@ -161,7 +162,9 @@ export function propose(result: BakeoffResult, reportPath: string, runner: Comma
   for (const change of changes) yaml = applyRoleChange(yaml, change);
   writeFileSync(rolesPath, yaml);
   git("add", rolesPath, reportPath);
-  git("commit", "-m", `${title}\n\n${changes.map((c) => `${c.role}: ${c.reason}`).join("\n")}`);
+  // HEIMDALL_COMMIT_TRAILERS (newline-separated) lets the agent running this add its own attribution lines.
+  const trailers = (process.env.HEIMDALL_COMMIT_TRAILERS ?? "").split("\\n").join("\n").trim();
+  git("commit", "-m", `${title}\n\n${changes.map((c) => `${c.role}: ${c.reason}`).join("\n")}\n\nRefs: PANT-1567${trailers ? `\n${trailers}` : ""}`);
   git("push", "-u", "origin", branch);
   const prArgs = ["pr", "create", "--base", "dev", "--head", branch, "--title", title, "--body", proposalBody(changes, reportPath)];
   if (needsFounder) prArgs.push("--label", "founder-approval");

@@ -20,6 +20,7 @@
 import { buildLaneRegistry, createHttpServer, endEventStreams, type RefreshLaneFn } from "./api/http-server.js";
 import type { Server } from "node:http";
 import { StateStore, resolveDefaultDbPath } from "./core/state-store.js";
+import { installModelRoles, resolveDefaultModelRolesPath } from "./core/model-roles.js";
 import type { LaneRegistry } from "./core/lane-registry.js";
 import {
   LanePipeline,
@@ -129,6 +130,9 @@ export function composeService(options: ComposeServiceOptions = {}): ComposedSer
   const dbPath = resolveDefaultDbPath(env);
   const store = new StateStore(dbPath);
   const registry = buildLaneRegistry(env, store);
+  // PANT-1567: sync config/model-roles.yaml into the store so GET
+  // /model-roles and heimdall.modelRoles.* answer "which model runs X".
+  installModelRoles(store, resolveDefaultModelRolesPath(env));
   // heimdall#96: routing decisions/outcomes live in the same DB file as lane
   // state, so they survive a restart and every process sees them.
   useRouteLedgerPath(dbPath);

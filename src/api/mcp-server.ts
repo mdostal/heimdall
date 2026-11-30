@@ -44,6 +44,7 @@ import {
 } from "./http-server.js";
 import { getActiveRoutingStrategyName, getModelSwapsReport, getRoutingStrategyNames, getScoredRoute, reportRouteOutcome, parseTaskType } from "../core/route-selector.js";
 import { refreshModelCatalog, getModelCatalog, setModelEnabled } from "../core/model-catalog.js";
+import { getModelRole, getModelRoles, installModelRoles } from "../core/model-roles.js";
 import { listLaneModels, setLaneModelEnabled } from "../core/lane-models.js";
 import { getMaxUsageReport, setMaxUsage } from "../core/max-usage.js";
 import { DEFAULT_STATUS_SWAPS, getStatusView } from "../core/status-view.js";
@@ -67,6 +68,9 @@ export const ROUTE_MODEL_SWAPS_TOOL_NAME = "heimdall.route.modelSwaps";
 export const LANES_MAX_USAGE_GET_TOOL_NAME = "heimdall.lanes.maxUsage.get";
 export const STATUS_TOOL_NAME = "heimdall.status";
 export const LANES_MAX_USAGE_SET_TOOL_NAME = "heimdall.lanes.maxUsage.set";
+export const MODEL_ROLES_LIST_TOOL_NAME = "heimdall.modelRoles.list";
+export const MODEL_ROLES_GET_TOOL_NAME = "heimdall.modelRoles.get";
+export const BAKEOFF_STATUS_TOOL_NAME = "heimdall.bakeoff.status";
 
 const DEFAULT_ENV_FILE_PATH = ".env";
 
@@ -186,6 +190,27 @@ export function listLaneToolsDescriptor() {
           provider: { type: "string" as const, description: "Optional — filter to one provider (e.g. 'gemini'). Omit for the full catalog." },
         },
       },
+    },
+    {
+      name: MODEL_ROLES_LIST_TOOL_NAME,
+      description:
+        "Which model runs each role (review, research, code_build, captions_judging, vision, image, tts, fast), with its challengers, from Heimdall's role table (config/model-roles.yaml, re-evaluated by the weekly bake-off). Read this instead of hardcoding a model id.",
+      inputSchema: { type: "object" as const, properties: {} },
+    },
+    {
+      name: MODEL_ROLES_GET_TOOL_NAME,
+      description: "The model that currently runs one role, with its challengers and notes. Unknown role returns the list of known roles.",
+      inputSchema: {
+        type: "object" as const,
+        properties: { role: { type: "string" as const, description: "Role name, e.g. 'review' or 'fast'." } },
+        required: ["role"],
+      },
+    },
+    {
+      name: BAKEOFF_STATUS_TOOL_NAME,
+      description:
+        "Model bake-off state: pending triggers (new gateway model ids the recency heuristic saw, due for a bake-off within 24 h) and recent bake-off runs with their report path and summary.",
+      inputSchema: { type: "object" as const, properties: {} },
     },
     {
       name: MODELS_REFRESH_TOOL_NAME,
@@ -347,6 +372,12 @@ export function callModelsListTool(store: StateStore, args: unknown) {
   return textResult(getModelCatalog(store, provider));
 }
 
+export function callModelRolesGetTool(store: StateStore, args: unknown) {
+  const input = (args ?? {}) as { role?: unknown };
+  const result = getModelRole(store, typeof input.role === "string" ? input.role : "");
+  return textResult(result.ok ? result.role : { error: result.error, known: result.known });
+}
+
 export function callModelsRefreshTool(store: StateStore, registry: LaneRegistry, fetchImpl?: typeof fetch) {
   return refreshModelCatalog(store, registry, fetchImpl).then((result) => textResult(result));
 }
@@ -439,6 +470,9 @@ export function buildToolDispatch(
     [MODELS_LIST_TOOL_NAME]: (args) => callModelsListTool(store, args),
     [MODELS_REFRESH_TOOL_NAME]: () => callModelsRefreshTool(store, registry, fetchImpl),
     [MODELS_SET_ENABLED_TOOL_NAME]: (args) => callModelsSetEnabledTool(store, args),
+    [MODEL_ROLES_LIST_TOOL_NAME]: () => textResult({ roles: getModelRoles(store) }),
+    [MODEL_ROLES_GET_TOOL_NAME]: (args) => callModelRolesGetTool(store, args),
+    [BAKEOFF_STATUS_TOOL_NAME]: () => textResult({ triggers: store.getBakeoffTriggers(), runs: store.getBakeoffRuns() }),
     [ROUTE_SELECTION_TOOL_NAME]: (args) => callRouteSelectionTool(registry, store, args),
     [ROUTE_REPORT_OUTCOME_TOOL_NAME]: (args) => callRouteReportOutcomeTool(args),
     [ROUTE_MODEL_SWAPS_TOOL_NAME]: (args) => callRouteModelSwapsTool(store, args),
@@ -490,6 +524,7 @@ const isMainModule =
 if (isMainModule) {
   const store = new StateStore(resolveDefaultDbPath());
   const registry = buildLaneRegistry(process.env, store);
+  installModelRoles(store); // PANT-1567: the role table, readable via heimdall.modelRoles.*
   const server = createMcpServer(registry, store);
   const transport = new StdioServerTransport();
   await server.connect(transport);

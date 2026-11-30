@@ -39,11 +39,16 @@ import {
   ROUTE_MODEL_SWAPS_TOOL_NAME,
   LANES_MAX_USAGE_GET_TOOL_NAME,
   STATUS_TOOL_NAME,
+  MODEL_ROLES_LIST_TOOL_NAME,
+  MODEL_ROLES_GET_TOOL_NAME,
+  BAKEOFF_STATUS_TOOL_NAME,
+  callModelRolesGetTool,
   LANES_MAX_USAGE_SET_TOOL_NAME,
 } from "./mcp-server.js";
 import { getLaneStatuses } from "./http-server.js";
 import { LaneRegistry } from "../core/lane-registry.js";
 import { StateStore } from "../core/state-store.js";
+import { loadModelRoles, syncModelRolesToStore } from "../core/model-roles.js";
 import { EnvCredentialSource } from "../core/credential-source.js";
 import { LANE_STATUS_VALUES } from "../core/status-model.js";
 import { useRouteLedgerPath } from "../core/route-selector.js";
@@ -63,9 +68,9 @@ function tmpEnvPath(): string {
   return path.join(os.tmpdir(), `heimdall-mcp-server-test-${Date.now()}-${Math.random().toString(36).slice(2)}.env`);
 }
 
-test("listLaneToolsDescriptor exposes 17 tools: list, override, setResetAt, add, lanes.models.list/setEnabled, routingStrategy.get/set, models.list/refresh/setEnabled, route_selection, route.reportOutcome (hdl-rof-02), route.modelSwaps (heimdall#142), lanes.maxUsage.get/set (PANT-1325), status (PANT-1326)", () => {
+test("listLaneToolsDescriptor exposes 20 tools: list, override, setResetAt, add, lanes.models.list/setEnabled, routingStrategy.get/set, models.list/refresh/setEnabled, route_selection, route.reportOutcome (hdl-rof-02), route.modelSwaps (heimdall#142), lanes.maxUsage.get/set (PANT-1325), status (PANT-1326), modelRoles.list/get + bakeoff.status (PANT-1567)", () => {
   const tools = listLaneToolsDescriptor();
-  assert.equal(tools.length, 17);
+  assert.equal(tools.length, 20);
   const names = tools.map((t) => t.name);
   assert.deepEqual(
     names.sort(),
@@ -87,6 +92,9 @@ test("listLaneToolsDescriptor exposes 17 tools: list, override, setResetAt, add,
       LANES_MAX_USAGE_GET_TOOL_NAME,
       LANES_MAX_USAGE_SET_TOOL_NAME,
       STATUS_TOOL_NAME,
+      MODEL_ROLES_LIST_TOOL_NAME,
+      MODEL_ROLES_GET_TOOL_NAME,
+      BAKEOFF_STATUS_TOOL_NAME,
     ].sort(),
   );
   assert.equal(STATUS_TOOL_NAME, "heimdall.status");
@@ -491,6 +499,20 @@ test("PANT-1326: heimdall.status returns the limits / models / mode / swaps view
     const bad = JSON.parse(callStatusTool(registry, store, { swaps: 0 }).content[0].text);
     assert.equal(bad.error, "invalid_swaps");
     assert.doesNotThrow(() => dispatchToolCall(buildToolDispatch(registry, store), STATUS_TOOL_NAME, {}));
+  } finally {
+    store.close();
+  }
+});
+
+test("PANT-1567: heimdall.modelRoles.get returns the synced role, and unknown_role lists the known roles", () => {
+  const store = new StateStore(":memory:");
+  try {
+    syncModelRolesToStore(store, loadModelRoles(path.resolve("config/model-roles.yaml")));
+    const ok = JSON.parse(callModelRolesGetTool(store, { role: "review" }).content[0].text);
+    assert.equal(ok.model_id, "anthropic/claude-opus-5.5");
+    const unknown = JSON.parse(callModelRolesGetTool(store, { role: "nope" }).content[0].text);
+    assert.equal(unknown.error, "unknown_role");
+    assert.ok(unknown.known.includes("review"));
   } finally {
     store.close();
   }
