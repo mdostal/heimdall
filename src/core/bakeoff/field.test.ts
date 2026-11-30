@@ -39,6 +39,7 @@ test("verdictOutcome: approve held / reverted / gate fail / later fix / pending"
   assert.equal(verdictOutcome(verdict(), facts()).outcome, "held");
   assert.equal(verdictOutcome(verdict(), facts({ revertedBy: "1234567" })).outcome, "overruled");
   assert.equal(verdictOutcome(verdict(), facts({ gate: "fail" })).outcome, "overruled");
+  assert.equal(verdictOutcome(verdict(), facts({ gate: "base_red" })).outcome, "held");
   assert.equal(verdictOutcome(verdict(), facts({ laterFix: "o/r#9" })).outcome, "overruled");
   assert.equal(verdictOutcome(verdict(), facts({ state: "OPEN", mergedAt: null })).outcome, "pending");
   assert.equal(verdictOutcome(verdict(), null).outcome, "unknown");
@@ -140,10 +141,15 @@ test("runFromTask / attributeComment: main model by output tokens; delivered ids
 });
 
 test("combineGate and mentionsPr", () => {
-  assert.equal(combineGate([{ conclusion: "success" }, { conclusion: "failure" }], null), "fail");
-  assert.equal(combineGate([{ conclusion: "success" }], null), "pass");
-  assert.equal(combineGate([], "success"), "pass");
-  assert.equal(combineGate([{ conclusion: "skipped" }], null), "none");
+  const ok = (name: string) => ({ name, conclusion: "success" });
+  const bad = (name: string) => ({ name, conclusion: "failure" });
+  assert.equal(combineGate([ok("test"), bad("lint")], null), "fail");
+  assert.equal(combineGate([ok("test")], null), "pass");
+  assert.equal(combineGate([ok("test"), bad("promote")], null), "pass");
+  assert.equal(combineGate([bad("deploy-preview")], null), "none");
+  assert.equal(combineGate([bad("lint")], [bad("lint")]), "base_red");
+  assert.equal(combineGate([bad("lint"), bad("test")], [bad("lint")]), "fail");
+  assert.equal(combineGate([{ name: "x", conclusion: "skipped" }], null), "none");
   assert.ok(mentionsPr("Revert \"feat\" (#7)", PR, null, null));
   assert.ok(!mentionsPr("closes #70", PR, null, null));
   assert.ok(mentionsPr("Revert abcdef1 because", PR, "abcdef1234", null));
@@ -175,8 +181,9 @@ test("collectBoard + PrFactsCollector against a fake multica/gh", () => {
     ]],
     [/^multica issue get i1/, { identifier: "T-1" }],
     [/^gh pr view 7/, { state: "MERGED", title: "feat: thing", mergedAt: "2026-11-25T10:05:00Z", mergeCommit: { oid: "abcdef1234" }, baseRefName: "dev", commits: [{ committedDate: "2026-11-25T09:00:00Z" }] }],
-    [/check-runs/, { check_runs: [{ conclusion: "success" }] }],
-    [/\/status$/, { state: "pending", total_count: 0 }],
+    [/check-runs/, { check_runs: [{ name: "test", conclusion: "success" }] }],
+    [/\/status$/, { state: "pending", statuses: [] }],
+    [/commits\/abcdef1234$/, { parents: [{ sha: "base000" }] }],
     [/repos\/o\/r\/commits\?sha=dev/, [{ sha: "9999999aaa", commit: { message: "Revert \"feat: thing\" (#7)", committer: { date: "2026-11-26T00:00:00Z" } } }]],
     [/^gh pr list --repo o\/r/, []],
   ]);

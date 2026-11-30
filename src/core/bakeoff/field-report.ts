@@ -63,9 +63,9 @@ export function renderFieldReport(input: FieldReportInput): string {
   } else {
     const byId = new Map(input.review.models.map((m) => [m.model, m]));
     lines.push(
-      "A verdict *held* when an approved PR merged, was not reverted, did not fail its checks on the merge commit and drew no later fix PR pointing back at it; or when a change request was acted on (new commits, or the PR closed unmerged). *Overruled* is the opposite; *pending* is still open.",
+      "A verdict *held* when an approved PR merged, was not reverted, did not newly fail a gate check on the merge commit (deploy/promote jobs and checks already red on the base branch do not count) and drew no later fix PR pointing back at it; or when a change request was acted on (new commits, or the PR closed unmerged). *Overruled* is the opposite; *pending* is still open.",
       "",
-      "| model | role tag | agents | runs | failed runs | p50 run (s) | verdicts (approve / changes) | held | overruled | pending | hold rate | reverted | gate fail after approve | later fix | cross-reviewer agreement | re-reviewed tickets | switch gate |",
+      "| model | role tag | agents | runs | failed runs | p50 run (s) | verdicts (approve / changes) | held | overruled | pending | hold rate | reverted | gate fail after approve (base already red) | later fix | cross-reviewer agreement | re-reviewed tickets | switch gate |",
       "|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|",
     );
     for (const { id, tag } of modelsForRole(input.roles, "review", input.review.models.map((m) => m.model))) {
@@ -76,7 +76,7 @@ export function renderFieldReport(input: FieldReportInput): string {
       }
       const agents = s.agents.map((a) => input.agentNames[a] ?? a.slice(0, 8)).join(", ");
       lines.push(
-        `| ${id} | ${tag} | ${agents} | ${s.runs} | ${s.failedRuns} (${pct(s.runs ? s.failedRuns / s.runs : null)}) | ${num(s.p50RunSeconds)} | ${s.verdicts} (${s.approve} / ${s.changes}) | ${s.held} | ${s.overruled} | ${s.pending} | ${pct(s.holdRate)} | ${s.reverted} | ${s.gateFailAfterApprove} | ${s.laterFix} | ${s.crossChecked ? `${s.crossAgreed}/${s.crossChecked}` : "—"} | ${s.reReviewedTickets} | ${gate(s.comparable, min)} |`,
+        `| ${id} | ${tag} | ${agents} | ${s.runs} | ${s.failedRuns} (${pct(s.runs ? s.failedRuns / s.runs : null)}) | ${num(s.p50RunSeconds)} | ${s.verdicts} (${s.approve} / ${s.changes}) | ${s.held} | ${s.overruled} | ${s.pending} | ${pct(s.holdRate)} | ${s.reverted} | ${s.gateFailAfterApprove} (${s.baseRedAfterApprove}) | ${s.laterFix} | ${s.crossChecked ? `${s.crossAgreed}/${s.crossChecked}` : "—"} | ${s.reReviewedTickets} | ${gate(s.comparable, min)} |`,
       );
     }
     lines.push("", `PRs checked on GitHub: ${input.review.prsChecked}.`);

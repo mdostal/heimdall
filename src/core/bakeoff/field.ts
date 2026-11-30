@@ -93,7 +93,8 @@ export interface ReviewVerdictRecord {
   pr: { owner: string; repo: string; number: number; url: string };
 }
 
-export type GateResult = "pass" | "fail" | "none";
+/** base_red: every gate check that failed on the merge commit was already failing on the base it merged into. */
+export type GateResult = "pass" | "fail" | "base_red" | "none";
 
 export interface PrFacts {
   state: "MERGED" | "CLOSED" | "OPEN" | string;
@@ -128,7 +129,8 @@ export function verdictOutcome(verdict: ReviewVerdictRecord, facts: PrFacts | nu
     if (facts.revertedBy) return { outcome: "overruled", why: `reverted (${facts.revertedBy})` };
     if (facts.gate === "fail") return { outcome: "overruled", why: "gate failed on the merge commit" };
     if (facts.laterFix) return { outcome: "overruled", why: `later fix ${facts.laterFix}` };
-    return { outcome: "held", why: facts.gate === "pass" ? "merged, gate passed" : "merged, no checks on the merge commit" };
+    const why = { pass: "merged, gate passed", base_red: "merged; the failing checks were already red on the base", none: "merged, no gate checks on the merge commit", fail: "" }[facts.gate];
+    return { outcome: "held", why };
   }
   const acted = facts.commitDates.some((date) => date > verdict.at);
   if (acted) return { outcome: "held", why: "builder pushed commits after the request" };
@@ -155,6 +157,8 @@ export interface ReviewModelStats {
   holdRate: number | null;
   reverted: number;
   gateFailAfterApprove: number;
+  /** Approved, merged, and the base branch was already red on the same checks (not counted against the model). */
+  baseRedAfterApprove: number;
   laterFix: number;
   /** Tickets this model gave more than one verdict on (a re-review). */
   reReviewedTickets: number;
@@ -183,7 +187,7 @@ export function summarizeReviewField(runs: AgentRun[], verdicts: ReviewVerdictRe
       s = {
         model, agents: [], runs: 0, failedRuns: 0, p50RunSeconds: null, meanOutputTokens: null,
         verdicts: 0, approve: 0, changes: 0, held: 0, overruled: 0, pending: 0, unknown: 0, holdRate: null,
-        reverted: 0, gateFailAfterApprove: 0, laterFix: 0, reReviewedTickets: 0, crossChecked: 0, crossAgreed: 0, comparable: 0,
+        reverted: 0, gateFailAfterApprove: 0, baseRedAfterApprove: 0, laterFix: 0, reReviewedTickets: 0, crossChecked: 0, crossAgreed: 0, comparable: 0,
       };
       byModel.set(model, s);
     }
@@ -229,6 +233,7 @@ export function summarizeReviewField(runs: AgentRun[], verdicts: ReviewVerdictRe
     if (row.verdict.verdict === "approve" && f) {
       if (f.revertedBy) s.reverted++;
       if (f.state === "MERGED" && f.gate === "fail") s.gateFailAfterApprove++;
+      if (f.state === "MERGED" && f.gate === "base_red") s.baseRedAfterApprove++;
       if (f.laterFix) s.laterFix++;
     }
     const key = `${s.model}|${row.verdict.issueId}`;

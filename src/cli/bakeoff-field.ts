@@ -141,13 +141,33 @@ interface PrView {
 
 const FIX_TITLE_RE = /\b(fix|fixes|bug|regress\w*|hotfix|revert)\b/i;
 
-export function combineGate(checkRuns: Array<{ conclusion: string | null; status?: string }>, combinedState: string | null): GateResult {
-  const conclusions = checkRuns.map((c) => c.conclusion ?? "");
-  if (conclusions.some((c) => ["failure", "timed_out", "cancelled", "action_required"].includes(c)) || combinedState === "failure" || combinedState === "error") {
-    return "fail";
+/** Deploy/promotion jobs say nothing about whether the change was right; they don't count as the gate. */
+export const NON_GATE_CHECK_RE = /\b(promote|deploy\w*|release|publish|sync|preview|vercel|pages)\b/i;
+
+const FAILED = new Set(["failure", "timed_out", "cancelled", "action_required", "error"]);
+
+export interface CheckResult {
+  name: string;
+  conclusion: string | null;
+}
+
+/** Names of the gate checks (deploy jobs excluded) that failed. */
+export function failingGateChecks(checks: CheckResult[]): Set<string> {
+  return new Set(checks.filter((c) => !NON_GATE_CHECK_RE.test(c.name) && FAILED.has(c.conclusion ?? "")).map((c) => c.name));
+}
+
+/**
+ * The gate on a merge commit. A check that failed there but also failed on the base commit it
+ * merged into (first parent) was already red: "base_red", not the reviewer's miss.
+ */
+export function combineGate(merge: CheckResult[], base: CheckResult[] | null): GateResult {
+  const gate = merge.filter((c) => !NON_GATE_CHECK_RE.test(c.name));
+  const failing = failingGateChecks(gate);
+  if (failing.size) {
+    const baseFailing = base ? failingGateChecks(base) : new Set<string>();
+    return [...failing].every((name) => baseFailing.has(name)) ? "base_red" : "fail";
   }
-  if (conclusions.some((c) => c === "success") || combinedState === "success") return "pass";
-  return "none";
+  return gate.some((c) => c.conclusion === "success") ? "pass" : "none";
 }
 
 /** True when `text` names this PR: its URL, "#N" as a whole token, its merge sha (7+ chars) or its exact title. */
@@ -173,9 +193,7 @@ export class PrFactsCollector {
     let revertedBy: string | null = null;
     let laterFix: string | null = null;
     if (view.state === "MERGED" && mergeSha) {
-      const runs = json<{ check_runs: Array<{ conclusion: string | null }> }>(this.runner, "gh", ["api", `repos/${repo}/commits/${mergeSha}/check-runs?per_page=100`]);
-      const status = json<{ state: string; total_count?: number }>(this.runner, "gh", ["api", `repos/${repo}/commits/${mergeSha}/status`]);
-      gate = combineGate(runs?.check_runs ?? [], status && (status.total_count ?? 1) > 0 ? status.state : null);
+      gate = combineGate(this.checks(repo, mergeSha) ?? [], this.parentChecks(repo, mergeSha));
       const revert = this.commitsOn(repo, view.baseRefName).find(
         (c) => c.date > (view.mergedAt ?? "") && /^Revert\b/.test(c.message) && mentionsPr(c.message, pr, mergeSha, view.title),
       );
@@ -186,6 +204,23 @@ export class PrFactsCollector {
       if (fix) laterFix = `${repo}#${fix.number}`;
     }
     return { state: view.state, mergedAt: view.mergedAt, mergeSha, commitDates: view.commits.map((c) => c.committedDate), gate, revertedBy, laterFix };
+  }
+
+  /** Check runs and commit statuses on a commit, as one list; null when GitHub would not say. */
+  private checks(repo: string, sha: string): CheckResult[] | null {
+    const runs = json<{ check_runs: Array<{ name: string; conclusion: string | null }> }>(this.runner, "gh", ["api", `repos/${repo}/commits/${sha}/check-runs?per_page=100`]);
+    const status = json<{ statuses?: Array<{ context: string; state: string }> }>(this.runner, "gh", ["api", `repos/${repo}/commits/${sha}/status`]);
+    if (!runs && !status) return null;
+    return [
+      ...(runs?.check_runs ?? []).map((c) => ({ name: c.name, conclusion: c.conclusion })),
+      ...(status?.statuses ?? []).map((st) => ({ name: st.context, conclusion: st.state === "success" ? "success" : st.state === "pending" ? null : st.state })),
+    ];
+  }
+
+  private parentChecks(repo: string, sha: string): CheckResult[] | null {
+    const commit = json<{ parents?: Array<{ sha: string }> }>(this.runner, "gh", ["api", `repos/${repo}/commits/${sha}`]);
+    const parent = commit?.parents?.[0]?.sha;
+    return parent ? this.checks(repo, parent) : null;
   }
 
   private commitsOn(repo: string, base: string): Array<{ sha: string; message: string; date: string }> {
