@@ -17,7 +17,10 @@ export interface CompletionRequest {
   model: string;
   system: string;
   user: string;
+  /** Tokens for the visible answer. The reasoning budget is added on top. */
   maxTokens: number;
+  /** Thinking budget for reasoning models (default 4000). Without it, reasoning eats max_tokens and the answer comes back empty. */
+  reasoningTokens?: number;
 }
 
 export type CompleteFn = (request: CompletionRequest) => Promise<CompletionResult>;
@@ -65,16 +68,18 @@ export function createGatewayClient(options: {
 
   return async (request) => {
     const started = now();
-    const failed = (error: string): CompletionResult => ({
-      ok: false, text: "", inputTokens: 0, outputTokens: 0, costUsd: 0, latencyMs: now() - started, error,
+    const failed = (error: string, costUsd = 0): CompletionResult => ({
+      ok: false, text: "", inputTokens: 0, outputTokens: 0, costUsd, latencyMs: now() - started, error,
     });
+    const reasoningTokens = request.reasoningTokens ?? 4000;
     try {
       const response = await fetchImpl(`${baseUrl}/chat/completions`, {
         method: "POST",
         headers: { authorization: `Bearer ${options.apiKey}`, "content-type": "application/json" },
         body: JSON.stringify({
           model: request.model,
-          max_tokens: request.maxTokens,
+          max_tokens: request.maxTokens + reasoningTokens,
+          reasoning: { max_tokens: reasoningTokens },
           messages: [
             { role: "system", content: request.system },
             { role: "user", content: request.user },
@@ -84,12 +89,11 @@ export function createGatewayClient(options: {
       });
       const body = (await response.json().catch(() => ({}))) as {
         error?: { message?: string };
-        choices?: Array<{ message?: { content?: string | null } }>;
+        choices?: Array<{ message?: { content?: string | null }; finish_reason?: string | null }>;
         usage?: { prompt_tokens?: number; completion_tokens?: number; cost?: number };
       };
       if (!response.ok || body.error) return failed(body.error?.message ?? `HTTP ${response.status}`);
       const text = body.choices?.[0]?.message?.content ?? "";
-      if (!text.trim()) return failed("empty completion");
       const inputTokens = body.usage?.prompt_tokens ?? 0;
       const outputTokens = body.usage?.completion_tokens ?? 0;
       const price = options.prices?.get(request.model);
@@ -99,6 +103,8 @@ export function createGatewayClient(options: {
           : price
             ? inputTokens * price.inputPerToken + outputTokens * price.outputPerToken
             : 0;
+      // A failed answer still cost money; count it so a model that burns tokens and fails isn't "cheap".
+      if (!text.trim()) return failed(`empty completion (finish_reason ${body.choices?.[0]?.finish_reason ?? "unknown"})`, costUsd);
       return { ok: true, text, inputTokens, outputTokens, costUsd, latencyMs: now() - started };
     } catch (error) {
       return failed(error instanceof Error ? error.message : String(error));

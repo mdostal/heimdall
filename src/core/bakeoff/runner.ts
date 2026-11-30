@@ -165,7 +165,7 @@ export async function runBakeoff(options: RunBakeoffOptions): Promise<BakeoffRes
         const scores: number[] = [];
         const judgeNotes: string[] = [];
         for (const judge of judgesFor(model, judges)) {
-          const judged = await options.complete({ model: judge, system: JUDGE_SYSTEM, user: judgeUserPrompt(sample, answer.text), maxTokens: 400 });
+          const judged = await options.complete({ model: judge, system: JUDGE_SYSTEM, user: judgeUserPrompt(sample, answer.text), maxTokens: 600, reasoningTokens: 2000 });
           judgeSpendUsd += judged.costUsd;
           const parsed = judged.ok ? parseJudgeScore(judged.text) : null;
           if (parsed) {
