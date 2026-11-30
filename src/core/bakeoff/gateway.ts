@@ -66,7 +66,7 @@ export function createGatewayClient(options: {
   const now = options.now ?? (() => Date.now());
   const timeoutMs = options.timeoutMs ?? 180_000;
 
-  return async (request) => {
+  const once: CompleteFn = async (request) => {
     const started = now();
     const failed = (error: string, costUsd = 0): CompletionResult => ({
       ok: false, text: "", inputTokens: 0, outputTokens: 0, costUsd, latencyMs: now() - started, error,
@@ -110,4 +110,17 @@ export function createGatewayClient(options: {
       return failed(error instanceof Error ? error.message : String(error));
     }
   };
+
+  // One retry for a transient gateway failure (no choices, 5xx, timeout); a
+  // length cutoff or a provider refusal is the model's own result and stands.
+  return async (request) => {
+    const first = await once(request);
+    if (first.ok || !isTransient(first.error)) return first;
+    const second = await once(request);
+    return { ...second, costUsd: second.costUsd + first.costUsd };
+  };
+}
+
+export function isTransient(error: string | undefined): boolean {
+  return !!error && /finish_reason unknown|HTTP 5\d\d|timeout|aborted|fetch failed/i.test(error);
 }

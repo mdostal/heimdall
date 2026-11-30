@@ -31,3 +31,16 @@ test("an empty answer fails with its finish_reason and still counts its cost", a
   assert.match(result.error ?? "", /finish_reason length/);
   assert.equal(result.costUsd, 0.02);
 });
+
+test("a transient empty reply (no choices) is retried once and both costs count", async () => {
+  let calls = 0;
+  const fetchImpl = (async () => {
+    calls++;
+    const body = calls === 1 ? { usage: { cost: 0.01 } } : { choices: [{ message: { content: "ok" }, finish_reason: "stop" }], usage: { cost: 0.02 } };
+    return new Response(JSON.stringify(body), { status: 200 });
+  }) as unknown as typeof fetch;
+  const result = await createGatewayClient({ apiKey: "k", fetchImpl })({ model: "m", system: "s", user: "u", maxTokens: 10 });
+  assert.equal(calls, 2);
+  assert.equal(result.ok, true);
+  assert.equal(result.costUsd, 0.03);
+});
