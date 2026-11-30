@@ -81,6 +81,35 @@ CREATE TABLE IF NOT EXISTS model_catalog (
   last_seen_at TEXT NOT NULL,
   PRIMARY KEY (provider, model_id)
 );
+-- PANT-1567: the per-role model table (config/model-roles.yaml is the
+-- source of truth; this is its catalog copy, readable over HTTP/MCP).
+CREATE TABLE IF NOT EXISTS model_roles (
+  role TEXT PRIMARY KEY,
+  provider TEXT NOT NULL,
+  model_id TEXT NOT NULL,
+  challengers TEXT NOT NULL,
+  bakeoff_task TEXT,
+  notes TEXT,
+  synced_at TEXT NOT NULL
+);
+-- PANT-1567: a newly-seen model id owes a bake-off within 24 h.
+CREATE TABLE IF NOT EXISTS bakeoff_triggers (
+  provider TEXT NOT NULL,
+  model_id TEXT NOT NULL,
+  detected_at TEXT NOT NULL,
+  due_by TEXT NOT NULL,
+  status TEXT NOT NULL CHECK (status IN ('pending','done','skipped')),
+  run_id TEXT,
+  PRIMARY KEY (provider, model_id)
+);
+CREATE TABLE IF NOT EXISTS bakeoff_runs (
+  run_id TEXT PRIMARY KEY,
+  reason TEXT NOT NULL,
+  started_at TEXT NOT NULL,
+  finished_at TEXT,
+  report_path TEXT,
+  summary TEXT
+);
 CREATE TABLE IF NOT EXISTS telemetry_events (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   event_type TEXT NOT NULL,
@@ -216,6 +245,34 @@ export interface ModelCatalogEntry {
   provider_created_at: string | null;
   first_seen_at: string;
   last_seen_at: string;
+}
+
+export interface ModelRoleEntry {
+  role: string;
+  provider: string;
+  model_id: string;
+  challengers: string[];
+  bakeoff_task: string | null;
+  notes: string | null;
+  synced_at: string;
+}
+
+export interface BakeoffTrigger {
+  provider: string;
+  model_id: string;
+  detected_at: string;
+  due_by: string;
+  status: "pending" | "done" | "skipped";
+  run_id: string | null;
+}
+
+export interface BakeoffRun {
+  run_id: string;
+  reason: string;
+  started_at: string;
+  finished_at: string | null;
+  report_path: string | null;
+  summary: unknown;
 }
 
 interface TelemetryEventRow {
@@ -993,6 +1050,72 @@ export class StateStore {
       first_seen_at: row.first_seen_at,
       last_seen_at: row.last_seen_at,
     }));
+  }
+
+  /** PANT-1567: replace the role table with `roles` (the YAML file is the source of truth). */
+  replaceModelRoles(roles: Array<Omit<ModelRoleEntry, "synced_at">>, syncedAt: string): void {
+    this.db.exec("BEGIN");
+    try {
+      this.db.exec("DELETE FROM model_roles");
+      const insert = this.db.prepare(
+        `INSERT INTO model_roles (role, provider, model_id, challengers, bakeoff_task, notes, synced_at) VALUES (?, ?, ?, ?, ?, ?, ?)`,
+      );
+      for (const role of roles) {
+        insert.run(role.role, role.provider, role.model_id, JSON.stringify(role.challengers), role.bakeoff_task, role.notes, syncedAt);
+      }
+      this.db.exec("COMMIT");
+    } catch (error) {
+      this.db.exec("ROLLBACK");
+      throw error;
+    }
+  }
+
+  getModelRoles(): ModelRoleEntry[] {
+    const rows = this.db.prepare(`SELECT * FROM model_roles ORDER BY role`).all() as unknown as Array<
+      Omit<ModelRoleEntry, "challengers"> & { challengers: string }
+    >;
+    return rows.map((row) => ({ ...row, challengers: JSON.parse(row.challengers) as string[] }));
+  }
+
+  /** PANT-1567: records that a new model id owes a bake-off. A pair already queued (any status) is left alone. Returns true when newly queued. */
+  enqueueBakeoffTrigger(provider: string, modelId: string, detectedAt: string, dueBy: string): boolean {
+    const result = this.db
+      .prepare(
+        `INSERT INTO bakeoff_triggers (provider, model_id, detected_at, due_by, status) VALUES (?, ?, ?, ?, 'pending')
+         ON CONFLICT(provider, model_id) DO NOTHING`,
+      )
+      .run(provider, modelId, detectedAt, dueBy);
+    return result.changes > 0;
+  }
+
+  getBakeoffTriggers(status?: BakeoffTrigger["status"]): BakeoffTrigger[] {
+    return (
+      status
+        ? this.db.prepare(`SELECT * FROM bakeoff_triggers WHERE status = ? ORDER BY due_by`).all(status)
+        : this.db.prepare(`SELECT * FROM bakeoff_triggers ORDER BY due_by`).all()
+    ) as unknown as BakeoffTrigger[];
+  }
+
+  resolveBakeoffTriggers(keys: Array<{ provider: string; model_id: string }>, status: "done" | "skipped", runId: string | null): void {
+    const update = this.db.prepare(`UPDATE bakeoff_triggers SET status = ?, run_id = ? WHERE provider = ? AND model_id = ?`);
+    for (const key of keys) update.run(status, runId, key.provider, key.model_id);
+  }
+
+  startBakeoffRun(runId: string, reason: string, startedAt: string): void {
+    this.db.prepare(`INSERT INTO bakeoff_runs (run_id, reason, started_at) VALUES (?, ?, ?)`).run(runId, reason, startedAt);
+  }
+
+  finishBakeoffRun(runId: string, finishedAt: string, reportPath: string | null, summary: unknown): void {
+    this.db
+      .prepare(`UPDATE bakeoff_runs SET finished_at = ?, report_path = ?, summary = ? WHERE run_id = ?`)
+      .run(finishedAt, reportPath, JSON.stringify(summary ?? null), runId);
+  }
+
+  getBakeoffRuns(limit = 20): BakeoffRun[] {
+    const rows = this.db
+      .prepare(`SELECT * FROM bakeoff_runs ORDER BY started_at DESC LIMIT ?`)
+      .all(limit) as unknown as Array<Omit<BakeoffRun, "summary"> & { summary: string | null }>;
+    return rows.map((row) => ({ ...row, summary: row.summary ? JSON.parse(row.summary) : null }));
   }
 
   // hdl-ot-01: Heimdall's own local record of events that previously only
