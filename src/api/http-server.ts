@@ -6,6 +6,7 @@
 
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
 import { EnvCredentialSource, resolveCredential, type CredentialSource } from "../core/credential-source.js";
+import { createMulticaHealthRefresh, MULTICA_HEALTH_INTERVAL_MS } from "../core/multica-runtime-health.js";
 import { PantheonSecretCredentialSource } from "../core/pantheon-secret-credential-source.js";
 import { loadLaneDeclarations, LaneRegistry, type CredentialState, type LaneCostTier, type LaneDeclaration } from "../core/lane-registry.js";
 import {
@@ -908,8 +909,14 @@ export function createHttpServer(
   // scheduler start failures) — feeds GET /metrics and GET /readyz.
   sensing?: SensingMetrics,
   readinessStalenessMs: number = resolveReadinessStalenessMs(),
+  pantheonApiUrl: string = process.env.PANTHEON_API_URL ?? "http://core-api:3012",
 ): Server {
   const eventStreams = new Set<ServerResponse>();
+  const multicaHealthLifetime = new AbortController();
+  const refreshMulticaHealth = createMulticaHealthRefresh(registry, store, pantheonApiUrl, fetchImpl ?? fetch, multicaHealthLifetime.signal);
+  const checkMulticaHealth = () => {
+    void refreshMulticaHealth().catch((error) => console.error("[multica-health] could not record runtime status:", error));
+  };
   const handleRequest = (req: IncomingMessage, res: ServerResponse): void => {
     // Liveness alias — distinct from /lanes on purpose: a monitor (e.g.
     // Salus) should be able to confirm the process is up and serving HTTP
@@ -1102,6 +1109,7 @@ export function createHttpServer(
           res.end(JSON.stringify(wire));
           return;
         }
+        if (!result.restart_required) checkMulticaHealth();
         const { ok: _ok, ...wire } = result;
         res.writeHead(201, { "content-type": "application/json" });
         res.end(JSON.stringify(wire));
@@ -1901,6 +1909,14 @@ export function createHttpServer(
     } catch (err) {
       sendHandlerError(res, err);
     }
+  });
+  server.once("listening", () => {
+    checkMulticaHealth();
+    const timer = setInterval(checkMulticaHealth, MULTICA_HEALTH_INTERVAL_MS).unref();
+    server.once("close", () => {
+      clearInterval(timer);
+      multicaHealthLifetime.abort();
+    });
   });
   openEventStreams.set(server, eventStreams);
   return server;
