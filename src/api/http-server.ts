@@ -7,7 +7,7 @@
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
 import { EnvCredentialSource, resolveCredential, type CredentialSource } from "../core/credential-source.js";
 import { PantheonSecretCredentialSource } from "../core/pantheon-secret-credential-source.js";
-import { loadLaneDeclarations, LaneRegistry, type CredentialState, type LaneCostTier } from "../core/lane-registry.js";
+import { loadLaneDeclarations, LaneRegistry, type CredentialState, type LaneCostTier, type LaneDeclaration } from "../core/lane-registry.js";
 import {
   getModelSwapsReport,
   getRouteVerdict,
@@ -218,6 +218,8 @@ export interface LaneStatusWithOverride extends LaneStatus {
    * mapping is configured — never omitted. Heimdall itself no longer acts
    * on this mapping (see docs/decisions/DEC-hdl-multica-disable-contract.md). */
   multica_agent_ids: string[];
+  source?: "multica";
+  multica_runtime_id?: string;
   /** PANT-823 — whether `status` rests on a recent observation. never_probed
    * and stale lanes keep their `status` (REQ-07) but carry no live signal —
    * a consumer must not treat their "down" as a sensed outage. */
@@ -380,40 +382,61 @@ export interface AddLaneInput {
   provider?: unknown;
   model?: unknown;
   token?: unknown;
+  source?: unknown;
+  multica_runtime_id?: unknown;
+  multica_agent_ids?: unknown;
 }
 
 export type AddLaneResult =
   | { ok: true; lane_id: string; credential_ref: string; restart_required: true; restart_command: string }
-  | { ok: false; error: "missing_field"; field: string }
-  | { ok: false; error: "lane_already_declared"; lane_id: string };
+  | { ok: true; lane_id: string; restart_required: false }
+  | { ok: false; error: "missing_field" | "invalid_field"; field: string }
+  | { ok: false; error: "lane_already_declared"; lane_id: string; lane: Omit<LaneDeclaration, "credential_ref"> };
 
 export function addLane(
   registry: LaneRegistry,
   store: StateStore,
   input: AddLaneInput,
 ): AddLaneResult {
-  const missing = (["lane_id", "provider", "model", "token"] as const).find(
+  if (!input || typeof input !== "object") return { ok: false, error: "missing_field", field: "lane_id" };
+  const multica = input.source === "multica";
+  if (input.source !== undefined && !multica) return { ok: false, error: "invalid_field", field: "source" };
+  const required = multica
+    ? ["lane_id", "provider", "model", "multica_runtime_id"] as const
+    : ["lane_id", "provider", "model", "token"] as const;
+  const missing = required.find(
     (field) => typeof input[field] !== "string" || input[field] === "",
   );
-  if (missing) {
-    return { ok: false, error: "missing_field", field: missing };
-  }
+  if (missing) return { ok: false, error: "missing_field", field: missing };
+
   const laneId = input.lane_id as string;
+  const existing = registry.get(laneId);
+  if (existing) return laneConflict(existing);
 
-  if (registry.get(laneId)) {
-    return { ok: false, error: "lane_already_declared", lane_id: laneId };
+  const agentIds: unknown = input.multica_agent_ids;
+  if (multica && (!Array.isArray(agentIds) || agentIds.some((id) => typeof id !== "string" || !id.trim()))) {
+    return { ok: false, error: "invalid_field", field: "multica_agent_ids" };
   }
 
-  const credentialRef = `HEIMDALL_API_LANE_${Buffer.from(laneId).toString("hex")}`;
-  const created = store.addLaneDeclaration({
+  const credentialRef = multica ? "" : `HEIMDALL_API_LANE_${Buffer.from(laneId).toString("hex")}`;
+  const declaration = {
     lane_id: laneId,
     provider: input.provider as string,
     model: input.model as string,
     credential_ref: credentialRef,
-    token: input.token as string,
-  });
-
-  if (!created) return { ok: false, error: "lane_already_declared", lane_id: laneId };
+    ...(multica ? {
+      source: "multica" as const,
+      multica_runtime_id: input.multica_runtime_id as string,
+      multica_agent_ids: [...new Set(agentIds as string[])],
+    } : {}),
+  };
+  const created = store.addLaneDeclaration({ ...declaration, token: multica ? "" : input.token as string });
+  if (!created) return laneConflict(store.getLaneDeclarations().find((lane) => lane.lane_id === laneId)!);
+  if (multica) {
+    registry.register(declaration);
+    store.upsertLane(declaration);
+    return { ok: true, lane_id: laneId, restart_required: false };
+  }
 
   return {
     ok: true,
@@ -421,6 +444,24 @@ export function addLane(
     credential_ref: credentialRef,
     restart_required: true,
     restart_command: "npm run dev",
+  };
+}
+
+function laneConflict(lane: LaneDeclaration): AddLaneResult {
+  return {
+    ok: false,
+    error: "lane_already_declared",
+    lane_id: lane.lane_id,
+    lane: {
+      lane_id: lane.lane_id,
+      provider: lane.provider,
+      model: lane.model ?? lane.provider,
+      ...(lane.source === "multica" ? {
+        source: lane.source,
+        multica_runtime_id: lane.multica_runtime_id,
+        multica_agent_ids: lane.multica_agent_ids,
+      } : {}),
+    },
   };
 }
 
@@ -655,7 +696,7 @@ export function buildLaneRegistry(env: NodeJS.ProcessEnv = process.env, store?: 
   const ids = new Set(declarations.map((lane) => lane.lane_id));
   const persisted = (store?.getLaneDeclarations() ?? []).filter((lane) => !ids.has(lane.lane_id));
   const source = buildCredentialSource(env);
-  const tokens = new Map(persisted.map((lane) => [lane.credential_ref, lane.token]));
+  const tokens = new Map(persisted.filter((lane) => lane.source !== "multica").map((lane) => [lane.credential_ref, lane.token]));
   return new LaneRegistry([...declarations, ...persisted.map(({ token: _token, ...lane }) => lane)], {
     resolve: (ref) => tokens.get(ref) ?? source.resolve(ref),
     resolveDetailed: (ref) => tokens.has(ref) ? { state: "resolved", value: tokens.get(ref)! } : resolveCredential(source, ref),
@@ -721,7 +762,7 @@ export function getLaneStatuses(
       ...status,
       manual_override: override,
       override_until: store.getOverrideUntil(status.lane_id),
-      effective_enabled: declared?.credential != null && (override === "enabled" || (override === null && status.status === "up")),
+      effective_enabled: (declared?.source === "multica" || declared?.credential != null) && (override === "enabled" || (override === null && status.status === "up")),
       override_reason: store.getOverrideReason(status.lane_id),
       credential_configured: declared?.credential != null,
       credential_state: declared?.credential_state ?? "unconfigured",
@@ -731,7 +772,11 @@ export function getLaneStatuses(
       priority: declared?.priority ?? null,
       manual_headroom: store.getManualHeadroom(status.lane_id),
       manual_cost_tier: store.getManualCostTier(status.lane_id),
-      multica_agent_ids: resolver?.resolve(status.lane_id) ?? [],
+      multica_agent_ids: declared?.multica_agent_ids ?? resolver?.resolve(status.lane_id) ?? [],
+      ...(declared?.source === "multica" ? {
+        source: declared.source,
+        multica_runtime_id: declared.multica_runtime_id,
+      } : {}),
       ...getLaneSignal(store, status.lane_id, { now }),
       limits: limitsByLane.get(status.lane_id) ?? [],
       models: declared ? getLaneModels(declared, store, now) : [],

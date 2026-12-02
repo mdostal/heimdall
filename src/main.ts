@@ -173,6 +173,7 @@ export function composeService(options: ComposeServiceOptions = {}): ComposedSer
       credential_ref: lane.credential_ref,
     });
 
+    if (lane.source === "multica") continue;
     const buildAdapters = PROVIDER_ADAPTERS[lane.provider];
     if (!buildAdapters) {
       console.error(
