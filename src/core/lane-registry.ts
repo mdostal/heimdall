@@ -71,6 +71,9 @@ export interface LaneDeclaration {
   provider: string;
   credential_ref: string;
   model?: string;
+  source?: "multica";
+  multica_runtime_id?: string;
+  multica_agent_ids?: string[];
   /** Optional operator-set rank override (hdl-or-04) — see routing-strategies/priority-strategy.ts. */
   priority?: number;
   /** Optional scoring inputs (hdl-rr-03) — see routing-strategies/scored-strategy.ts. Defaulted on Lane when unset. */
@@ -202,20 +205,23 @@ export class LaneRegistry {
     options: LaneRegistryOptions = {},
   ) {
     this.nowMs = options.nowMs ?? Date.now;
-    this.lanes = declarations.map((decl) => {
-      const lane: Lane = {
-        ...decl,
-        model: decl.model ?? decl.provider,
-        headroom: decl.headroom ?? DEFAULT_HEADROOM,
-        cost_tier: decl.cost_tier ?? DEFAULT_COST_TIER,
-        models: decl.models ?? [],
-        credential: null,
-        credential_state: "unconfigured",
-        credential_detail: null,
-      };
-      this.applyResolution(lane);
-      return lane;
-    });
+    this.lanes = [];
+    for (const declaration of declarations) this.register(declaration);
+  }
+
+  register(declaration: LaneDeclaration): void {
+    const lane: Lane = {
+      ...declaration,
+      model: declaration.model ?? declaration.provider,
+      headroom: declaration.headroom ?? DEFAULT_HEADROOM,
+      cost_tier: declaration.cost_tier ?? DEFAULT_COST_TIER,
+      models: declaration.models ?? [],
+      credential: null,
+      credential_state: "unconfigured",
+      credential_detail: null,
+    };
+    if (lane.source !== "multica") this.applyResolution(lane);
+    this.lanes.push(lane);
   }
 
   list(): Lane[] {

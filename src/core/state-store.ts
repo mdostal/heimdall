@@ -46,7 +46,9 @@ CREATE TABLE IF NOT EXISTS api_lane_declarations (
   provider TEXT NOT NULL,
   model TEXT NOT NULL,
   credential_ref TEXT NOT NULL,
-  token TEXT NOT NULL
+  token TEXT NOT NULL,
+  multica_runtime_id TEXT,
+  multica_agent_ids TEXT
 );
 CREATE TABLE IF NOT EXISTS lanes (
   lane_id TEXT PRIMARY KEY,
@@ -321,6 +323,13 @@ export class StateStore {
     // requires a real file, which is exactly the case that matters here.
     this.db.exec("PRAGMA journal_mode = WAL");
     this.db.exec(SCHEMA);
+    for (const column of ["multica_runtime_id", "multica_agent_ids"]) {
+      try {
+        this.db.exec(`ALTER TABLE api_lane_declarations ADD COLUMN ${column} TEXT`);
+      } catch (error) {
+        if (!(error instanceof Error) || !error.message.includes("duplicate column")) throw error;
+      }
+    }
     // Defensive migration (hdl-lo-01): CREATE TABLE IF NOT EXISTS only
     // affects fresh databases — a pre-existing persisted DB file created
     // before this column existed needs it added explicitly. No formal
@@ -559,14 +568,28 @@ export class StateStore {
   /** API declarations and credentials are private state, never status response fields. */
   addLaneDeclaration(lane: LaneDeclaration & { model: string; token: string }): boolean {
     return this.db.prepare(`INSERT INTO api_lane_declarations
-      (lane_id, provider, model, credential_ref, token) VALUES (?, ?, ?, ?, ?)
+      (lane_id, provider, model, credential_ref, token, multica_runtime_id, multica_agent_ids)
+      VALUES (?, ?, ?, ?, ?, ?, ?)
       ON CONFLICT(lane_id) DO NOTHING`).run(
         lane.lane_id, lane.provider, lane.model, lane.credential_ref, lane.token,
+        lane.multica_runtime_id ?? null, lane.multica_agent_ids ? JSON.stringify(lane.multica_agent_ids) : null,
       ).changes > 0;
   }
 
   getLaneDeclarations(): Array<LaneDeclaration & { token: string }> {
-    return this.db.prepare(`SELECT * FROM api_lane_declarations ORDER BY rowid`).all() as unknown as Array<LaneDeclaration & { token: string }>;
+    const rows = this.db.prepare(`SELECT * FROM api_lane_declarations ORDER BY rowid`).all() as unknown as Array<
+      Omit<LaneDeclaration, "multica_runtime_id" | "multica_agent_ids"> & {
+        token: string;
+        multica_runtime_id: string | null;
+        multica_agent_ids: string | null;
+      }
+    >;
+    return rows.map(({ multica_runtime_id, multica_agent_ids, ...lane }) => multica_runtime_id === null ? lane : {
+      ...lane,
+      source: "multica",
+      multica_runtime_id,
+      multica_agent_ids: JSON.parse(multica_agent_ids ?? "[]") as string[],
+    });
   }
 
   upsertLane(lane: LaneRow): void {
