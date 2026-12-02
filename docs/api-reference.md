@@ -34,7 +34,7 @@ All request/response bodies are JSON. Errors return `{"error":"<message>"}` with
 | Method | Path | Description |
 |---|---|---|
 | `GET` | `/lanes` | List all lanes with current health state. |
-| `POST` | `/lanes` | Add a new lane at runtime. Persists to `.env`. |
+| `POST` | `/lanes` | Persist a lane declaration in SQLite. Multica-backed lanes register immediately. |
 | `POST` | `/lanes/:id/refresh` | Trigger an immediate health re-probe. |
 | `POST` | `/lanes/:id/override` | Set or clear a manual health override. |
 | `POST` | `/lanes/:id/reset-at` | Set or clear the scheduled reset time. |
@@ -47,6 +47,12 @@ All request/response bodies are JSON. Errors return `{"error":"<message>"}` with
 | `POST` | `/lanes/:id/max-usage` | `{ "enabled": true, "until": "<ISO-8601 with zone>", "reason"?: "..." }` turns max usage on, `{ "enabled": false }` off. 200 `{ lane_id, max_usage }`, 400 `invalid_enabled` / `invalid_until` / `invalid_reason` / `unknown_field` / `not_a_heimdall_switch` (any credits / spend-cap field), 404 `unknown_lane`, 503 `invalid_policy`. Never changes credits or a spend cap. |
 | `POST` | `/lanes/:id/models/:model` | Turn one model on or off on this lane: `{ "enabled": true \| false \| null, "until"?: "<ISO-8601 with zone>", "reason"?: "..." }`. `null` returns to auto. 200 `{ lane_id, model }`, 400 `invalid_enabled` / `invalid_until` / `invalid_reason`, 404 `unknown_lane` / `unknown_model`. |
 | `POST` | `/lanes/:id/limits/clear` | Remove one recorded limit: `{ "kind": "weekly_model:claude-fable-5-2" }`. 200 with the lane's remaining `limits`, 400 `invalid_kind`, 404 `unknown_lane` / `unknown_limit`. |
+
+#### Multica-backed lane declarations
+
+Send `lane_id`, `provider`, `model`, `source: "multica"`, `multica_runtime_id` and a `multica_agent_ids` array of strings in `POST /lanes`. The tokenless lane appears immediately in `GET /lanes` and the create response returns `201` with `restart_required: false`. A duplicate returns `409` with `error: "lane_already_declared"` and the existing declaration in `lane`.
+
+Heimdall checks Pantheon's `GET /api/runners/failover-routes` on registration and every 60 seconds. The snapshot comes from Pantheon's runner reconciler. Set `PANTHEON_API_URL` to reach a different core-api address than the default `http://core-api:3012`. An online runtime makes the lane healthy, while an offline or unregistered runtime makes it down. A failed snapshot read leaves the previous observation in place. Manual overrides take precedence in `effective_enabled` and are exposed as `manual_override`.
 
 #### `GET /lanes` response shape
 
