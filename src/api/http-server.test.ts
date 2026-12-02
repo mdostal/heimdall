@@ -5,6 +5,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import {
+  buildLaneRegistry,
   createHttpServer,
   getLaneStatuses,
   setLaneOverride,
@@ -1443,7 +1444,12 @@ test("hdl-mcp-01: addLane returns {ok: false, error: 'lane_already_declared', ..
       model: "claude-sonnet",
       token: "x",
     });
-    assert.deepEqual(result, { ok: false, error: "lane_already_declared", lane_id: "claude@mathew.dostal" });
+    assert.deepEqual(result, {
+      ok: false,
+      error: "lane_already_declared",
+      lane_id: "claude@mathew.dostal",
+      lane: { lane_id: "claude@mathew.dostal", provider: "claude", model: "claude" },
+    });
   } finally {
     addStore.close();
     fs.rmSync(envPath, { force: true });
@@ -1502,6 +1508,88 @@ test("hdl-lm-01: POST /lanes rejects a duplicate lane_id with 409", async () => 
     server.close();
     store.close();
     fs.rmSync(envPath, { force: true });
+  }
+});
+
+test("PANT-1677: Pantheon can declare and override a tokenless lane in a running server", { timeout: 5_000 }, async () => {
+  const store = new StateStore(":memory:");
+  const registry = buildLaneRegistry({}, store);
+  let resolveSnapshot!: (response: Response) => void;
+  const snapshot = new Promise<Response>((resolve) => { resolveSnapshot = resolve; });
+  const readRuntimeHealth: typeof fetch = async (url) => {
+    assert.equal(url, "http://pantheon.test/api/runners/failover-routes");
+    return snapshot;
+  };
+  const server = createHttpServer(
+    registry, store, undefined, undefined, readRuntimeHealth, undefined, undefined, undefined, undefined, "http://pantheon.test",
+  );
+  await new Promise<void>((resolve) => server.listen(0, resolve));
+  const base = `http://localhost:${(server.address() as AddressInfo).port}/lanes`;
+  const post = (url: string, data: object) => fetch(url, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify(data),
+  });
+  const declaration = {
+    lane_id: "opencode:moonshot-kimi-k3",
+    provider: "opencode",
+    model: "moonshot/kimi-k3",
+    source: "multica",
+    multica_runtime_id: "runtime-1",
+    multica_agent_ids: ["agent-1", "agent-2"],
+  };
+  try {
+    const [first, second] = await Promise.all([post(base, declaration), post(base, declaration)]);
+    const created = first.status === 201 ? first : second;
+    const conflict = first.status === 201 ? second : first;
+    assert.equal(created.status, 201);
+    assert.deepEqual(await created.json(), { lane_id: declaration.lane_id, restart_required: false });
+    assert.equal(conflict.status, 409);
+    assert.deepEqual(await conflict.json(), {
+      error: "lane_already_declared", lane_id: declaration.lane_id, lane: declaration,
+    });
+
+    const currentLane = async () => (await (await fetch(base)).json())[0];
+    const pending = await currentLane();
+    assert.equal(pending.lane_id, declaration.lane_id);
+    assert.equal(pending.signal_state, "never_probed");
+    assert.equal(pending.effective_enabled, false);
+    assert.equal(pending.credential_configured, false);
+    assert.deepEqual(pending.multica_agent_ids, declaration.multica_agent_ids);
+
+    const override = `${base}/${encodeURIComponent(declaration.lane_id)}/override`;
+    for (const state of ["disabled", "enabled", "auto"]) {
+      assert.equal((await post(override, { state })).status, 200);
+      const lane = await currentLane();
+      assert.equal(lane.manual_override, state === "auto" ? null : state);
+      assert.equal(lane.effective_enabled, state === "enabled");
+    }
+
+    const observed = new Promise<void>((resolve) => {
+      const unsubscribe = store.events.onStatusChanged((event) => {
+        if (event.to !== "up") return;
+        unsubscribe();
+        resolve();
+      });
+    });
+    resolveSnapshot(Response.json({ enabled: true, runtimes: { online: { "runtime-1": true } } }));
+    await observed;
+
+    const healthy = await currentLane();
+    assert.equal(healthy.status, "up");
+    assert.equal(healthy.effective_enabled, true);
+    assert.equal(healthy.multica_runtime_id, declaration.multica_runtime_id);
+    assert.deepEqual(getLaneStatuses(buildLaneRegistry({}, store), store), [healthy]);
+    assert.equal((await post(override, { state: "disabled" })).status, 200);
+    const disabled = await currentLane();
+    assert.equal(disabled.status, "up");
+    assert.equal(disabled.manual_override, "disabled");
+    assert.equal(disabled.effective_enabled, false);
+    assert.equal((await post(override, { state: "enabled" })).status, 200);
+    assert.equal((await currentLane()).effective_enabled, true);
+  } finally {
+    server.close();
+    store.close();
   }
 });
 
