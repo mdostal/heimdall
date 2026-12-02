@@ -1580,6 +1580,13 @@ test("PANT-1677: Pantheon can declare and override a tokenless lane in a running
     assert.equal(healthy.effective_enabled, true);
     assert.equal(healthy.multica_runtime_id, declaration.multica_runtime_id);
     assert.deepEqual(getLaneStatuses(buildLaneRegistry({}, store), store), [healthy]);
+    assert.equal((await post(override, { state: "disabled" })).status, 200);
+    const disabled = await currentLane();
+    assert.equal(disabled.status, "up");
+    assert.equal(disabled.manual_override, "disabled");
+    assert.equal(disabled.effective_enabled, false);
+    assert.equal((await post(override, { state: "enabled" })).status, 200);
+    assert.equal((await currentLane()).effective_enabled, true);
   } finally {
     server.close();
     store.close();
