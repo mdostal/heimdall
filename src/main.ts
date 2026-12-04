@@ -316,7 +316,7 @@ export function composeService(options: ComposeServiceOptions = {}): ComposedSer
   // unavailable, re-evaluated on every limit change and on a timer.
   const stopPremiumAlerts = installPremiumAlerts(registry, store, { env, fetchImpl: options.fetchImpl });
 
-  const httpServer = createHttpServer(registry, store, refreshLane, undefined, options.fetchImpl, rotationControllers, resolver, sensing, resolveReadinessStalenessMs(env), env.PANTHEON_API_URL);
+  const httpServer = createHttpServer(registry, store, refreshLane, undefined, options.fetchImpl, rotationControllers, resolver, sensing, resolveReadinessStalenessMs(env), env.PANTHEON_API_URL, !options.skipHttpListen);
   // PANT-829: without a listener, EADDRINUSE and friends surface as an
   // uncaught exception with a raw stack. Log what actually went wrong and
   // exit non-zero so a supervisor sees a clean failure.

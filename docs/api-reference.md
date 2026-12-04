@@ -218,6 +218,7 @@ Alerts are evaluated on every limit change and every `HEIMDALL_ALERT_EVAL_INTERV
 | Method | Path | Description |
 |---|---|---|
 | `GET` | `/models` | List known models, optionally filtered by provider. |
+| `GET` | `/models/freshness` | Tracking mode, last successful catalog timestamp, and provider and lane model selections. |
 | `POST` | `/models/refresh` | Refresh the model catalog from provider APIs. |
 | `POST` | `/models/:provider/:model` | Enable or disable a specific model. |
 | `GET` | `/model-roles` | Which model runs each role: `{ roles: [{ role, provider, model_id, challengers, bakeoff_task, notes, synced_at }] }`. See [Model roles](model-roles.md). |

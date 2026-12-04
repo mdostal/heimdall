@@ -3,13 +3,13 @@
 import type { RawModelEntry } from "./claude.js";
 
 export async function listOpenRouterModels(
-  credential: string,
+  credential: string | undefined,
   fetchImpl: typeof fetch = fetch,
 ): Promise<RawModelEntry[]> {
   try {
     const response = await fetchImpl("https://openrouter.ai/api/v1/models", {
       method: "GET",
-      headers: { authorization: `Bearer ${credential}` },
+      headers: credential ? { authorization: `Bearer ${credential}` } : undefined,
     });
     if (!response.ok) return [];
     const body = await response.json() as { data?: unknown };

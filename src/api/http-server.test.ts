@@ -2505,6 +2505,57 @@ test("hdl-mc-05: GET /models returns the catalog after a refresh, optionally fil
   }
 });
 
+test("PANT-1880: startup and daily refresh select Fable, then fall back to Opus when Fable disappears", async (t) => {
+  const previous = process.env.HEIMDALL_MODEL_TRACKING;
+  process.env.HEIMDALL_MODEL_TRACKING = "best";
+  t.after(() => {
+    if (previous === undefined) delete process.env.HEIMDALL_MODEL_TRACKING;
+    else process.env.HEIMDALL_MODEL_TRACKING = previous;
+  });
+  t.mock.timers.enable({ apis: ["setInterval", "Date"], now: new Date("2026-12-04T12:00:00Z") });
+  const registry = registryWithOneConfiguredLane();
+  const store = new StateStore(":memory:");
+  const lane = registry.list()[0];
+  let fableAvailable = true;
+  const fetchImpl: typeof fetch = async (url, init) => {
+    if (!String(url).includes("openrouter.ai")) return new Response(null, { status: 401 });
+    assert.equal(new Headers(init?.headers).get("authorization"), null);
+    return Response.json({ data: [
+      { id: "anthropic/claude-opus-5.5", created: 1796200000 },
+      ...(fableAvailable ? [{ id: "anthropic/claude-fable-5.2", created: 1796000000 }] : []),
+      { id: "anthropic/claude-fable-5.3:batch", created: 1796300000 },
+    ] });
+  };
+  const server = createHttpServer(registry, store, undefined, undefined, fetchImpl,
+    undefined, undefined, undefined, undefined, undefined, true);
+  await new Promise<void>((resolve) => server.listen(0, resolve));
+  t.after(async () => {
+    await new Promise<void>((resolve) => server.close(() => resolve()));
+    store.close();
+  });
+  const { port } = server.address() as AddressInfo;
+  const base = `http://localhost:${port}`;
+  assert.equal(pushLaneStatus(registry, store, lane.lane_id, "up").ok, true);
+
+  async function assertSelection(model: string, refreshedAt: string) {
+    const response = await fetch(`${base}/models/freshness`);
+    assert.equal(response.status, 200);
+    const report = await response.json();
+    assert.equal(report.tracking, "best");
+    assert.equal(report.providers[0].best_model, model);
+    assert.equal(report.providers[0].last_refreshed_at, refreshedAt);
+    assert.deepEqual(report.providers[0].lanes, [{ lane_id: lane.lane_id, best_model: model }]);
+    const route = await fetch(`${base}/available-route?task-type=build`);
+    assert.equal(route.status, 200);
+    assert.equal((await route.json()).model, model);
+  }
+
+  await assertSelection("claude-fable-5-2", "2026-12-04T12:00:00.000Z");
+  fableAvailable = false;
+  t.mock.timers.tick(24 * 60 * 60 * 1000);
+  await assertSelection("claude-opus-5-5", "2026-12-05T12:00:00.000Z");
+});
+
 test("hdl-mc-05: POST /models/:provider/:modelId toggles enabled, reflected in a subsequent GET /models", async () => {
   const registry = registryWithOneConfiguredLane();
   const store = new StateStore(":memory:");

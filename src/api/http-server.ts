@@ -50,7 +50,7 @@ import { DOC_ENTRIES, getDocBySlug, renderDocMarkdown, renderDocsIndexHtml, rend
 import { createRequire } from "node:module";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { refreshModelCatalog, getModelCatalog, setModelEnabled } from "../core/model-catalog.js";
+import { refreshModelCatalog, getModelCatalog, getModelFreshness, MODEL_REFRESH_INTERVAL_MS, setModelEnabled } from "../core/model-catalog.js";
 import { getModelRole, getModelRoles } from "../core/model-roles.js";
 import { NoHealthyAccountsAvailableError, type RotationController } from "../core/rotation-controller.js";
 import { renderMetrics } from "./metrics.js";
@@ -910,12 +910,23 @@ export function createHttpServer(
   sensing?: SensingMetrics,
   readinessStalenessMs: number = resolveReadinessStalenessMs(),
   pantheonApiUrl: string = process.env.PANTHEON_API_URL ?? "http://core-api:3012",
+  scheduleModelRefresh = false,
 ): Server {
   const eventStreams = new Set<ServerResponse>();
   const multicaHealthLifetime = new AbortController();
   const refreshMulticaHealth = createMulticaHealthRefresh(registry, store, pantheonApiUrl, fetchImpl ?? fetch, multicaHealthLifetime.signal);
   const checkMulticaHealth = () => {
     void refreshMulticaHealth().catch((error) => console.error("[multica-health] could not record runtime status:", error));
+  };
+  const catalogLifetime = new AbortController();
+  let catalogRefresh: ReturnType<typeof refreshModelCatalog> | undefined;
+  const refreshCatalog = () => {
+    catalogRefresh ??= refreshModelCatalog(store, registry, fetchImpl, undefined, catalogLifetime.signal)
+      .finally(() => { catalogRefresh = undefined; });
+    return catalogRefresh;
+  };
+  const refreshCatalogInBackground = () => {
+    void refreshCatalog().catch((error) => console.error("[model-catalog] refresh failed:", error));
   };
   const handleRequest = (req: IncomingMessage, res: ServerResponse): void => {
     // Liveness alias — distinct from /lanes on purpose: a monitor (e.g.
@@ -1533,6 +1544,12 @@ export function createHttpServer(
       return;
     }
 
+    if (req.method === "GET" && req.url === "/models/freshness") {
+      res.writeHead(200, { "content-type": "application/json" });
+      res.end(JSON.stringify(getModelFreshness(store, registry)));
+      return;
+    }
+
     // hdl-mc-05: "what models can I actually call right now" — the live,
     // locally-stored, per-installation catalog (see
     // .pHive/epics/hdl-model-catalog/docs/design-discussion.md).
@@ -1577,7 +1594,7 @@ export function createHttpServer(
     }
 
     if (req.method === "POST" && req.url === "/models/refresh") {
-      refreshModelCatalog(store, registry, fetchImpl)
+      refreshCatalog()
         .then((result) => {
           res.writeHead(200, { "content-type": "application/json" });
           res.end(JSON.stringify(result));
@@ -1912,10 +1929,16 @@ export function createHttpServer(
   });
   server.once("listening", () => {
     checkMulticaHealth();
+    if (scheduleModelRefresh) {
+      refreshCatalogInBackground();
+      const catalogTimer = setInterval(refreshCatalogInBackground, MODEL_REFRESH_INTERVAL_MS).unref();
+      server.once("close", () => clearInterval(catalogTimer));
+    }
     const timer = setInterval(checkMulticaHealth, MULTICA_HEALTH_INTERVAL_MS).unref();
     server.once("close", () => {
       clearInterval(timer);
       multicaHealthLifetime.abort();
+      catalogLifetime.abort();
     });
   });
   openEventStreams.set(server, eventStreams);
@@ -1929,7 +1952,7 @@ if (isMainModule) {
   const store = new StateStore(resolveDefaultDbPath());
   const registry = buildLaneRegistry(process.env, store);
   const port = Number(process.env.PORT ?? 4870);
-  createHttpServer(registry, store).listen(port, () => {
+  createHttpServer(registry, store, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, true).listen(port, () => {
     console.log(`heimdall dev server listening on http://localhost:${port}`);
   });
 }
