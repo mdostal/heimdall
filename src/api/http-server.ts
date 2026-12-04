@@ -51,6 +51,7 @@ import { createRequire } from "node:module";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { refreshModelCatalog, getModelCatalog, setModelEnabled } from "../core/model-catalog.js";
+import { getModelFreshness, modelRefreshState } from "../core/model-freshness.js";
 import { getModelRole, getModelRoles } from "../core/model-roles.js";
 import { NoHealthyAccountsAvailableError, type RotationController } from "../core/rotation-controller.js";
 import { renderMetrics } from "./metrics.js";
@@ -1536,6 +1537,14 @@ export function createHttpServer(
     // hdl-mc-05: "what models can I actually call right now" — the live,
     // locally-stored, per-installation catalog (see
     // .pHive/epics/hdl-model-catalog/docs/design-discussion.md).
+    // PANT-1880: when the catalog was last refreshed and, per lane, the
+    // declared model, the provider's best model and the one routing uses.
+    if (req.method === "GET" && req.url === "/models/freshness") {
+      res.writeHead(200, { "content-type": "application/json" });
+      res.end(JSON.stringify(getModelFreshness(registry, store, modelRefreshState)));
+      return;
+    }
+
     if (req.method === "GET" && req.url?.startsWith("/models")) {
       const url = new URL(req.url, "http://localhost");
       if (url.pathname !== "/models") {
@@ -1579,6 +1588,7 @@ export function createHttpServer(
     if (req.method === "POST" && req.url === "/models/refresh") {
       refreshModelCatalog(store, registry, fetchImpl)
         .then((result) => {
+          modelRefreshState.record(result);
           res.writeHead(200, { "content-type": "application/json" });
           res.end(JSON.stringify(result));
         })

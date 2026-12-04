@@ -65,6 +65,16 @@ To reset all state: stop the service, delete the `.db` file, and restart.
 
 Lane status history and telemetry events older than `HEIMDALL_RETENTION_DAYS` (default 30) are pruned at startup and once a day. Each lane's latest status row is kept however old it is. Connections wait up to 5s on another process's write lock (`PRAGMA busy_timeout`), so the server, MCP and CLI can share one DB file.
 
+### Model freshness
+
+The model catalog is read from every provider at startup and every 24 hours (`HEIMDALL_MODEL_REFRESH_INTERVAL_MS`). `GET /models/freshness` shows the last and next refresh and, per lane, the declared model, the best model and the model a route names.
+
+- **Where the list comes from.** Each provider's own model list, with the lane's credential. Two gaps are filled from the public OpenRouter model list, which needs no key: a Claude lane on a subscription login cannot list Anthropic's models, so its catalog comes from that list (`anthropic/claude-fable-5.2` is stored as `claude-fable-5-2`); and Gemini's own list has no release dates, so the dates come from it.
+- **The best model.** Among enabled catalog entries, leaving out small and single-purpose variants (flash, lite, mini, haiku, image, tts, preview, `latest` aliases). Claude follows a family order, `fable,opus,sonnet`, and each family offers only its newest model. Other providers take the highest version, then the newest release date. When two models cannot be told apart there is no best model and nothing changes.
+- **Limits.** A model whose limit is spent is skipped: with Fable's weekly limit spent the best Claude model is the newest Opus, and it is Fable again once the limit resets.
+- **Tracking.** With `HEIMDALL_MODEL_TRACKING=best`, a lane of a tracked provider (`claude`, `gemini`) routes on the best model whatever its `HEIMDALL_LANE_<N>_MODEL` says. Disable a model in the catalog (`POST /models/:provider/:model`) or set `HEIMDALL_BEST_MODEL_<PROVIDER>` to steer it. Probes keep using the declared model.
+- **Codex** is not tracked. Its catalog cannot be read with a Codex login, and the Codex CLI's own default is the current model, so keeping the CLI up to date keeps the model current.
+
 ### Shutdown and limits
 
 `SIGTERM` and `SIGINT` trigger a graceful shutdown: timers, background jobs and event subscriptions stop, the server stops accepting connections, open `GET /events` streams are ended (dashboards reconnect to the next instance), and the server waits up to 10s for other in-flight requests, the DB is closed, and the process exits 0. A second signal during shutdown exits 1 immediately. If the port can't be bound (e.g. `EADDRINUSE`), Heimdall logs the cause and exits 1.

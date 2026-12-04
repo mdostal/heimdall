@@ -14,6 +14,8 @@ import type { RawModelEntry } from "./signal-sources/model-list/claude.js";
 
 import { listOpenRouterModels } from "./signal-sources/model-list/openrouter.js";
 import { listGrokModels } from "./signal-sources/model-list/grok.js";
+import type { Lane } from "./lane-registry.js";
+import { feedFillsCatalog, fetchVendorFeed, hasVendorFeed, trackedModel, vendorFeedEntries, withFeedDates } from "./model-freshness.js";
 
 type ModelListFn = (credential: string, fetchImpl?: typeof fetch) => Promise<RawModelEntry[]>;
 
@@ -60,6 +62,10 @@ export async function refreshModelCatalog(
   const providersRefreshed: string[] = [];
   let modelsSeen = 0;
   const bakeoffQueued: RefreshModelCatalogResult["bakeoffQueued"] = [];
+  // PANT-1880: the public vendor feed, read at most once per refresh and only
+  // when a provider needs it (see model-freshness.ts).
+  let feed: RawModelEntry[] | null = null;
+  const vendorFeed = async (): Promise<RawModelEntry[]> => (feed ??= await fetchVendorFeed(fetchImpl));
 
   for (const lane of registry.list()) {
     const listFn = GATED_PROVIDER_LIST_FNS[lane.provider];
@@ -83,6 +89,13 @@ export async function refreshModelCatalog(
       // future provider addition either. One provider's failure must
       // never abort the rest of the refresh.
       continue;
+    }
+    // PANT-1880: a subscription login cannot list its provider's models, so
+    // the feed stands in; and a list without release dates takes them from it.
+    if (entries.length === 0 && feedFillsCatalog(lane.provider)) {
+      entries = vendorFeedEntries(lane.provider, await vendorFeed());
+    } else if (entries.some((entry) => entry.createdAt === null) && hasVendorFeed(lane.provider)) {
+      entries = withFeedDates(lane.provider, entries, await vendorFeed());
     }
     if (entries.length === 0) continue;
 
@@ -148,6 +161,8 @@ export function setModelEnabled(
 export interface EffectiveModelResolution {
   model: string;
   substituted: boolean;
+  /** PANT-1880: true when the model is the provider's best one, chosen by tracking. */
+  tracked?: boolean;
 }
 
 /**
@@ -164,7 +179,13 @@ export function resolveEffectiveModel(
   store: StateStore,
   provider: string,
   declaredModel: string,
+  lane?: Lane,
 ): EffectiveModelResolution {
+  // PANT-1880: with HEIMDALL_MODEL_TRACKING=best a lane of a tracked provider
+  // routes on the provider's best usable model, whatever it declares.
+  const tracked = lane ? trackedModel(store, lane) : null;
+  if (tracked !== null) return { model: tracked, substituted: false, tracked: tracked !== declaredModel };
+
   if (!(provider in GATED_PROVIDER_LIST_FNS)) {
     return { model: declaredModel, substituted: false };
   }

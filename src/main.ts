@@ -20,6 +20,8 @@
 import { buildLaneRegistry, createHttpServer, endEventStreams, type RefreshLaneFn } from "./api/http-server.js";
 import type { Server } from "node:http";
 import { StateStore, resolveDefaultDbPath } from "./core/state-store.js";
+import { refreshModelCatalog } from "./core/model-catalog.js";
+import { modelRefreshState, resolveModelRefreshIntervalMs, startModelRefreshJob } from "./core/model-freshness.js";
 import { installModelRoles, resolveDefaultModelRolesPath } from "./core/model-roles.js";
 import type { LaneRegistry } from "./core/lane-registry.js";
 import {
@@ -311,6 +313,16 @@ export function composeService(options: ComposeServiceOptions = {}): ComposedSer
   // PANT-829: lane_status_history (a row every ~5s per suspect lane) and
   // telemetry_events are otherwise append-only forever.
   backgroundJobs.push(startHistoryRetentionJob(store, { retentionDays: resolveRetentionDays(env) }));
+
+  // PANT-1880: read every provider's model list at start and then daily, so
+  // the catalog (and the best model per provider) never goes stale.
+  backgroundJobs.push({
+    name: "model-catalog-refresh",
+    run: () => undefined,
+    ...startModelRefreshJob(() => refreshModelCatalog(store, registry, options.fetchImpl), modelRefreshState, {
+      intervalMs: resolveModelRefreshIntervalMs(env),
+    }),
+  });
 
   // heimdall#142 slice 6: one operator alert when a premium model becomes
   // unavailable, re-evaluated on every limit change and on a timer.

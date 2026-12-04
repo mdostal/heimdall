@@ -151,7 +151,9 @@ test("Minerva route-selection handshake vs live :PORT with >=2 declared lanes", 
   seedTwoLanes(dbPath);
 
   const port = await getFreePort();
-  const env = childEnv({ PORT: String(port), HEIMDALL_DB_PATH: dbPath });
+  // PANT-1880: no catalog refresh at start, so the lanes' model lists do not
+  // depend on what the public model feed returns while the test runs.
+  const env = childEnv({ PORT: String(port), HEIMDALL_DB_PATH: dbPath, HEIMDALL_MODEL_REFRESH_INTERVAL_MS: "0" });
 
   const httpChild = spawn(
     process.execPath,

@@ -82,6 +82,11 @@ OLLAMA_DUMMY=local
 | `PORT` | `4870` | HTTP server port. |
 | `HEIMDALL_DB_PATH` | `~/.local/share/heimdall/heimdall.db` | SQLite state store path. Set to `:memory:` for ephemeral (tests only). |
 | `HEIMDALL_RETENTION_DAYS` | `30` | Days of `lane_status_history` and `telemetry_events` to keep. Older rows are pruned at startup and daily; each lane's latest status row is always kept. Non-positive or non-numeric values fall back to the default. |
+| `HEIMDALL_MODEL_REFRESH_INTERVAL_MS` | `86400000` (24 h) | How often the model catalog is read from the providers. It is also read once at startup. `0` turns the job off; other values are at least one minute. |
+| `HEIMDALL_MODEL_TRACKING` | off | `best` makes a lane of a tracked provider route on that provider's best usable model instead of its declared `model`. See "Model freshness" in `docs/operations.md`. |
+| `HEIMDALL_MODEL_TRACKING_PROVIDERS` | `claude,gemini` | The providers tracking applies to. Codex is left out on purpose: a Codex login does not accept every OpenAI API model, so its CLI default is the current model. |
+| `HEIMDALL_MODEL_PREFER_<PROVIDER>` | claude: `fable,opus,sonnet` | Family order for the best model, best first. Each family offers only its newest model. |
+| `HEIMDALL_BEST_MODEL_<PROVIDER>` | unset | Names the best model outright. It wins while it is enabled in the catalog and no limit blocks it. |
 | `HEIMDALL_HOME` | `~/.heimdall` | Root directory for Heimdall local state (token registry, etc). |
 | `HEIMDALL_TOKEN_REGISTRY_PATH` | `$HEIMDALL_HOME/token-registry.json` | Path to the multi-account token registry file. |
 | `HEIMDALL_CODEX_HOME_ROOT` | `$HEIMDALL_HOME/codex` | Where Heimdall keeps its own `CODEX_HOME` for each ChatGPT-login codex lane. Put it on a persistent volume. See [Codex credentials](#codex-credentials). |
