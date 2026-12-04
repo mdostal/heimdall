@@ -186,14 +186,18 @@ and register it — the four above are examples, not a ceiling.
 
 ## Model catalog — stop calling deprecated models
 
-Each installation fetches its own live model list per configured provider
-(`GET`/`POST /models`, `POST /models/refresh`) and stores a local enable/disable
-per model — newest generation on by default, older generations available but
-off. `GET /available-route` and `POST /route` both substitute automatically
-when a declared model is disabled or has vanished from the live catalog, so
-agents stop re-learning "Gemini is on 3.x, not 2.0" the expensive way. Never
-shipped in git — every operator's catalog reflects their own real provider
-access, fetched on demand.
+The service refreshes its model catalog at startup and every 24 hours.
+Use `POST /models/refresh` to refresh on demand and `GET /models/freshness`
+to see when each provider last returned models and which provider and lane
+models rank highest. If Claude, Codex, or Gemini credentials cannot list
+models directly, Heimdall uses the public OpenRouter catalog for discovery.
+That catalog describes releases. Subscription access still depends on the
+lane's account.
+
+Set `HEIMDALL_MODEL_TRACKING=best` to prefer the highest-ranked model from
+the latest successful catalog refresh. Claude ranks Fable, Opus, then Sonnet.
+Gemini ranks generation first and prefers Neon over Argon within a generation.
+Routing still applies lane model controls and work-class policy.
 
 ## Query lane status — CLI, HTTP, MCP, and the dashboard
 
