@@ -68,9 +68,9 @@ export async function refreshModelCatalog(
     const timeout = AbortSignal.timeout(8_000);
     return (fetchImpl ?? fetch)(input, { ...init, signal: signal ? AbortSignal.any([timeout, signal]) : timeout });
   };
-  const seenAt = now();
   let publicCatalog: Promise<RawModelEntry[]> | undefined;
   const seenCredentials = new Set<string>();
+  const modelsByProvider = new Map<string, Map<string, RawModelEntry>>();
   const providersRefreshed: string[] = [];
   let modelsSeen = 0;
   const bakeoffQueued: RefreshModelCatalogResult["bakeoffQueued"] = [];
@@ -112,17 +112,29 @@ export async function refreshModelCatalog(
       continue;
     }
     if (signal?.aborted || entries.length === 0) continue;
+    const models = modelsByProvider.get(lane.provider) ?? new Map<string, RawModelEntry>();
+    for (const entry of entries) models.set(entry.id, entry);
+    modelsByProvider.set(lane.provider, models);
+    modelsSeen += entries.length;
+  }
+
+  if (signal?.aborted) return { providersRefreshed, modelsSeen: 0, bakeoffQueued };
+  // Publish after all credentials finish so a reader can never observe a
+  // partial provider snapshot under a timestamp that is already processed.
+  const seenAt = now();
+  for (const [provider, models] of modelsByProvider) {
+    const entries = [...models.values()];
     const existing = new Set(
-      store.getModelCatalog(lane.provider).map((row) => row.model_id),
+      store.getModelCatalog(provider).map((row) => row.model_id),
     );
     const newEntries = entries.filter((entry) => !existing.has(entry.id));
-    const defaults = newEntries.length > 0 ? defaultEnabledModelIds(lane.provider, entries) : new Set<string>();
+    const defaults = newEntries.length > 0 ? defaultEnabledModelIds(provider, entries) : new Set<string>();
 
-    for (const { model_id } of bestByFamily(lane.provider, entries)) defaults.add(model_id);
+    for (const { model_id } of bestByFamily(provider, entries)) defaults.add(model_id);
 
     for (const entry of entries) {
       store.upsertModelSeen({
-        provider: lane.provider,
+        provider: provider,
         model_id: entry.id,
         default_enabled: defaults.has(entry.id),
         provider_created_at: entry.createdAt,
@@ -138,14 +150,13 @@ export async function refreshModelCatalog(
       const dueBy = new Date(Date.parse(seenAt) + BAKEOFF_TRIGGER_WINDOW_MS).toISOString();
       for (const entry of newEntries) {
         if (!defaults.has(entry.id)) continue;
-        if (store.enqueueBakeoffTrigger(lane.provider, entry.id, seenAt, dueBy)) {
-          bakeoffQueued.push({ provider: lane.provider, model_id: entry.id, due_by: dueBy });
+        if (store.enqueueBakeoffTrigger(provider, entry.id, seenAt, dueBy)) {
+          bakeoffQueued.push({ provider: provider, model_id: entry.id, due_by: dueBy });
         }
       }
     }
 
-    providersRefreshed.push(lane.provider);
-    modelsSeen += entries.length;
+    providersRefreshed.push(provider);
   }
 
   return { providersRefreshed, modelsSeen, bakeoffQueued };
