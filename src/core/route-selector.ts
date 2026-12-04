@@ -3,7 +3,7 @@ import type { Lane, LaneRegistry } from "./lane-registry.js";
 import type { StateStore } from "./state-store.js";
 import { createRoutingStrategyRegistry, DEFAULT_ROUTING_STRATEGY_NAME } from "./routing-strategies/registry.js";
 import { ScoredStrategy } from "./routing-strategies/scored-strategy.js";
-import { resolveEffectiveModel } from "./model-catalog.js";
+import { resolveLaneModel } from "./model-catalog.js";
 import { TASK_TYPES, type TaskType, parseTaskType } from "./task-type.js";
 import type { JsonValue } from "./routing/route-ledger.js";
 import type { RouteSelectionDetail } from "./routing-strategies/types.js";
@@ -291,7 +291,7 @@ function getRoutingCandidates(
   for (const lane of credentialed) {
     if (excluded.has(lane.lane_id) || store.getManualOverride(lane.lane_id) === "disabled") continue;
     const routable = statusAllows(lane);
-    const { model } = resolveEffectiveModel(store, lane.provider, lane.model);
+    const { model } = resolveLaneModel(lane, store, now);
     const { level } = resolveLevel(levels, lane, model);
     const withhold = (reason: LevelWithheldReason, availableAt: string | null = null): void => {
       if (routable) levelWithheld.push({ lane_id: lane.lane_id, model, level, reason, available_at: availableAt });
@@ -450,7 +450,7 @@ function toAvailableRoute(
   routing: RoutingCandidates,
 ): AvailableRoute {
   const { excludedLanes, levelGate, levelWithheld, candidateLevels } = routing;
-  const { model: preferredModel, substituted } = resolveEffectiveModel(store, lane.provider, lane.model);
+  const { model: preferredModel, substituted } = resolveLaneModel(lane, store);
   const swap = routing.swaps.get(lane.lane_id) ?? null;
   const model = swap ? swap.model : preferredModel;
   if (substituted) {
@@ -680,7 +680,7 @@ function routedModel(
   store: StateStore,
 ): Pick<RouteResult, "model" | "preferred_model" | "model_swap"> {
   if (!lane) return { model: null, preferred_model: null, model_swap: null };
-  const preferred = resolveEffectiveModel(store, lane.provider, lane.model).model;
+  const preferred = resolveLaneModel(lane, store).model;
   const swap = routing.swaps.get(lane.lane_id) ?? null;
   return { model: swap ? swap.model : preferred, preferred_model: preferred, model_swap: swap };
 }

@@ -3,7 +3,8 @@
 // operations (getLaneStatuses/setLaneOverride/etc): one implementation,
 // reused by both the HTTP routes and the MCP tools (hdl-mc-05).
 
-import type { LaneRegistry } from "./lane-registry.js";
+import { getModelUsability } from "./lane-models.js";
+import type { Lane, LaneRegistry } from "./lane-registry.js";
 import type { StateStore, ModelCatalogEntry } from "./state-store.js";
 import { defaultEnabledModelIds } from "./model-recency.js";
 import { listClaudeModels } from "./signal-sources/model-list/claude.js";
@@ -55,13 +56,21 @@ export async function refreshModelCatalog(
   registry: LaneRegistry,
   fetchImpl?: typeof fetch,
   now: () => string = () => new Date().toISOString(),
+  signal?: AbortSignal,
 ): Promise<RefreshModelCatalogResult> {
+  const request: typeof fetch = (input, init) => {
+    const timeout = AbortSignal.timeout(8_000);
+    return (fetchImpl ?? fetch)(input, { ...init, signal: signal ? AbortSignal.any([timeout, signal]) : timeout });
+  };
+  const seenAt = now();
+  let publicClaude: Promise<RawModelEntry[]> | undefined;
   const seenCredentials = new Set<string>();
   const providersRefreshed: string[] = [];
   let modelsSeen = 0;
   const bakeoffQueued: RefreshModelCatalogResult["bakeoffQueued"] = [];
 
   for (const lane of registry.list()) {
+    if (signal?.aborted) break;
     const listFn = GATED_PROVIDER_LIST_FNS[lane.provider];
     if (!listFn) continue; // ungated provider (ollama or unknown) — skip silently
     if (!lane.credential) continue; // unconfigured lane — nothing to fetch with
@@ -76,7 +85,14 @@ export async function refreshModelCatalog(
 
     let entries: RawModelEntry[];
     try {
-      entries = await listFn(lane.credential, fetchImpl);
+      entries = await listFn(lane.credential, request);
+      if (lane.provider === "claude" && entries.length === 0 && !signal?.aborted) {
+        publicClaude ??= listOpenRouterModels(undefined, request).then((rows) => rows.flatMap((row) => {
+          const match = /^anthropic\/(claude-(?:fable|opus|sonnet)-\d+(?:[.-]\d+)*)$/.exec(row.id);
+          return match ? [{ ...row, id: match[1].replaceAll(".", "-") }] : [];
+        }));
+        entries = await publicClaude;
+      }
     } catch {
       // Defensive — the list functions themselves already never throw
       // (hdl-mc-02), but this orchestration layer never assumes that of a
@@ -84,14 +100,14 @@ export async function refreshModelCatalog(
       // never abort the rest of the refresh.
       continue;
     }
-    if (entries.length === 0) continue;
-
-    const seenAt = now();
+    if (signal?.aborted || entries.length === 0) continue;
     const existing = new Set(
       store.getModelCatalog(lane.provider).map((row) => row.model_id),
     );
     const newEntries = entries.filter((entry) => !existing.has(entry.id));
     const defaults = newEntries.length > 0 ? defaultEnabledModelIds(lane.provider, entries) : new Set<string>();
+
+    for (const { model_id } of bestByFamily(lane.provider, entries)) defaults.add(model_id);
 
     for (const entry of entries) {
       store.upsertModelSeen({
@@ -190,4 +206,86 @@ export function resolveEffectiveModel(
     (b.provider_created_at ?? "").localeCompare(a.provider_created_at ?? ""),
   )[0];
   return { model: best.model_id, substituted: true };
+}
+
+export const MODEL_REFRESH_INTERVAL_MS = 24 * 60 * 60 * 1000;
+
+function modelRank(provider: string, id: string): number[] | null {
+  if (provider === "claude") {
+    const match = /^claude-(fable|opus|sonnet)-(\d+)(?:[.-](\d{1,2}))?(?:-\d{8})?$/.exec(id);
+    return match ? [["sonnet", "opus", "fable"].indexOf(match[1]), Number(match[2]), Number(match[3] ?? 0)] : null;
+  }
+  if (provider === "gemini") {
+    const match = /^gemini-(\d+)(?:\.(\d+))?-(neon|argon|pro|flash)(?:-preview(?:-[\d-]+)?)?$/.exec(id);
+    return match ? [Number(match[1]), Number(match[2] ?? 0), ["flash", "pro", "argon", "neon"].indexOf(match[3])] : null;
+  }
+  if (provider === "codex") {
+    const match = /^gpt-(\d+)(?:\.(\d+))?(?:-(sol|codex|pro))?$/.exec(id);
+    return match && Number(match[1]) >= 5
+      ? [Number(match[1]), Number(match[2] ?? 0), [undefined, "pro", "codex", "sol"].indexOf(match[3])]
+      : null;
+  }
+  return null;
+}
+
+function rankedModels<T extends { model_id: string; provider_created_at: string | null }>(provider: string, rows: T[]): T[] {
+  return rows.flatMap((row) => {
+    const rank = modelRank(provider, row.model_id);
+    return rank ? [{ row, rank }] : [];
+  }).sort((a, b) =>
+    b.rank[0] - a.rank[0] || b.rank[1] - a.rank[1] || b.rank[2] - a.rank[2] ||
+    Number(a.row.model_id.includes("-preview")) - Number(b.row.model_id.includes("-preview")) ||
+    (b.row.provider_created_at ?? "").localeCompare(a.row.provider_created_at ?? "") ||
+    a.row.model_id.localeCompare(b.row.model_id),
+  ).map(({ row }) => row);
+}
+
+function bestByFamily(provider: string, entries: RawModelEntry[]) {
+  const ranked = rankedModels(provider, entries.map(({ id, createdAt }) => ({ model_id: id, provider_created_at: createdAt })));
+  return provider === "claude"
+    ? ["fable", "opus", "sonnet"].flatMap((family) => ranked.find((row) => row.model_id.startsWith(`claude-${family}-`)) ?? [])
+    : ranked.slice(0, 1);
+}
+
+function currentCatalog(store: StateStore, provider: string) {
+  const rows = store.getModelCatalog(provider);
+  const lastRefreshedAt = rows.reduce<string | null>((latest, row) =>
+    latest === null || row.last_seen_at > latest ? row.last_seen_at : latest, null);
+  return { lastRefreshedAt, rows: rows.filter((row) => row.last_seen_at === lastRefreshedAt) };
+}
+
+function bestLaneModel(lane: Lane, store: StateStore, rows: ModelCatalogEntry[], now: Date): string | null {
+  if (!lane.credential) return null;
+  return rankedModels(lane.provider, rows).find(({ model_id }) => {
+    const { enabled, available } = getModelUsability(lane, model_id, store, now);
+    return enabled && available;
+  })?.model_id ?? null;
+}
+
+export function resolveLaneModel(lane: Lane, store: StateStore, now = new Date()): EffectiveModelResolution {
+  if (process.env.HEIMDALL_MODEL_TRACKING === "best") {
+    const best = bestLaneModel(lane, store, currentCatalog(store, lane.provider).rows, now);
+    if (best) return { model: best, substituted: best !== lane.model };
+  }
+  return resolveEffectiveModel(store, lane.provider, lane.model);
+}
+
+export function getModelFreshness(store: StateStore, registry: LaneRegistry, now = new Date()) {
+  const providers = [...new Set(registry.list().map((lane) => lane.provider))]
+    .filter((provider) => Object.hasOwn(GATED_PROVIDER_LIST_FNS, provider));
+  return {
+    tracking: process.env.HEIMDALL_MODEL_TRACKING === "best" ? "best" : "configured",
+    providers: providers.map((provider) => {
+      const { lastRefreshedAt, rows } = currentCatalog(store, provider);
+      return {
+        provider,
+        last_refreshed_at: lastRefreshedAt,
+        best_model: rankedModels(provider, rows.filter((row) => row.enabled))[0]?.model_id ?? null,
+        lanes: registry.list().filter((lane) => lane.provider === provider).map((lane) => ({
+          lane_id: lane.lane_id,
+          best_model: bestLaneModel(lane, store, rows, now),
+        })),
+      };
+    }),
+  };
 }
