@@ -187,7 +187,8 @@ test("PANT-1880: the freshness report names declared, best and effective model p
       { ...off.lanes[0] },
       {
         lane_id: "claude-lane", provider: "claude", declared_model: "claude-sonnet-4-6", best_model: "claude-fable-5-2",
-        best_model_ignoring_limits: "claude-fable-5-2", tracked: false, effective_model: "claude-sonnet-4-6",
+        best_model_ignoring_limits: "claude-fable-5-2",
+        best_by_family: { fable: "claude-fable-5-2", opus: "claude-opus-5-5", sonnet: "claude-sonnet-5-5" }, tracked: false, effective_model: "claude-sonnet-4-6",
         catalog_seen_at: "2026-12-04T00:00:00Z",
       },
     );

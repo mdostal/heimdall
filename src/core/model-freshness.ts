@@ -162,6 +162,23 @@ export function pickBestModel(provider: string, catalog: ModelCatalogEntry[], op
   return rank(candidates)?.find((entry) => usable(entry.model_id)) ?? null;
 }
 
+/**
+ * The newest enabled model of each family in the provider's family order
+ * (claude: { fable, opus, sonnet }), ignoring limits. Empty for a provider
+ * with no family order. A caller that has chosen a family (an agent pinned to
+ * Opus) uses this to stay on that family's newest model.
+ */
+export function bestModelByFamily(provider: string, catalog: ModelCatalogEntry[], env: Env = process.env): Record<string, string> {
+  const policy = bestModelPolicy(provider, env);
+  const candidates = catalog.filter((entry) => entry.enabled && policy.include.test(entry.model_id) && !policy.exclude.test(entry.model_id));
+  const result: Record<string, string> = {};
+  for (const family of policy.prefer) {
+    const newest = rank(candidates.filter((entry) => entry.model_id.toLowerCase().includes(family)))?.[0];
+    if (newest) result[family] = newest.model_id;
+  }
+  return result;
+}
+
 /** The best model of a tracked provider that `lane` can use now, or null (not tracked, or no clear answer). */
 export function trackedModel(store: StateStore, lane: Lane, env: Env = process.env, now: Date = new Date()): string | null {
   if (!trackedProviders(env).has(lane.provider)) return null;
@@ -257,6 +274,8 @@ export interface LaneFreshness {
   best_model: string | null;
   /** The provider's best model ignoring limits (what the lane returns to once a limit resets). */
   best_model_ignoring_limits: string | null;
+  /** The newest model of each family (claude: fable, opus, sonnet), ignoring limits; {} when the provider has no families. */
+  best_by_family: Record<string, string>;
   /** True when routing uses best_model for this lane (tracking is on for its provider). */
   tracked: boolean;
   /** The model a route to this lane names now. */
@@ -295,6 +314,7 @@ export function getModelFreshness(
       declared_model: lane.model,
       best_model: best,
       best_model_ignoring_limits: pickBestModel(lane.provider, catalog, { env })?.model_id ?? null,
+      best_by_family: bestModelByFamily(lane.provider, catalog, env),
       tracked: isTracked,
       effective_model: isTracked ? best : lane.model,
       catalog_seen_at: catalog.reduce<string | null>((latest, entry) => (latest === null || entry.last_seen_at > latest ? entry.last_seen_at : latest), null),

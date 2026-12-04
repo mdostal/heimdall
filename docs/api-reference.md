@@ -219,7 +219,7 @@ Alerts are evaluated on every limit change and every `HEIMDALL_ALERT_EVAL_INTERV
 |---|---|---|
 | `GET` | `/models` | List known models, optionally filtered by provider. |
 | `POST` | `/models/refresh` | Refresh the model catalog from provider APIs. |
-| `GET` | `/models/freshness` | When the catalog was last refreshed and when it is next, and per lane: `declared_model`, `best_model` (usable now), `best_model_ignoring_limits`, `tracked`, `effective_model` (what a route names) and `catalog_seen_at`. |
+| `GET` | `/models/freshness` | When the catalog was last refreshed and when it is next, and per lane: `declared_model`, `best_model` (usable now), `best_model_ignoring_limits`, `best_by_family` (the newest model of each family, e.g. `{fable, opus, sonnet}`), `tracked`, `effective_model` (what a route names) and `catalog_seen_at`. |
 | `POST` | `/models/:provider/:model` | Enable or disable a specific model. |
 | `GET` | `/model-roles` | Which model runs each role: `{ roles: [{ role, provider, model_id, challengers, bakeoff_task, notes, synced_at }] }`. See [Model roles](model-roles.md). |
 | `GET` | `/model-roles/:role` | One role. 404 `{ ok: false, error: "unknown_role", known }`. |
