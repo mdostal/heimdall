@@ -428,7 +428,7 @@ export function getRouteVerdict(
   const strategy = routingStrategies[getActiveRoutingStrategyName(store)];
   const { lane, detail } = strategy.selectRoute({ taskType, candidates, store, excludedLanes, ...levelContext(routing) });
   if (!lane) return { verdict: "no_route", task_type: taskType };
-  return { verdict: "route", route: toAvailableRoute(lane, detail, taskType, store, routing) };
+  return { verdict: "route", route: toAvailableRoute(lane, detail, taskType, store, routing, options.now) };
 }
 
 /** The route GET /available-route returns, or null for a queue or no route (see getRouteVerdict for which). */
@@ -448,9 +448,10 @@ function toAvailableRoute(
   taskType: TaskType,
   store: StateStore,
   routing: RoutingCandidates,
+  now?: Date,
 ): AvailableRoute {
   const { excludedLanes, levelGate, levelWithheld, candidateLevels } = routing;
-  const { model: preferredModel, substituted } = resolveLaneModel(lane, store);
+  const { model: preferredModel, substituted } = resolveLaneModel(lane, store, now);
   const swap = routing.swaps.get(lane.lane_id) ?? null;
   const model = swap ? swap.model : preferredModel;
   if (substituted) {
@@ -668,7 +669,7 @@ export function getScoredRoute(
     allowed_levels: levelGate?.allowed_levels ?? null,
     chosen_level: lane ? (candidateLevels.get(lane.lane_id) ?? null) : null,
     level_withheld: levelWithheld,
-    ...routedModel(lane, routing, store),
+    ...routedModel(lane, routing, store, options.now),
     max_usage_lanes: routing.maxUsageLanes,
     max_usage_preferred: routing.maxUsagePreferred,
   };
@@ -678,9 +679,10 @@ function routedModel(
   lane: Lane | null,
   routing: RoutingCandidates,
   store: StateStore,
+  now?: Date,
 ): Pick<RouteResult, "model" | "preferred_model" | "model_swap"> {
   if (!lane) return { model: null, preferred_model: null, model_swap: null };
-  const preferred = resolveLaneModel(lane, store).model;
+  const preferred = resolveLaneModel(lane, store, now).model;
   const swap = routing.swaps.get(lane.lane_id) ?? null;
   return { model: swap ? swap.model : preferred, preferred_model: preferred, model_swap: swap };
 }

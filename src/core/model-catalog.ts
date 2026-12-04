@@ -16,6 +16,12 @@ import type { RawModelEntry } from "./signal-sources/model-list/claude.js";
 import { listOpenRouterModels } from "./signal-sources/model-list/openrouter.js";
 import { listGrokModels } from "./signal-sources/model-list/grok.js";
 
+const PUBLIC_MODEL_NAMESPACES: Record<string, string> = {
+  claude: "anthropic/",
+  codex: "openai/",
+  gemini: "google/",
+};
+
 type ModelListFn = (credential: string, fetchImpl?: typeof fetch) => Promise<RawModelEntry[]>;
 
 const GATED_PROVIDER_LIST_FNS: Record<string, ModelListFn> = {
@@ -63,7 +69,7 @@ export async function refreshModelCatalog(
     return (fetchImpl ?? fetch)(input, { ...init, signal: signal ? AbortSignal.any([timeout, signal]) : timeout });
   };
   const seenAt = now();
-  let publicClaude: Promise<RawModelEntry[]> | undefined;
+  let publicCatalog: Promise<RawModelEntry[]> | undefined;
   const seenCredentials = new Set<string>();
   const providersRefreshed: string[] = [];
   let modelsSeen = 0;
@@ -73,6 +79,7 @@ export async function refreshModelCatalog(
     if (signal?.aborted) break;
     const listFn = GATED_PROVIDER_LIST_FNS[lane.provider];
     if (!listFn) continue; // ungated provider (ollama or unknown) — skip silently
+    registry.retryCredential(lane.lane_id);
     if (!lane.credential) continue; // unconfigured lane — nothing to fetch with
 
     // Dedup by credential_ref (the env-var NAME), never the resolved
@@ -85,13 +92,17 @@ export async function refreshModelCatalog(
 
     let entries: RawModelEntry[];
     try {
-      entries = await listFn(lane.credential, request);
-      if (lane.provider === "claude" && entries.length === 0 && !signal?.aborted) {
-        publicClaude ??= listOpenRouterModels(undefined, request).then((rows) => rows.flatMap((row) => {
-          const match = /^anthropic\/(claude-(?:fable|opus|sonnet)-\d+(?:[.-]\d+)*)$/.exec(row.id);
-          return match ? [{ ...row, id: match[1].replaceAll(".", "-") }] : [];
-        }));
-        entries = await publicClaude;
+      const codexLogin = lane.provider === "codex" && lane.credential.trimStart().startsWith("{");
+      entries = codexLogin ? [] : await listFn(lane.credential, request);
+      const namespace = PUBLIC_MODEL_NAMESPACES[lane.provider];
+      if (namespace && entries.length === 0 && !signal?.aborted) {
+        publicCatalog ??= listOpenRouterModels(undefined, request);
+        entries = (await publicCatalog).flatMap((row) => {
+          if (!row.id.startsWith(namespace)) return [];
+          const bare = row.id.slice(namespace.length);
+          const id = lane.provider === "claude" ? bare.replaceAll(".", "-") : bare;
+          return modelRank(lane.provider, id) ? [{ ...row, id }] : [];
+        });
       }
     } catch {
       // Defensive — the list functions themselves already never throw
@@ -229,6 +240,10 @@ function modelRank(provider: string, id: string): number[] | null {
 }
 
 function rankedModels<T extends { model_id: string; provider_created_at: string | null }>(provider: string, rows: T[]): T[] {
+  if (!Object.hasOwn(PUBLIC_MODEL_NAMESPACES, provider)) {
+    return [...rows].sort((a, b) => (b.provider_created_at ?? "").localeCompare(a.provider_created_at ?? "") ||
+      a.model_id.localeCompare(b.model_id));
+  }
   return rows.flatMap((row) => {
     const rank = modelRank(provider, row.model_id);
     return rank ? [{ row, rank }] : [];
@@ -241,6 +256,7 @@ function rankedModels<T extends { model_id: string; provider_created_at: string 
 }
 
 function bestByFamily(provider: string, entries: RawModelEntry[]) {
+  if (!Object.hasOwn(PUBLIC_MODEL_NAMESPACES, provider)) return [];
   const ranked = rankedModels(provider, entries.map(({ id, createdAt }) => ({ model_id: id, provider_created_at: createdAt })));
   return provider === "claude"
     ? ["fable", "opus", "sonnet"].flatMap((family) => ranked.find((row) => row.model_id.startsWith(`claude-${family}-`)) ?? [])

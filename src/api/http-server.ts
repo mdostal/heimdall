@@ -1544,6 +1544,12 @@ export function createHttpServer(
       return;
     }
 
+    if (req.method === "GET" && req.url === "/models/freshness") {
+      res.writeHead(200, { "content-type": "application/json" });
+      res.end(JSON.stringify(getModelFreshness(store, registry)));
+      return;
+    }
+
     // hdl-mc-05: "what models can I actually call right now" — the live,
     // locally-stored, per-installation catalog (see
     // .pHive/epics/hdl-model-catalog/docs/design-discussion.md).
@@ -1584,12 +1590,6 @@ export function createHttpServer(
     if (req.method === "GET" && (req.url === "/bakeoff" || req.url?.startsWith("/bakeoff?"))) {
       res.writeHead(200, { "content-type": "application/json" });
       res.end(JSON.stringify({ triggers: store.getBakeoffTriggers(), runs: store.getBakeoffRuns() }));
-      return;
-    }
-
-    if (req.method === "GET" && req.url === "/models/freshness") {
-      res.writeHead(200, { "content-type": "application/json" });
-      res.end(JSON.stringify(getModelFreshness(store, registry)));
       return;
     }
 
