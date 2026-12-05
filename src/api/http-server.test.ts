@@ -20,6 +20,7 @@ import {
   endEventStreams,
 } from "./http-server.js";
 import { LaneRegistry } from "../core/lane-registry.js";
+import { modelFamily } from "../core/model-catalog.js";
 import { loadModelRoles, syncModelRolesToStore } from "../core/model-roles.js";
 import { StateStore } from "../core/state-store.js";
 import { EnvCredentialSource } from "../core/credential-source.js";
@@ -2505,7 +2506,7 @@ test("hdl-mc-05: GET /models returns the catalog after a refresh, optionally fil
   }
 });
 
-test("PANT-1880: startup and daily refresh select Fable, then fall back to Opus when Fable disappears", async (t) => {
+test("PANT-1880: tracking moves a lane to the newest model of its own family, never Opus -> Fable", async (t) => {
   const previous = process.env.HEIMDALL_MODEL_TRACKING;
   process.env.HEIMDALL_MODEL_TRACKING = "best";
   t.after(() => {
@@ -2513,16 +2514,20 @@ test("PANT-1880: startup and daily refresh select Fable, then fall back to Opus 
     else process.env.HEIMDALL_MODEL_TRACKING = previous;
   });
   t.mock.timers.enable({ apis: ["setInterval", "Date"], now: new Date("2026-12-04T12:00:00Z") });
-  const registry = registryWithOneConfiguredLane();
+  const registry = new LaneRegistry(
+    [{ lane_id: "claude@mathew.dostal", provider: "claude", model: "claude-opus-5-1", credential_ref: "CLAUDE_TOKEN" }],
+    new EnvCredentialSource({ CLAUDE_TOKEN: "secret" }),
+  );
   const store = new StateStore(":memory:");
   const lane = registry.list()[0];
-  let fableAvailable = true;
+  let opusNext = false;
   const fetchImpl: typeof fetch = async (url, init) => {
     if (!String(url).includes("openrouter.ai")) return new Response(null, { status: 401 });
     assert.equal(new Headers(init?.headers).get("authorization"), null);
     return Response.json({ data: [
       { id: "anthropic/claude-opus-5.5", created: 1796200000 },
-      ...(fableAvailable ? [{ id: "anthropic/claude-fable-5.2", created: 1796000000 }] : []),
+      ...(opusNext ? [{ id: "anthropic/claude-opus-5.6", created: 1796400000 }] : []),
+      { id: "anthropic/claude-fable-5.2", created: 1796000000 },
       { id: "anthropic/claude-fable-5.3:batch", created: 1796300000 },
     ] });
   };
@@ -2537,23 +2542,33 @@ test("PANT-1880: startup and daily refresh select Fable, then fall back to Opus 
   const base = `http://localhost:${port}`;
   assert.equal(pushLaneStatus(registry, store, lane.lane_id, "up").ok, true);
 
-  async function assertSelection(model: string, refreshedAt: string) {
+  async function assertSelection(model: string, opus: string, refreshedAt: string) {
     const response = await fetch(`${base}/models/freshness`);
     assert.equal(response.status, 200);
     const report = await response.json();
     assert.equal(report.tracking, "best");
-    assert.equal(report.providers[0].best_model, model);
     assert.equal(report.providers[0].last_refreshed_at, refreshedAt);
-    assert.deepEqual(report.providers[0].lanes, [{ lane_id: lane.lane_id, best_model: model }]);
+    assert.deepEqual(report.providers[0].lanes, [{
+      lane_id: lane.lane_id,
+      best_model: model,
+      best_by_family: { fable: "claude-fable-5-2", opus },
+    }]);
     const route = await fetch(`${base}/available-route?task-type=build`);
     assert.equal(route.status, 200);
     assert.equal((await route.json()).model, model);
   }
 
-  await assertSelection("claude-fable-5-2", "2026-12-04T12:00:00.000Z");
-  fableAvailable = false;
+  // Fable 5.2 is listed and newer-ranked, but the lane is on Opus, so it stays on Opus.
+  await assertSelection("claude-opus-5-5", "claude-opus-5-5", "2026-12-04T12:00:00.000Z");
+  opusNext = true;
   t.mock.timers.tick(24 * 60 * 60 * 1000);
-  await assertSelection("claude-opus-5-5", "2026-12-05T12:00:00.000Z");
+  await assertSelection("claude-opus-5-6", "claude-opus-5-6", "2026-12-05T12:00:00.000Z");
+});
+
+test("PANT-1880: an unranked provider (OpenRouter) is not tracked to whatever shipped last", () => {
+  assert.equal(modelFamily("openrouter", "qwen/qwen4-35b-a3b"), null);
+  assert.equal(modelFamily("claude", "claude-sonnet-4-6"), "sonnet");
+  assert.equal(modelFamily("gemini", "gemini-4-argon"), "");
 });
 
 test("hdl-mc-05: POST /models/:provider/:modelId toggles enabled, reflected in a subsequent GET /models", async () => {

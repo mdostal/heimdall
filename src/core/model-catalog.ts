@@ -281,12 +281,47 @@ function currentCatalog(store: StateStore, provider: string) {
   return { lastRefreshedAt, rows: rows.filter((row) => row.last_seen_at === lastRefreshedAt) };
 }
 
-function bestLaneModel(lane: Lane, store: StateStore, rows: ModelCatalogEntry[], now: Date): string | null {
-  if (!lane.credential) return null;
-  return rankedModels(lane.provider, rows).find(({ model_id }) => {
+/**
+ * The family a model belongs to: `fable`, `opus` or `sonnet` for Claude; one family ("") for a
+ * provider whose models are ranked as a single line (Gemini, Codex). Null when the id is not one
+ * Heimdall ranks (a lane label like `codex-1` counts as the provider's single family).
+ */
+export function modelFamily(provider: string, id: string | null | undefined): string | null {
+  if (!Object.hasOwn(PUBLIC_MODEL_NAMESPACES, provider)) return null;
+  if (provider !== "claude") return "";
+  return /^claude-(fable|opus|sonnet)-/.exec(id ?? "")?.[1] ?? null;
+}
+
+function usableRanked(lane: Lane, store: StateStore, rows: ModelCatalogEntry[], now: Date): ModelCatalogEntry[] {
+  if (!lane.credential) return [];
+  return rankedModels(lane.provider, rows).filter(({ model_id }) => {
     const { enabled, available } = getModelUsability(lane, model_id, store, now);
     return enabled && available;
-  })?.model_id ?? null;
+  });
+}
+
+/**
+ * The newest usable model in the lane's own family. Tracking moves a lane to a newer version
+ * (Opus 5.5 -> Opus 5.6), never to another family: Fable's allowance is smaller than Opus's, so
+ * which work runs on Fable is a routing decision (PANT-1881), not something "newest" decides. A
+ * provider Heimdall does not rank (OpenRouter: newest-dated is just whatever shipped last) is not
+ * tracked at all.
+ */
+function bestLaneModel(lane: Lane, store: StateStore, rows: ModelCatalogEntry[], now: Date): string | null {
+  const family = modelFamily(lane.provider, lane.model);
+  if (family === null) return null;
+  return usableRanked(lane, store, rows, now).find(({ model_id }) => modelFamily(lane.provider, model_id) === family)
+    ?.model_id ?? null;
+}
+
+/** The newest usable model of each family on this lane, e.g. { fable, opus, sonnet }; { "": id } for one-line providers. */
+function bestLaneModelsByFamily(lane: Lane, store: StateStore, rows: ModelCatalogEntry[], now: Date): Record<string, string> {
+  const out: Record<string, string> = {};
+  for (const { model_id } of usableRanked(lane, store, rows, now)) {
+    const family = modelFamily(lane.provider, model_id);
+    if (family !== null && !(family in out)) out[family] = model_id;
+  }
+  return out;
 }
 
 export function resolveLaneModel(lane: Lane, store: StateStore, now = new Date()): EffectiveModelResolution {
@@ -311,6 +346,7 @@ export function getModelFreshness(store: StateStore, registry: LaneRegistry, now
         lanes: registry.list().filter((lane) => lane.provider === provider).map((lane) => ({
           lane_id: lane.lane_id,
           best_model: bestLaneModel(lane, store, rows, now),
+          best_by_family: bestLaneModelsByFamily(lane, store, rows, now),
         })),
       };
     }),
