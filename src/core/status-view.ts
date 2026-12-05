@@ -9,6 +9,7 @@
 //
 // No estimates: every number is either observed or the string "unknown".
 
+import { Fleet, getFleetLanes, renderFleetText, type FleetView } from "./fleet.js";
 import type { LaneRegistry } from "./lane-registry.js";
 import { getLaneModels } from "./lane-models.js";
 import { getMaxUsageStatus } from "./max-usage.js";
@@ -70,11 +71,15 @@ export interface StatusView {
   accounts: StatusAccount[];
   last_swaps: ModelSwapsReport["events"];
   alerts: { open: PremiumAlert[]; recent: PremiumAlert[] };
+  /** PANT-1948 — the worker fleet: per machine, per worker, running/cap, provider and reset time. */
+  fleet: FleetView;
 }
 
 export interface StatusViewOptions {
   swaps?: number;
   now?: Date;
+  /** The fleet to report; defaults to the one declared in the environment. */
+  fleet?: Fleet;
 }
 
 export function getStatusView(registry: LaneRegistry, store: StateStore, options: StatusViewOptions = {}): StatusView {
@@ -139,6 +144,7 @@ export function getStatusView(registry: LaneRegistry, store: StateStore, options
       open: listOperatorAlerts(store, { openOnly: true }),
       recent: listOperatorAlerts(store, { limit: 10 }),
     },
+    fleet: (options.fleet ?? new Fleet(store)).view(getFleetLanes(registry, store), now),
   };
 }
 
@@ -169,5 +175,6 @@ export function renderStatusText(view: StatusView): string {
   lines.push("", "LAST SWAPS");
   if (view.last_swaps.length === 0) lines.push("  none");
   for (const swap of view.last_swaps) lines.push(`  ${swap.recordedAt} ${swap.laneId}: ${swap.event} ${swap.fromModel} -> ${swap.toModel}`);
+  lines.push("", renderFleetText(view.fleet));
   return lines.join("\n");
 }

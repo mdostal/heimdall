@@ -91,6 +91,8 @@ OLLAMA_DUMMY=local
 | `HEIMDALL_ALERT_EVAL_INTERVAL_MS` | `30000` | How often alerts are re-evaluated besides on every limit change (catches resets passing). Values under 1000 fall back to the default. |
 | `HEIMDALL_ALERT_WEBHOOK_URL` | _(unset)_ | When set, each new operator alert is POSTed here as JSON. Treated as a secret: never logged or printed. |
 | `HEIMDALL_READINESS_STALENESS_MS` | `900000` (15 min) | `GET /readyz` reports `degraded` if no lane has been observed within this window. |
+| `HEIMDALL_FLEET_FILE` | _(unset)_ | YAML or JSON file declaring the worker fleet: machines (with an optional spin policy) and workers (runtime on a machine, bound to a lane). No secrets. See [Worker Fleet](fleet.md). |
+| `HEIMDALL_FLEET_JSON` | _(unset)_ | The same structure as JSON in one variable; its entries replace the file's entries with the same id. |
 
 ## Multica integration
 

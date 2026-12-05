@@ -173,6 +173,21 @@ When a model at an alert level (`HEIMDALL_ALERT_LEVELS`, default `premium`) beco
 
 Alerts are evaluated on every limit change and every `HEIMDALL_ALERT_EVAL_INTERVAL_MS`, stored in SQLite (`operator_alerts`), recorded as `operator_alert` telemetry, streamed on `GET /events` as `event: operator.alert`, shown as a banner on the dashboard and, when `HEIMDALL_ALERT_WEBHOOK_URL` is set, POSTed there as JSON. The webhook URL is never logged.
 
+### Worker fleet (PANT-1948)
+
+| Method | Path | Description |
+|---|---|---|
+| `GET` | `/fleet` | Every machine and its workers: level, action, reason, last signals; per worker lane, provider, account, runtime, model, lane `status`, `running`, `cap` (allowed now), `capacity`, `reset_at`, `available`, `reason`. Also the `fleet` section of `GET /status`. |
+| `GET` | `/fleet/available[?board=&role=&task-type=&work-class=]` | Workers that can take a task now, best first (`candidates`, `pick`), and `unavailable_agents` with reasons. `role` is `builder`, `reviewer` or `other` (else 400 `invalid_role`). With `task-type` (`planning`, `build`, `review`; else 400 `invalid_task_type`) the order and model follow the route selector. |
+| `POST` | `/fleet/machines/:machine/report` | A machine guard's signals and running counts: `{ "signals": { "free_mem_pct", "mem_pressure", "priority_cpu_pct", "load1", "busy"? }, "workers": { "<worker_id>": { "running", "online" } } }`. Returns the decision: `level`, `action` (`run`, `wait`, `drain`, `stop`), `reason` and each worker's `enabled` and `cap`. 404 `unknown_machine`. |
+| `POST` | `/fleet/machines/:machine/override` | `{ "state": "off" \| "auto", "reason"? }`. `off` holds the machine at level 0. |
+| `POST` | `/fleet/workers/:worker_id/override` | The same switch for one worker. |
+| `POST` | `/fleet/workers` | Register or replace a worker at runtime (persisted). 201, or 400 `invalid_declaration`. A worker declared in config wins (`shadowed: true`). |
+| `POST` | `/fleet/machines` | Register or replace a machine, with or without a spin `policy`. |
+| `DELETE` | `/fleet/workers/:worker_id` | Remove a runtime-registered worker. 409 `declared_in_config` for a declared one. |
+
+Heimdall only decides and reports; the guard and the dispatcher apply it. See [Worker Fleet](fleet.md).
+
 ### Routing
 
 | Method | Path | Description |

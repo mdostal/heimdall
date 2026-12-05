@@ -234,3 +234,43 @@ test("PANT-1326: the alerts banner lists the open alert with its choices, and th
   assert.match(alerts, /Human reset: POST \/lanes\/ff\.events\/limits\/clear/);
   assert.match(written.get("last-swaps-root") ?? "", /ff\.events: swap claude-fable-5-2 -> claude-opus-5-5 \(limit\)/);
 });
+
+test("PANT-1948: the worker fleet panel shows each machine and worker with running / allowed / capacity and the reset time", async () => {
+  const worker = (over: Record<string, unknown>) => ({
+    worker_id: "hive-claude", machine: "hive", lane_id: "claude@ffevents", provider: "claude", account: "ff.events", runtime: "claude", runtime_id: null,
+    model: "claude-fable-5-2", status: "up", reset_at: null, capacity: 4, cap: 4, running: 2, free: 2, online: true, available: true, reason: null, override: "auto", agents: [], ...over,
+  });
+  const view = {
+    generated_at: "2026-12-05T12:00:00.000Z", routing_strategy: "scored", levels: "configured", levels_error: null, accounts: [], last_swaps: [], alerts: { open: [], recent: [] },
+    fleet: {
+      generated_at: "2026-12-05T12:00:00.000Z", configured: true, config_errors: [],
+      machines: [
+        { machine: "dragon", label: null, priority_user: null, managed: false, level: 6, max_level: 6, action: "run", reason: "", override: "auto", override_reason: null, reported_at: null, report_stale: false, signals: null, running: null,
+          workers: [worker({ worker_id: "dragon-claude", machine: "dragon", status: "out_of_credit", reset_at: "2026-12-10T00:00:00.000Z", cap: 0, capacity: 6, running: null, available: false, reason: "lane claude@ffevents is out_of_credit" })] },
+        { machine: "hive", label: "dostal@hive", priority_user: "hive", managed: true, level: 8, max_level: 8, action: "run", reason: "quiet", override: "auto", override_reason: null, reported_at: "2026-12-05T11:59:30.000Z", report_stale: false, signals: null, running: 2,
+          workers: [worker({})] },
+      ],
+    },
+  };
+  const written = new Map<string, string>();
+  const document = new Proxy({}, {
+    get(_t, prop) {
+      if (prop === "getElementById") return (id: string) => stub(written, id);
+      return stub(written, `document.${String(prop)}`);
+    },
+  });
+  const fetch = (url: string) =>
+    url === "/status" ? Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve(view) }) : new Promise(() => {});
+  const context = vm.createContext({
+    document, fetch, console, setTimeout, clearTimeout, setInterval: () => 0, clearInterval: () => {},
+    window: stub(written, "window"), localStorage: stub(written, "localStorage"), navigator: stub(written, "navigator"),
+  });
+  for (const script of inlineScripts(renderDashboardHtml())) new vm.Script(script).runInContext(context);
+  for (let i = 0; i < 100 && !written.has("worker-fleet-root"); i++) await new Promise((resolve) => setImmediate(resolve));
+
+  const html = written.get("worker-fleet-root") ?? "";
+  assert.match(html, /<strong>dragon<\/strong>: running \?, always on, capacity 6, run/);
+  assert.match(html, /<td>dragon-claude<\/td><td>claude@ffevents<\/td><td>claude \/ ff\.events<\/td>.*<td>out_of_credit<\/td><td>\? \/ 0 \/ 6<\/td><td>[^<]+<\/td><td>lane claude@ffevents is out_of_credit<\/td>/);
+  assert.match(html, /<strong>hive<\/strong> \(dostal@hive\): running 2, level 8\/8, run: quiet/);
+  assert.match(html, /<td>hive-claude<\/td>.*<td>2 \/ 4 \/ 4<\/td><td><\/td><td>available<\/td>/);
+});

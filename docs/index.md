@@ -17,6 +17,7 @@ nav_order: 1
 | [Routing Strategies](routing.md) | Pluggable strategies, A/B testing |
 | [API Reference](api-reference.md) | HTTP, MCP, and CLI surfaces |
 | [Operations Guide](operations.md) | Production, logging, metrics, autopilot |
+| [Worker Fleet](fleet.md) | Machines, workers, guard reports, spin-up and spin-down |
 | [Troubleshooting](troubleshooting.md) | Common failures, diagnostics |
 | [Model roles and bake-off](model-roles.md) | Which model runs each role, and the weekly re-evaluation |
 

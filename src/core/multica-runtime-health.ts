@@ -10,10 +10,12 @@ export function createMulticaHealthRefresh(
   pantheonApiUrl: string,
   fetchImpl: typeof fetch,
   lifetime: AbortSignal,
+  // PANT-1948: the fleet watches the same snapshot for its workers' runtimes.
+  fleet?: { watches: () => boolean; note: (online: Record<string, boolean>) => void },
 ): () => Promise<void> {
   let pending: Promise<void> | undefined;
   return async () => {
-    if (lifetime.aborted || !registry.list().some((lane) => lane.source === "multica")) return;
+    if (lifetime.aborted || !(registry.list().some((lane) => lane.source === "multica") || fleet?.watches())) return;
     pending ??= refresh().finally(() => { pending = undefined; });
     await pending;
   };
@@ -37,6 +39,7 @@ export function createMulticaHealthRefresh(
     }
 
     if (lifetime.aborted) return;
+    fleet?.note(online);
     const observed_at = new Date().toISOString();
     for (const lane of registry.list()) {
       if (lane.source !== "multica" || !lane.multica_runtime_id) continue;
