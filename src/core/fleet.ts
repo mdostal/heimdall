@@ -161,6 +161,12 @@ export interface FleetWorkerView {
   available: boolean;
   /** Why it is not available; null when it is. */
   reason: string | null;
+  /**
+   * True when the worker is healthy and only has no room right now (its
+   * machine's level, or it is full): give it no new work, leave its work in
+   * place. False when the worker itself is out (lane, switch, runtime).
+   */
+  hold: boolean;
   override: "off" | null;
   agents: FleetAgent[];
 }
@@ -225,7 +231,7 @@ export interface FleetAvailability {
   pick: FleetCandidate | null;
   candidates: FleetCandidate[];
   /** Agents that must get no new work now, with the reason. */
-  unavailable_agents: Array<{ name: string; worker_id: string; reason: string }>;
+  unavailable_agents: Array<{ name: string; worker_id: string; reason: string; hold: boolean }>;
 }
 
 const POLICY_DEFAULTS = { step_seconds: 60, quiet_minutes: 5, report_stale_seconds: 180 };
@@ -772,9 +778,16 @@ export class Fleet {
       remaining -= cap;
       const free = Math.max(0, cap - (running ?? 0));
       let unavailable = blocked;
-      if (!unavailable && cap === 0) unavailable = level === 0 ? `machine ${machine.machine}: ${reason}` : worker.capacity === 0 ? "capacity is 0" : `machine ${machine.machine} level ${level} is used by earlier workers`;
+      let hold = false;
+      if (!unavailable && cap === 0) {
+        unavailable = level === 0 ? `machine ${machine.machine}: ${reason}` : worker.capacity === 0 ? "capacity is 0" : `machine ${machine.machine} level ${level} is used by earlier workers`;
+        hold = worker.capacity > 0;
+      }
       if (!unavailable && online === false) unavailable = "runtime is offline";
-      if (!unavailable && free === 0) unavailable = `full (${running}/${cap})`;
+      if (!unavailable && free === 0) {
+        unavailable = `full (${running}/${cap})`;
+        hold = true;
+      }
 
       return {
         worker_id: worker.worker_id,
@@ -794,6 +807,7 @@ export class Fleet {
         online,
         available: unavailable === null,
         reason: unavailable,
+        hold,
         override,
         agents: worker.agents,
       };
@@ -850,7 +864,7 @@ export class Fleet {
         const agents = worker.agents.filter(matches);
         if (agents.length === 0) continue;
         if (!worker.available) {
-          for (const agent of agents) unavailable_agents.push({ name: agent.name, worker_id: worker.worker_id, reason: worker.reason ?? "unavailable" });
+          for (const agent of agents) unavailable_agents.push({ name: agent.name, worker_id: worker.worker_id, reason: worker.reason ?? "unavailable", hold: worker.hold });
           continue;
         }
         candidates.push({

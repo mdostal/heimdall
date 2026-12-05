@@ -88,6 +88,8 @@ test("an out_of_credit lane with a recovery time shows on its workers and takes 
     const ffe = await (await fetch(`${base}/fleet/available?board=FFE`)).json();
     assert.equal(ffe.pick, null);
     assert.match(ffe.unavailable_agents[0].reason, /out_of_credit/);
+    // A lane that is out is not a hold: the caller may move its work elsewhere.
+    assert.equal(ffe.unavailable_agents[0].hold, false);
 
     const status = await (await fetch(`${base}/status`)).json();
     assert.equal(status.fleet.machines.length, 2);
