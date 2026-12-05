@@ -156,6 +156,28 @@ test("guard reports spin a policy machine up after the quiet minutes and down wh
   });
 });
 
+test("a dispatcher's counts merge into the guard's report without moving the level or refreshing it", () => {
+  withStore((store) => {
+    const fleet = fleetOf(store);
+    fleet.report("hive", { signals: QUIET, workers: { "hive-claude": { online: true }, "hive-grok": { online: true } } }, lanes(), at(0));
+    fleet.report("hive", { signals: QUIET, workers: { "hive-claude": { online: true } } }, lanes(), at(5));
+    // The dispatcher knows what each worker runs; it has no signals.
+    const counted = fleet.report("hive", { reporter: "autopilot", workers: { "hive-claude": { running: 3 }, "hive-grok": { running: 1 } } }, lanes(), at(8))!;
+    assert.deepEqual([counted.level, counted.action], [8, "run"]);
+    const hive = fleet.view(lanes(), at(8)).machines[1];
+    assert.deepEqual(hive.workers.map((worker) => [worker.running, worker.free]), [[3, 1], [1, 3]]);
+    assert.ok(hive.signals, "the guard's signals stay");
+    // It did not make the guard's report look fresh: 5 minutes after the guard's last word the machine is stale.
+    assert.equal(fleet.view(lanes(), at(10)).machines[1].report_stale, true);
+    // The guard's next report keeps the dispatcher's counts and its own online flag.
+    fleet.report("hive", { signals: QUIET, workers: { "hive-claude": { online: true } } }, lanes(), at(11));
+    assert.equal(fleet.view(lanes(), at(11)).machines[1].workers[0].running, 3);
+    // Counts alone never bring a machine up.
+    const cold = fleetOf(store, FLEET);
+    assert.equal(cold.report("hive", { workers: { "hive-claude": { running: 0 } } }, lanes(), at(60))!.level, 0);
+  });
+});
+
 test("a stale guard report takes a policy machine back to level 0", () => {
   withStore((store) => {
     const fleet = fleetOf(store);

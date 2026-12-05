@@ -688,11 +688,23 @@ export class Fleet {
     const config = this.config();
     const machine = config.machines.find((known) => known.machine === machineName);
     if (!machine) return null;
-    const report = parseFleetReport(raw);
+    const parsed = parseFleetReport(raw);
     const state = this.loadState();
     const previous = state.machines[machineName] ?? emptyMachineState();
-    const next: MachineState = { ...previous, report, reported_at: now.toISOString() };
-    if (machine.policy) Object.assign(next, decideLevel(machine.policy, previous, report.signals, now));
+    // Two reporters can cover one machine: its guard (signals, every minute)
+    // and a dispatcher that knows what each worker is running. Worker entries
+    // merge field by field, so neither wipes what the other said.
+    const workers: Record<string, FleetWorkerReport> = { ...(previous.report?.workers ?? {}) };
+    for (const [workerId, entry] of Object.entries(parsed.workers)) workers[workerId] = { ...workers[workerId], ...entry };
+    // On a machine Heimdall switches, a report without signals only carries
+    // counts: it is not the guard's word, so it neither moves the level nor
+    // makes the guard's last report look fresh.
+    const countsOnly = Boolean(machine.policy) && !(isRecord(raw) && isRecord(raw.signals));
+    const report: FleetReport = countsOnly
+      ? { ...(previous.report ?? { signals: {} }), workers }
+      : { ...parsed, workers };
+    const next: MachineState = { ...previous, report, reported_at: countsOnly ? previous.reported_at : now.toISOString() };
+    if (machine.policy && !countsOnly) Object.assign(next, decideLevel(machine.policy, previous, report.signals, now));
     state.machines[machineName] = next;
     this.saveState(state);
     const view = this.machineView(machine, config, state, lanes, now);

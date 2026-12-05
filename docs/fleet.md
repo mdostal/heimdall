@@ -108,8 +108,13 @@ curl -X POST http://localhost:4870/fleet/machines/hive/report \
 The guard applies `level` as the runtime's concurrency (0 = stop the daemon when idle, `stop` =
 stop it now). It should keep its own hard-stop rule and its local off switch, and fall back to
 its local rules when Heimdall can't be reached: the guard may always do less than Heimdall
-allows, never more. A dispatcher on an always-on machine can post just
-`{"workers":{"<id>":<running>}}` so the fleet view shows running counts there too.
+allows, never more.
+
+A dispatcher that knows what each worker is running can post just
+`{"workers":{"<id>":<running>}}` for any machine, so the fleet view shows running counts.
+Worker entries merge field by field with what the guard said. On a machine with a policy, a
+report without `signals` is counts only: it never moves the level and never makes the guard's
+last report look fresh.
 
 ## Asking for a worker
 
