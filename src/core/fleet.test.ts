@@ -241,9 +241,9 @@ test("available() filters by board and role, orders by the routing rank, and nam
 
     const ffe = fleet.available(lanes(), { board: "FFE", role: "builder", now: at(0) });
     assert.equal(ffe.pick, null);
-    assert.deepEqual(ffe.unavailable_agents.map((agent) => [agent.name, agent.reason, agent.hold]), [
-      ["flayr-build", "full (6/6)", true],
-      ["flayr-build-hive", "machine hive: no report from the machine guard yet", true],
+    assert.deepEqual(ffe.unavailable_agents.map((agent) => [agent.name, agent.role, agent.reason, agent.hold]), [
+      ["flayr-build", "builder", "full (6/6)", true],
+      ["flayr-build-hive", "builder", "machine hive: no report from the machine guard yet", true],
     ]);
 
     fleet.report("hive", { signals: QUIET }, lanes(), at(0));

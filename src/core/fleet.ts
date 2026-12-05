@@ -231,7 +231,7 @@ export interface FleetAvailability {
   pick: FleetCandidate | null;
   candidates: FleetCandidate[];
   /** Agents that must get no new work now, with the reason. */
-  unavailable_agents: Array<{ name: string; worker_id: string; reason: string; hold: boolean }>;
+  unavailable_agents: Array<{ name: string; role: FleetAgentRole; worker_id: string; reason: string; hold: boolean }>;
 }
 
 const POLICY_DEFAULTS = { step_seconds: 60, quiet_minutes: 5, report_stale_seconds: 180 };
@@ -864,7 +864,7 @@ export class Fleet {
         const agents = worker.agents.filter(matches);
         if (agents.length === 0) continue;
         if (!worker.available) {
-          for (const agent of agents) unavailable_agents.push({ name: agent.name, worker_id: worker.worker_id, reason: worker.reason ?? "unavailable", hold: worker.hold });
+          for (const agent of agents) unavailable_agents.push({ name: agent.name, role: agent.role, worker_id: worker.worker_id, reason: worker.reason ?? "unavailable", hold: worker.hold });
           continue;
         }
         candidates.push({

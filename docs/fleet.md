@@ -119,7 +119,7 @@ curl 'http://localhost:4870/fleet/available?board=PANT&role=builder&task-type=bu
 
 Returns `candidates` (workers with room, best first; each with its `agents`, `free`, `lane_id`,
 `provider`, `model`), `pick` (the first one, or `null`) and `unavailable_agents` (agents that
-must not be given work now, each with the reason and `hold`: `true` when the worker is healthy
+must not be given work now, each with its `role`, the reason and `hold`: `true` when the worker is healthy
 and only has no room now (its machine's level, or it is full), so its work stays where it is;
 `false` when the worker itself is out (lane down or out of credit, switched off, runtime
 offline), so a dispatcher may move its work to another worker). With `task-type` (and optional `work-class`)
