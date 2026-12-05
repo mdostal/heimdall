@@ -515,6 +515,12 @@ export function renderDashboardHtml(activeTheme: string = "mission-control", age
   </div>
 
   <div class="panel">
+    <h2>Worker fleet</h2>
+    <div class="strategy-status">Every machine and its workers: lane, provider, running / allowed now / capacity, and the lane's reset time. Heimdall decides the level; the machine guard and the dispatcher apply it.</div>
+    <div id="worker-fleet-root"><div class="empty-state">Loading…</div></div>
+  </div>
+
+  <div class="panel">
     <h2>Routing strategy</h2>
     <div id="routing-strategy-status">Loading…</div>
     <div class="row">
@@ -1027,7 +1033,38 @@ export function renderDashboardHtml(activeTheme: string = "mission-control", age
           escapeHtml(swap.event) + " " + escapeHtml(swap.fromModel) + " -> " + escapeHtml(swap.toModel) +
           (swap.cause ? " (" + escapeHtml(swap.cause) + ")" : "") + "</div>";
       }).join("");
+    renderWorkerFleet(view.fleet);
     if (lastLanes) render(lastLanes);
+  }
+
+  // PANT-1948: the worker fleet, from the same GET /status.
+  function renderWorkerFleet(fleet) {
+    var root = document.getElementById("worker-fleet-root");
+    if (!fleet || !fleet.machines || fleet.machines.length === 0) {
+      root.innerHTML = "<div class=\\"empty-state\\">No workers registered (HEIMDALL_FLEET_FILE, HEIMDALL_FLEET_JSON or POST /fleet/workers).</div>";
+      return;
+    }
+    var known = function (value) { return value === null || value === undefined ? "?" : String(value); };
+    root.innerHTML = fleet.machines.map(function (machine) {
+      var head = "<strong>" + escapeHtml(machine.machine) + "</strong>" +
+        (machine.label ? " (" + escapeHtml(machine.label) + ")" : "") +
+        ": running " + escapeHtml(known(machine.running)) + ", " +
+        (machine.managed ? "level " + escapeHtml(machine.level + "/" + machine.max_level) : "always on, capacity " + escapeHtml(String(machine.max_level))) +
+        ", " + escapeHtml(machine.action) + (machine.reason ? ": " + escapeHtml(machine.reason) : "") +
+        (machine.override === "off" ? " <span class=\\"override-badge\\">manual: off</span>" : "");
+      var rows = machine.workers.map(function (worker) {
+        return "<tr><td>" + escapeHtml(worker.worker_id) + "</td><td>" + escapeHtml(worker.lane_id) + "</td>" +
+          "<td>" + escapeHtml(worker.provider || "?") + (worker.account ? " / " + escapeHtml(worker.account) : "") + "</td>" +
+          "<td>" + escapeHtml(worker.runtime || "") + (worker.model ? " / " + escapeHtml(worker.model) : "") + "</td>" +
+          "<td>" + escapeHtml(worker.status) + "</td>" +
+          "<td>" + escapeHtml(known(worker.running) + " / " + worker.cap + " / " + worker.capacity) + "</td>" +
+          "<td>" + (worker.reset_at ? escapeHtml(formatResetAt(worker.reset_at)) : "") + "</td>" +
+          "<td>" + (worker.available ? "available" : escapeHtml(worker.reason || "unavailable")) + "</td></tr>";
+      }).join("");
+      return "<div class=\\"swap-row\\">" + head + "</div>" +
+        "<table><thead><tr><th>Worker</th><th>Lane</th><th>Provider / account</th><th>Runtime / model</th><th>Lane status</th>" +
+        "<th>Running / allowed / capacity</th><th>Reset at</th><th>State</th></tr></thead><tbody>" + rows + "</tbody></table>";
+    }).join("");
   }
 
   function pollStatus() {
