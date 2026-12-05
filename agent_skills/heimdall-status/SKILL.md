@@ -43,6 +43,11 @@ Per account lane it returns `limits` (type, `state`, `used_percent`, `resets_at`
 so, never estimate. Each open alert lists its `choices` (swap now, wait until the reset, human
 reset, credits); relay them to the operator as they are, and don't act on one yourself.
 
+`heimdall.status` also returns `fleet` (PANT-1948): per machine its `level`, `action` and
+`reason`, and per worker its lane, provider, `running`, `cap` (allowed now), `capacity`, lane
+`status` and `reset_at`. Use it for "which machines are working", "why is hive off" and "when is
+that lane back". A `running` of `null` means nobody reported a count: say unknown.
+
 ## Step 2 — `heimdall.routingStrategy.get`
 
 No parameters.
