@@ -20,6 +20,7 @@
 import { buildLaneRegistry, createHttpServer, endEventStreams, type RefreshLaneFn } from "./api/http-server.js";
 import type { Server } from "node:http";
 import { StateStore, resolveDefaultDbPath } from "./core/state-store.js";
+import { Fleet, loadFleetConfig } from "./core/fleet.js";
 import { installModelRoles, resolveDefaultModelRolesPath } from "./core/model-roles.js";
 import type { LaneRegistry } from "./core/lane-registry.js";
 import {
@@ -316,7 +317,7 @@ export function composeService(options: ComposeServiceOptions = {}): ComposedSer
   // unavailable, re-evaluated on every limit change and on a timer.
   const stopPremiumAlerts = installPremiumAlerts(registry, store, { env, fetchImpl: options.fetchImpl });
 
-  const httpServer = createHttpServer(registry, store, refreshLane, undefined, options.fetchImpl, rotationControllers, resolver, sensing, resolveReadinessStalenessMs(env), env.PANTHEON_API_URL, !options.skipHttpListen);
+  const httpServer = createHttpServer(registry, store, refreshLane, undefined, options.fetchImpl, rotationControllers, resolver, sensing, resolveReadinessStalenessMs(env), env.PANTHEON_API_URL, !options.skipHttpListen, new Fleet(store, loadFleetConfig(env)));
   // PANT-829: without a listener, EADDRINUSE and friends surface as an
   // uncaught exception with a raw stack. Log what actually went wrong and
   // exit non-zero so a supervisor sees a clean failure.

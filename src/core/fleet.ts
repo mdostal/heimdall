@@ -20,6 +20,7 @@
 
 import { readFileSync } from "node:fs";
 import { parse as parseYaml } from "yaml";
+import type { LaneRegistry } from "./lane-registry.js";
 import type { StateStore } from "./state-store.js";
 
 export const FLEET_STATE_KEY = "fleet.state";
@@ -874,6 +875,30 @@ export class Fleet {
     const ordered = candidates.map(({ order: _order, ...candidate }) => candidate);
     return { generated_at: view.generated_at, configured: view.configured, board, role, pick: ordered[0] ?? null, candidates: ordered, unavailable_agents };
   }
+}
+
+/**
+ * The lane facts the fleet needs, read straight from the registry and store,
+ * for callers (status view, CLI, MCP) that do not go through GET /lanes.
+ * effective_enabled follows the same rule as GET /lanes.
+ */
+export function getFleetLanes(registry: LaneRegistry, store: StateStore): FleetLaneInfo[] {
+  return registry.list().map((lane) => {
+    const status = store.getCurrentStatus(lane.lane_id);
+    const override = store.getManualOverride(lane.lane_id);
+    const value = status?.status ?? "down";
+    return {
+      lane_id: lane.lane_id,
+      provider: lane.provider,
+      status: value,
+      effective_enabled: (lane.source === "multica" || lane.credential != null) && (override === "enabled" || (override === null && value === "up")),
+      reset_at: status?.reset_at ?? null,
+      manual_reset_at: store.getManualResetAt(lane.lane_id),
+      manual_override: override,
+      model: lane.model,
+      reason: status?.reason ?? null,
+    };
+  });
 }
 
 /** Plain-text fleet table for `heimdall status` / `heimdall fleet`. */

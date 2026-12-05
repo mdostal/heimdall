@@ -37,6 +37,7 @@ import { DEFAULT_INTERVAL_MS as BACKOFF_BASE_INTERVAL_MS } from "../core/schedul
 import { StateStore, resolveDefaultDbPath, type ManualOverride } from "../core/state-store.js";
 import { LANE_STATUS_CHANGED, OPERATOR_ALERT } from "../core/lane-events.js";
 import { DEFAULT_STATUS_SWAPS, getStatusView } from "../core/status-view.js";
+import { Fleet, FLEET_AGENT_ROLES, type FleetAgentRole } from "../core/fleet.js";
 import type { LaneStatus, LaneStatusValue } from "../core/status-model.js";
 import { LANE_STATUS_VALUES } from "../core/status-model.js";
 import type { LaneAgentResolver } from "../core/actuation/lane-agent-resolver.js";
@@ -911,10 +912,20 @@ export function createHttpServer(
   readinessStalenessMs: number = resolveReadinessStalenessMs(),
   pantheonApiUrl: string = process.env.PANTHEON_API_URL ?? "http://core-api:3012",
   scheduleModelRefresh = false,
+  // PANT-1948: the worker fleet (machines, workers, guard reports).
+  fleet: Fleet = new Fleet(store),
 ): Server {
   const eventStreams = new Set<ServerResponse>();
   const multicaHealthLifetime = new AbortController();
-  const refreshMulticaHealth = createMulticaHealthRefresh(registry, store, pantheonApiUrl, fetchImpl ?? fetch, multicaHealthLifetime.signal);
+  const refreshMulticaHealth = createMulticaHealthRefresh(registry, store, pantheonApiUrl, fetchImpl ?? fetch, multicaHealthLifetime.signal, {
+    watches: () => fleet.watchesRuntimes(),
+    note: (online) => fleet.noteRuntimes(online),
+  });
+  for (const error of fleet.configErrors()) console.error(`[fleet] config: ${error}`);
+  const json = (res: ServerResponse, code: number, body: unknown): void => {
+    res.writeHead(code, { "content-type": "application/json" });
+    res.end(JSON.stringify(body));
+  };
   const checkMulticaHealth = () => {
     void refreshMulticaHealth().catch((error) => console.error("[multica-health] could not record runtime status:", error));
   };
@@ -1128,6 +1139,115 @@ export function createHttpServer(
       return;
     }
 
+    // PANT-1948: the worker fleet. Heimdall decides and reports; the
+    // machine guard and the dispatcher apply the decision (it never starts
+    // or stops a process itself).
+    if (req.url === "/fleet" || req.url?.startsWith("/fleet/") || req.url?.startsWith("/fleet?")) {
+      const url = new URL(req.url, "http://localhost");
+      const segments = url.pathname.split("/").filter(Boolean).map((segment) => {
+        try { return decodeURIComponent(segment); } catch { return segment; }
+      });
+      const lanes = () => getLaneStatuses(registry, store, laneAgentResolver);
+
+      // Per machine, per worker: running/cap, provider, account, reset time.
+      if (req.method === "GET" && segments.length === 1) {
+        json(res, 200, fleet.view(lanes()));
+        return;
+      }
+
+      // Which workers can take a task now, best first. With task-type the
+      // order and the model follow the route selector (scored routing).
+      if (req.method === "GET" && segments.length === 2 && segments[1] === "available") {
+        const rawRole = url.searchParams.get("role");
+        if (rawRole !== null && !FLEET_AGENT_ROLES.includes(rawRole as FleetAgentRole)) {
+          json(res, 400, { error: "invalid_role", allowed_roles: FLEET_AGENT_ROLES });
+          return;
+        }
+        const rawTaskType = url.searchParams.get("task-type");
+        const taskType = parseTaskType(rawTaskType);
+        if (rawTaskType !== null && !taskType) {
+          json(res, 400, { error: "invalid_task_type", allowed_task_types: ["planning", "build", "review"] });
+          return;
+        }
+        let laneRank: string[] = [];
+        const laneModels = new Map<string, string>();
+        let routing: Record<string, unknown> | null = null;
+        if (taskType) {
+          try {
+            const workClass = url.searchParams.get("work-class")?.trim() || undefined;
+            const verdict = getRouteVerdict(taskType, registry, store, { workClass });
+            if (verdict.verdict === "route") {
+              laneRank = [...new Set([verdict.route.lane_id, ...(verdict.route.ranked_candidates ?? []).map((candidate) => candidate.laneId)])];
+              laneModels.set(verdict.route.lane_id, verdict.route.model);
+            }
+            routing = { task_type: taskType, verdict: verdict.verdict, strategy: getActiveRoutingStrategyName(store), lane_rank: laneRank };
+          } catch (error) {
+            // A missing routing policy must not hide which workers have room.
+            routing = { task_type: taskType, verdict: "error", detail: error instanceof Error ? error.message : String(error), lane_rank: [] };
+          }
+        }
+        json(res, 200, {
+          ...fleet.available(lanes(), { board: url.searchParams.get("board"), role: rawRole as FleetAgentRole | null, laneRank, laneModels }),
+          routing,
+        });
+        return;
+      }
+
+      // A machine's guard (or the dispatcher) reports its signals and running
+      // counts; the answer is the level Heimdall allows there now.
+      if (req.method === "POST" && segments.length === 4 && segments[1] === "machines" && segments[3] === "report") {
+        handleJsonBody(req, res, (body) => {
+          if (!body.ok) { writeBodyError(res, body); return; }
+          const decision = fleet.report(segments[2], body.data, lanes());
+          if (!decision) { json(res, 404, { error: "unknown_machine", machine: segments[2] }); return; }
+          json(res, 200, decision);
+        });
+        return;
+      }
+
+      // Operator switch: { "state": "off" | "auto", "reason"? } for a
+      // machine or one worker.
+      if (req.method === "POST" && segments.length === 4 && (segments[1] === "machines" || segments[1] === "workers") && segments[3] === "override") {
+        handleJsonBody(req, res, (body) => {
+          if (!body.ok) { writeBodyError(res, body); return; }
+          const value = (body.data ?? {}) as { state?: unknown; reason?: unknown };
+          if (value.state !== "off" && value.state !== "auto") {
+            json(res, 400, { error: "invalid_state", allowed_states: ["off", "auto"] });
+            return;
+          }
+          const reason = typeof value.reason === "string" && value.reason.trim() ? value.reason.trim().slice(0, 200) : null;
+          const known = segments[1] === "machines"
+            ? fleet.setMachineOverride(segments[2], value.state, reason)
+            : fleet.setWorkerOverride(segments[2], value.state, reason);
+          if (!known) { json(res, 404, { error: segments[1] === "machines" ? "unknown_machine" : "unknown_worker" }); return; }
+          json(res, 200, { ok: true, state: value.state, fleet: fleet.view(lanes()) });
+        });
+        return;
+      }
+
+      // Register (or replace) a worker or a machine at runtime; persisted.
+      if (req.method === "POST" && segments.length === 2 && (segments[1] === "workers" || segments[1] === "machines")) {
+        handleJsonBody(req, res, (body) => {
+          if (!body.ok) { writeBodyError(res, body); return; }
+          const result = segments[1] === "workers" ? fleet.registerWorker(body.data) : fleet.registerMachine(body.data);
+          if (!result.ok) { json(res, 400, { error: "invalid_declaration", details: result.errors }); return; }
+          json(res, 201, result);
+        });
+        return;
+      }
+
+      if (req.method === "DELETE" && segments.length === 3 && segments[1] === "workers") {
+        const outcome = fleet.removeWorker(segments[2]);
+        if (outcome === "removed") json(res, 200, { ok: true });
+        else if (outcome === "declared") json(res, 409, { error: "declared_in_config", message: "this worker is declared in HEIMDALL_FLEET_FILE / HEIMDALL_FLEET_JSON; remove it there" });
+        else json(res, 404, { error: "unknown_worker" });
+        return;
+      }
+
+      json(res, 404, { error: "not_found" });
+      return;
+    }
+
     if (req.method === "GET" && req.url?.startsWith("/available-route")) {
       const url = new URL(req.url, "http://localhost");
       if (url.pathname !== "/available-route") {
@@ -1190,7 +1310,7 @@ export function createHttpServer(
         return;
       }
       res.writeHead(200, { "content-type": "application/json" });
-      res.end(JSON.stringify(getStatusView(registry, store, { swaps })));
+      res.end(JSON.stringify(getStatusView(registry, store, { swaps, fleet })));
       return;
     }
 
