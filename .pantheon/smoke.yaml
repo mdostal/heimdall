@@ -1,0 +1,20 @@
+# Smoke checks Pantheon's test bed runs after every NEW deploy of heimdall (tb-04, PANT-1586 /
+# PANT-1623). bin/pantheon-redeploy in pantheon-v2 runs them after liveness (gods.yaml
+# health_endpoint, GET /healthz) passes; a failing check rolls the deploy back and names the check
+# in the deploy issue and ticket. Rollback verification runs liveness only, never these.
+# Schema: pantheon-v2 schemas/smoke.schema.json. Docs: pantheon-v2 docs/smoke-checks.md.
+#
+# Rules: read-only GETs with no side effects (they run on every deploy), and nothing that depends on
+# a provider being up -- a provider outage must not roll heimdall back. That is why /readyz (503
+# until the first probe tick lands, or while sensing is degraded) and /lanes (upserts lanes into the
+# store) are not used. Output lands on the deploy ticket; these routes return no credentials.
+checks:
+  # /healthz only proves the process answers. /status goes through routing: the lane registry, the
+  # state DB (statuses, limits, swaps, alerts), the routing strategy and the fleet view.
+  - name: status-view
+    http: {path: /status, port: 4870, expect_status: 200, expect_contains: '"routing_strategy":', timeout_s: 30}
+  # A second store-backed route on a separate handler (PANT-1567 model roles). It answers
+  # {"roles":[...]} even when no config/model-roles.yaml is present, so it does not depend on
+  # what the image copies, only on the state DB and the router.
+  - name: model-roles
+    http: {path: /model-roles, port: 4870, expect_status: 200, expect_contains: '"roles":', timeout_s: 30}
