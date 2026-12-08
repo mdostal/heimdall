@@ -1,3 +1,4 @@
+import { requestProbe } from "./probe-triggers.js";
 import { existsSync } from "node:fs";
 import type { Lane, LaneRegistry } from "./lane-registry.js";
 import type { StateStore } from "./state-store.js";
@@ -642,6 +643,7 @@ export function getScoredRoute(
   options: Omit<RouteOptions, "workClass"> = {},
 ): RouteResult {
   const routing = getRoutingCandidates(registry, store, request.task_type, { ...options, workClass: request.work_class });
+  requestDispatchProbes(registry, store);
   const { candidates, excludedLanes, levelGate, levelWithheld, candidateLevels } = routing;
   // The scored strategy still runs on a queue, so the decision (and why no
   // lane was chosen) is in the ledger like every other no-route decision.
@@ -673,6 +675,26 @@ export function getScoredRoute(
     max_usage_lanes: routing.maxUsageLanes,
     max_usage_preferred: routing.maxUsagePreferred,
   };
+}
+
+const DISPATCH_PROBE_STATUSES: readonly string[] = ["degraded", "down", "out_of_credit"];
+
+/**
+ * PANT-2105: a dispatch (POST /route, MCP route selection) is an event signal
+ * for every lane it could not use because the lane is suspect. Each such lane
+ * is asked for an immediate probe, so a lane that has recovered is back in the
+ * pool for the next dispatch instead of after its scheduler's next tick. The
+ * scheduler decides whether to actually probe (throttled to once per base
+ * interval, never while a known reset time is pending or auth_failed is backed
+ * off). A lane the operator disabled is skipped: probing it changes nothing.
+ * GET /available-route is a read-only query and does not trigger probes.
+ */
+function requestDispatchProbes(registry: LaneRegistry, store: StateStore): void {
+  for (const lane of registry.list()) {
+    if (lane.credential === null || store.getManualOverride(lane.lane_id) === "disabled") continue;
+    const status = store.getCurrentStatus(lane.lane_id)?.status;
+    if (status && DISPATCH_PROBE_STATUSES.includes(status)) requestProbe(lane.lane_id, "dispatch_suspect");
+  }
 }
 
 function routedModel(

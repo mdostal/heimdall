@@ -4,6 +4,7 @@
 // lane) — no real signal detection yet; that's lhs-03f.
 // See .pHive/epics/lane-health-status/stories/lhs-02-credential-loading-state-storage.yaml
 
+import { requestProbe } from "../core/probe-triggers.js";
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
 import { EnvCredentialSource, resolveCredential, type CredentialSource } from "../core/credential-source.js";
 import { createMulticaHealthRefresh, MULTICA_HEALTH_INTERVAL_MS } from "../core/multica-runtime-health.js";
@@ -858,6 +859,9 @@ export function pushLaneStatus(
     signal_source: "passive",
     observed_at: observedAt,
   });
+  // PANT-2105: a pushed status is an event signal — probe the lane now
+  // rather than at its scheduler's next tick (no-op outside composeService).
+  requestProbe(laneId, "status_push");
   return { ok: true, lane_id: laneId, status: rawStatus as LaneStatusValue, signal_source: "passive", limit };
 }
 
