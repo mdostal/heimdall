@@ -54,7 +54,7 @@ flowchart TB
     subgraph Heimdall["Heimdall service (:4870)"]
         direction TB
         Reg["Lane Registry\n(env-declared lanes)"]
-        Sched["Schedulers\nMulticaAutopilot (coarse cron)\nInProcess (~5s, suspect lanes)"]
+        Sched["InProcess scheduler\n(~5s suspect lanes, periodic healthy)"]
         Pipe["Lane Pipeline\n(per-lane sense loop)"]
         subgraph Signals["Signal sources (layered)"]
             Passive["passive\n(observed traffic)"]
@@ -100,10 +100,10 @@ For full architectural details, see [`docs/architecture.md`](docs/architecture.m
 ## How it fits
 
 Heimdall is one god in **Pantheon**, the [pantheon-v2](https://github.com/mdostal/pantheon-v2)
-host. It reads and actuates the orchestration substrate — **Multica**
+host. It reports lane health for the orchestration substrate — **Multica**
 ([firefly-events/multica](https://github.com/firefly-events/multica)) — and
-schedules its own health probes as **Multica autopilots** rather than local cron,
-honoring the "no box runners" rule. Multica dispatches the SDLC work planned by
+probes lanes from inside its own process, with no separate cron or box runner.
+Multica dispatches the SDLC work planned by
 **plugin-hive** ([firefly-events.github.io/plugin-hive](https://firefly-events.github.io/plugin-hive/)).
 Sibling gods: **Auriga** and **Minerva** (consumers of `GET /available-route` /
 `POST /route` per dispatch), **Vesta** (owns lane/agent config in Pantheon),
@@ -145,20 +145,17 @@ npm run dev:http-only  # HTTP server only, no scheduling (isolated debugging)
 ```
 
 Runs `src/main.ts` — the full composed service: lane registry + SQLite state
-store + Argus OTEL telemetry + a per-lane `MulticaAutopilotScheduler` (coarse
-cron, default) and `InProcessScheduler` (fine ~5s, suspect-lane only) + the
-HTTP server on `http://localhost:4870` (override with `PORT=<n>`). See
+store + Argus OTEL telemetry + a per-lane `InProcessScheduler` (probes
+never-probed lanes at startup, fine ~5s while suspect, periodic while healthy)
++ the HTTP server on `http://localhost:4870` (override with `PORT=<n>`). See
 [`docs/decisions/DEC-hdl-scheduler-backend.md`](docs/decisions/DEC-hdl-scheduler-backend.md)
 for the scheduler design and the `multica-native-no-box-runners` HARD LAW it
-satisfies. Requires `MULTICA_AUTOPILOT_AGENT` to be set (see `.env.example`)
-for the Multica backend to register cron triggers; missing it fails that
-lane's coarse scheduling clearly without crashing the rest of the service.
+satisfies.
 
 `GET /lanes` reads the SQLite state store (override the DB path with
 `HEIMDALL_DB_PATH`, default in-memory), reflecting whatever each provider's
 signal pipeline (`src/core/lane-pipeline.ts`) last persisted. `POST
-/lanes/:laneId/refresh` triggers a real refresh on demand — this is the
-endpoint Multica's dispatched agent calls when a lane's autopilot fires.
+/lanes/:laneId/refresh` triggers a real refresh on demand.
 
 `GET /available-route?task-type=planning|build|review` returns one usable
 advisory route backed by the same lane state. It only chooses lanes with an `up`
@@ -184,33 +181,40 @@ and register it — the four above are examples, not a ceiling.
 
 ## Model catalog — stop calling deprecated models
 
-Each installation fetches its own live model list per configured provider
-(`GET`/`POST /models`, `POST /models/refresh`) and stores a local enable/disable
-per model — newest generation on by default, older generations available but
-off. `GET /available-route` and `POST /route` both substitute automatically
-when a declared model is disabled or has vanished from the live catalog, so
-agents stop re-learning "Gemini is on 3.x, not 2.0" the expensive way. Never
-shipped in git — every operator's catalog reflects their own real provider
-access, fetched on demand.
+The service refreshes its model catalog at startup and every 24 hours.
+Use `POST /models/refresh` to refresh on demand and `GET /models/freshness`
+to see when each provider last returned models and which provider and lane
+models rank highest. If Claude, Codex, or Gemini credentials cannot list
+models directly, Heimdall uses the public OpenRouter catalog for discovery.
+That catalog describes releases. Subscription access still depends on the
+lane's account.
+
+Set `HEIMDALL_MODEL_TRACKING=best` to prefer the highest-ranked model from
+the latest successful catalog refresh. Claude ranks Fable, Opus, then Sonnet.
+Gemini ranks generation first and prefers Neon over Argon within a generation.
+Routing still applies lane model controls and work-class policy.
 
 ## Query lane status — CLI, HTTP, MCP, and the dashboard
+
+Writes (`POST`/`PATCH`/`PUT`/`DELETE`) need the Pantheon operator token in `X-Pantheon-Operator-Token` (or `Authorization: Bearer`); reads are open. Set `PANTHEON_OPERATOR_TOKEN` (or run with `HEIMDALL_CREDENTIAL_SOURCE=pantheon`). With no token configured every write answers 503, unless `HEIMDALL_ALLOW_UNAUTHENTICATED_WRITES=1` for local development. See [docs/security.md](docs/security.md).
 
 ```bash
 # HTTP
 curl http://localhost:4870/lanes
-curl -X POST http://localhost:4870/lanes/<laneId>/refresh   # force a refresh
+curl -X POST -H "X-Pantheon-Operator-Token: $PANTHEON_OPERATOR_TOKEN" http://localhost:4870/lanes/<laneId>/refresh   # force a refresh
 curl http://localhost:4870/healthz                          # liveness only, no lane data
-curl -X POST http://localhost:4870/lanes/<laneId>/override \
+curl http://localhost:4870/readyz                           # readiness: 503 + reasons if lanes aren't being sensed
+curl -X POST -H "X-Pantheon-Operator-Token: $PANTHEON_OPERATOR_TOKEN" http://localhost:4870/lanes/<laneId>/override \
   -H "content-type: application/json" -d '{"state":"disabled"}'   # manual override: enabled | disabled | auto
-curl -X POST http://localhost:4870/lanes/<laneId>/reset-at \
+curl -X POST -H "X-Pantheon-Operator-Token: $PANTHEON_OPERATOR_TOKEN" http://localhost:4870/lanes/<laneId>/reset-at \
   -H "content-type: application/json" -d '{"reset_at":"2026-08-13T18:00:00.000Z"}'   # or {"reset_at":null} to clear
-curl -X POST http://localhost:4870/lanes \
+curl -X POST -H "X-Pantheon-Operator-Token: $PANTHEON_OPERATOR_TOKEN" http://localhost:4870/lanes \
   -H "content-type: application/json" \
   -d '{"lane_id":"gemini@ops","provider":"gemini","model":"gemini-3-pro","token":"..."}'   # add a lane
 curl http://localhost:4870/routing-strategy
-curl -X POST http://localhost:4870/routing-strategy \
+curl -X POST -H "X-Pantheon-Operator-Token: $PANTHEON_OPERATOR_TOKEN" http://localhost:4870/routing-strategy \
   -H "content-type: application/json" -d '{"strategy":"round-robin"}'   # priority | round-robin | scored | off
-curl -X POST http://localhost:4870/route -H "Content-Type: application/json" \
+curl -X POST -H "X-Pantheon-Operator-Token: $PANTHEON_OPERATOR_TOKEN" http://localhost:4870/route -H "Content-Type: application/json" \
   -d '{"task_id":"abc","task_type":"build"}'   # always scored — Auriga/Minerva's dispatch contract
 
 # CLI
@@ -261,7 +265,8 @@ unrecognized tool *name* throws a real MCP protocol error.
 
 Other scripts: `npm test` (Node built-in test runner via `tsx`),
 `npm run build` (type-check + compile to `dist/`), `npm run sla-report`
-(status-correctness SLA harness).
+(status-correctness SLA harness; the only thing that rewrites the tracked
+`test/sla-harness/report.md`).
 
 **Actuation** (v2) is enabled per-lane by mapping it to Multica agents via
 `HEIMDALL_LANE_<N>_MULTICA_AGENT_IDS` plus `MULTICA_BASE_URL` /
@@ -291,3 +296,13 @@ Heimdall is free, open-source, and built in the open by [Mathew Dostal](https://
 | ❤️ Sponsor | **[github.com/sponsors/mdostal](https://github.com/sponsors/mdostal)** |
 | ☕ Buy Me A Coffee | **[buymeacoffee.com/mdostal](https://www.buymeacoffee.com/mdostal)** |
 | 📬 Consulting / collab | **[mathew.dostal@gmail.com](mailto:mathew.dostal@gmail.com)** |
+
+Lane overrides can be time-boxed: `POST /lanes/:id/override` accepts
+`{"state":"disabled","reason":"maintenance","until":"2027-01-01T12:00:00Z"}`.
+`until` must be a future ISO-8601 timestamp with a timezone; omit it (or use
+`null`) for an indefinite override. Both enabled and disabled overrides revert
+to Auto when the deadline passes, including after downtime. Expiry clears the
+reason and emits `lane.status_changed` with cause `override_expired`.
+`GET /lanes` includes `override_until` and `effective_enabled` (credential
+configured and either forced enabled or automatically up). The dashboard's
+optional **Override until** field uses local time and displays the saved deadline.

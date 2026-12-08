@@ -1,4 +1,5 @@
 import { DatabaseSync } from "node:sqlite";
+import { SQLITE_BUSY_TIMEOUT_MS } from "../state-store.js";
 
 const SCHEMA = `
 CREATE TABLE IF NOT EXISTS routing_decisions (
@@ -21,6 +22,18 @@ CREATE TABLE IF NOT EXISTS routing_outcomes (
 );
 CREATE INDEX IF NOT EXISTS idx_routing_decisions_recorded_at
   ON routing_decisions(recorded_at DESC);
+CREATE TABLE IF NOT EXISTS model_swap_events (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  event TEXT NOT NULL CHECK (event IN ('swap','swap_back')),
+  lane_id TEXT NOT NULL,
+  from_model TEXT NOT NULL,
+  to_model TEXT NOT NULL,
+  cause TEXT NOT NULL,
+  resolution TEXT,
+  recorded_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_model_swap_events_recorded_at
+  ON model_swap_events(recorded_at DESC);
 `;
 
 export type JsonPrimitive = string | number | boolean | null;
@@ -87,6 +100,32 @@ export interface RouteOutcomeEntry {
   reportedAt: string;
 }
 
+/**
+ * heimdall#142 slice 4: one swap (preferred model -> another premium model on
+ * the same lane) or swap-back, with the limit or toggle that caused it.
+ */
+export interface ModelSwapEventInput {
+  event: "swap" | "swap_back";
+  laneId: string;
+  fromModel: string;
+  toModel: string;
+  /** The cause (limits or toggle) that started the swap; a swap-back carries the swap's cause. */
+  cause: Record<string, JsonValue>;
+  /** For a swap-back: why the preferred model is usable again. null for a swap. */
+  resolution: string | null;
+  recordedAt?: string;
+}
+
+export interface ModelSwapEventEntry {
+  event: "swap" | "swap_back";
+  laneId: string;
+  fromModel: string;
+  toModel: string;
+  cause: JsonObject;
+  resolution: string | null;
+  recordedAt: string;
+}
+
 export interface RouteLedgerOptions {
   path?: string;
   database?: DatabaseSync;
@@ -140,6 +179,46 @@ const SENSITIVE_KEYS = new Set([
   "tokens",
 ]);
 
+const DECISION_SELECT = `SELECT
+   d.decision_id,
+   d.request_summary,
+   d.candidate_scores,
+   d.result,
+   d.chosen_lane,
+   d.policy_version,
+   d.heuristic,
+   d.experiment_arm,
+   d.recorded_at,
+   o.outcome,
+   o.actual_cost,
+   o.metadata,
+   o.reported_at
+ FROM routing_decisions d
+ LEFT JOIN routing_outcomes o ON o.decision_id = d.decision_id`;
+
+function decisionEntryFromRow(row: DecisionRow): RouteDecisionEntry {
+  return {
+    decisionId: row.decision_id,
+    requestSummary: parseJson(row.request_summary) as JsonObject,
+    candidateScores: parseJson(row.candidate_scores) as unknown as CandidateScore[],
+    result: row.result,
+    chosenLane: row.chosen_lane,
+    policyVersion: row.policy_version,
+    heuristic: row.heuristic,
+    experimentArm: row.experiment_arm,
+    recordedAt: row.recorded_at,
+    outcome:
+      row.reported_at === null
+        ? null
+        : {
+            outcome: row.outcome,
+            actualCost: row.actual_cost,
+            metadata: parseJson(row.metadata ?? "{}") as JsonObject,
+            reportedAt: row.reported_at,
+          },
+  };
+}
+
 export class RouteLedger {
   private readonly db: DatabaseSync;
   private readonly ownsDatabase: boolean;
@@ -152,6 +231,11 @@ export class RouteLedger {
       normalized.database ??
       new DatabaseSync(normalized.path ?? ":memory:", { enableForeignKeyConstraints: true });
     this.ownsDatabase = normalized.database === undefined;
+    // PANT-829: same shared-file contention as StateStore — wait for another
+    // writer's lock instead of throwing SQLITE_BUSY. Only on connections we
+    // open; a borrowed connection is configured by its owner.
+    if (this.ownsDatabase) this.db.exec(`PRAGMA busy_timeout = ${SQLITE_BUSY_TIMEOUT_MS}`);
+    // heimdall#96 also relies on this: the ledger now shares StateStore's DB file.
     this.now = normalized.now ?? (() => new Date());
     this.db.exec(SCHEMA);
   }
@@ -209,49 +293,20 @@ export class RouteLedger {
 
   getDecision(decisionId: string): RouteDecisionEntry | null {
     const row = this.db
-      .prepare(
-        `SELECT
-           d.decision_id,
-           d.request_summary,
-           d.candidate_scores,
-           d.result,
-           d.chosen_lane,
-           d.policy_version,
-           d.heuristic,
-           d.experiment_arm,
-           d.recorded_at,
-           o.outcome,
-           o.actual_cost,
-           o.metadata,
-           o.reported_at
-         FROM routing_decisions d
-         LEFT JOIN routing_outcomes o ON o.decision_id = d.decision_id
-         WHERE d.decision_id = ?`,
-      )
+      .prepare(`${DECISION_SELECT} WHERE d.decision_id = ?`)
       .get(decisionId) as unknown as DecisionRow | undefined;
+    return row ? decisionEntryFromRow(row) : null;
+  }
 
-    if (!row) return null;
-
-    return {
-      decisionId: row.decision_id,
-      requestSummary: parseJson(row.request_summary) as JsonObject,
-      candidateScores: parseJson(row.candidate_scores) as unknown as CandidateScore[],
-      result: row.result,
-      chosenLane: row.chosen_lane,
-      policyVersion: row.policy_version,
-      heuristic: row.heuristic,
-      experimentArm: row.experiment_arm,
-      recordedAt: row.recorded_at,
-      outcome:
-        row.reported_at === null
-          ? null
-          : {
-              outcome: row.outcome,
-              actualCost: row.actual_cost,
-              metadata: parseJson(row.metadata ?? "{}") as JsonObject,
-              reportedAt: row.reported_at,
-            },
-    };
+  /**
+   * PANT-1567: every decision recorded at or after `sinceIso` (oldest first), with its outcome
+   * when one was reported. The weekly bake-off reads model/lane/task outcomes from here.
+   */
+  listDecisionsSince(sinceIso: string, limit: number = 100_000): RouteDecisionEntry[] {
+    const rows = this.db
+      .prepare(`${DECISION_SELECT} WHERE d.recorded_at >= ? ORDER BY d.recorded_at ASC LIMIT ?`)
+      .all(sinceIso, limit) as unknown as DecisionRow[];
+    return rows.map(decisionEntryFromRow);
   }
 
   /** hdl-ot-03: grouped decision counts by result ("lane" | "no_route") — used by GET /metrics. */
@@ -260,6 +315,51 @@ export class RouteLedger {
       .prepare(`SELECT result, COUNT(*) as count FROM routing_decisions GROUP BY result`)
       .all() as unknown as Array<{ result: RouteDecisionResult; count: number }>;
     return rows;
+  }
+
+  /** heimdall#142 slice 4: logs one swap or swap-back. */
+  recordModelSwapEvent(input: ModelSwapEventInput): void {
+    this.db
+      .prepare(
+        `INSERT INTO model_swap_events (event, lane_id, from_model, to_model, cause, resolution, recorded_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?)`,
+      )
+      .run(
+        input.event,
+        input.laneId,
+        input.fromModel,
+        input.toModel,
+        stringifyJson(sanitizeJsonValue(input.cause) ?? {}),
+        input.resolution,
+        input.recordedAt ?? this.now().toISOString(),
+      );
+  }
+
+  /** heimdall#142 slice 4: the most recent swaps and swap-backs, newest first. */
+  listModelSwapEvents(limit: number = 50): ModelSwapEventEntry[] {
+    const rows = this.db
+      .prepare(
+        `SELECT event, lane_id, from_model, to_model, cause, resolution, recorded_at
+         FROM model_swap_events ORDER BY recorded_at DESC, id DESC LIMIT ?`,
+      )
+      .all(limit) as unknown as Array<{
+        event: "swap" | "swap_back";
+        lane_id: string;
+        from_model: string;
+        to_model: string;
+        cause: string;
+        resolution: string | null;
+        recorded_at: string;
+      }>;
+    return rows.map((row) => ({
+      event: row.event,
+      laneId: row.lane_id,
+      fromModel: row.from_model,
+      toModel: row.to_model,
+      cause: parseJson(row.cause) as JsonObject,
+      resolution: row.resolution,
+      recordedAt: row.recorded_at,
+    }));
   }
 
   close(): void {

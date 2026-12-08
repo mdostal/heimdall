@@ -1,0 +1,98 @@
+# Per-role model table (PANT-1567). The ONE place a role's model id is
+# written: callers ask Heimdall for a role (GET /model-roles, MCP
+# heimdall.modelRoles.list / heimdall.modelRoles.get) instead of hard-coding
+# an id. Heimdall loads this file at startup into its catalog (model_roles
+# table); the weekly bake-off (src/core/bakeoff) proposes changes to this
+# file by pull request against `dev`, never by editing the catalog directly.
+#
+# Ids are gateway ids (`vendor/model`) as listed by the OpenRouter-compatible
+# gateway, checked against its live /models list on 2026-11-30.
+#
+# Currency rule (founder 2026-11-30, enforced by the loader): Gemini 3.x only
+# for flash roles and never below 3.8; every other Gemini id is generation 4+.
+#
+# Fields:
+#   provider    the gateway/provider that serves `model` (openrouter | gemini | ...)
+#   model       the role holder
+#   challengers ids the bake-off always tries against the holder, on top of
+#               the global `contenders` list below and any newly-seen model
+#   bakeoff     the sample kind this role is judged on (review | research |
+#               captions); omit for roles the text bake-off can't judge yet
+version: "1.0"
+
+# Tried against every bake-off role, every week.
+contenders:
+  - google/gemini-4-neon
+  - anthropic/claude-fable-5.2
+  - anthropic/claude-opus-5.5
+
+# How a challenger wins a role (see src/core/bakeoff/verdict.ts).
+rules:
+  # Mean judged quality (0-10) the challenger must beat the holder by.
+  quality_margin: 0.5
+  # Within this quality band the cheaper model wins, if it costs at most
+  # `cost_ratio` of the holder per task.
+  tie_band: 0.25
+  cost_ratio: 0.7
+  # A challenger that fails more than this share of tasks can't win.
+  max_error_rate: 0.1
+  # Fewer scored tasks than this for a role: report only, no verdict.
+  # Founder, 2026-11-30 (PANT-1567): never switch a role on fewer than ~30
+  # comparable tasks. A weekly offline run judges a handful of samples per
+  # role, so it reports; a switch needs 30 across accumulated runs or field data
+  # (`heimdall bakeoff field`).
+  min_samples: 30
+
+roles:
+  review:
+    provider: openrouter
+    model: anthropic/claude-opus-5.5
+    challengers: [openai/gpt-6.2-sol, x-ai/grok-4.7]
+    bakeoff: review
+    notes: >-
+      PR review verdicts. Review agents (auriga-review, flayr-review) run
+      claude-opus-5-5; the *-review-gemini agents moved to gemini-4-neon on
+      2026-11-30 as a live trial.
+  research:
+    provider: openrouter
+    model: anthropic/claude-opus-5.5
+    challengers: [openai/gpt-6.2-sol, x-ai/grok-4.7]
+    bakeoff: research
+    notes: Research briefs written by Pantheon agents (claude-opus-5-5).
+  code_build:
+    provider: openrouter
+    model: anthropic/claude-opus-5.5
+    challengers: [openai/gpt-6.2-sol]
+    notes: >-
+      Builder agents run claude-opus-5-5. Not judged by the text bake-off yet:
+      a fair code-build trial needs a repo sandbox, not a prompt.
+  captions_judging:
+    provider: openrouter
+    model: google/gemini-4-argon
+    challengers: [google/gemini-4-carbon, anthropic/claude-sonnet-5.5]
+    bakeoff: captions
+    notes: Caption/hook scoring. Matches flayr's `judge` role (FFE-1449).
+  vision:
+    provider: openrouter
+    model: google/gemini-4-carbon
+    challengers: [google/gemini-4-neon]
+    notes: Matches flayr's `vision` role. Image-input bake-off not built yet.
+  image:
+    provider: openrouter
+    model: google/gemini-nano-banana-2.1
+    challengers: [openai/gpt-5.4-image-2]
+    notes: >-
+      No Gemini 4 image id exists. nano-banana-2.1 returned an image on a live
+      probe 2026-11-30 ($0.035 per image, same as 3.1 Flash-Lite Image), so it
+      replaces the 3.1 image ids that sit below the 3.8 floor.
+  tts:
+    provider: gemini
+    model: gemini-3.8-flash-tts
+    challengers: [gemini-3.8-flash-lite-tts]
+    notes: Google direct API (the gateway lists no Gemini TTS). Flash role, at the 3.8 floor.
+  fast:
+    provider: openrouter
+    model: google/gemini-3.8-flash
+    challengers: [anthropic/claude-haiku-5.5, openai/gpt-6-luna]
+    bakeoff: captions
+    notes: Flash role, floor 3.8. Judged on the captions sample (short, high-volume work).

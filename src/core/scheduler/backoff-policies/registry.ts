@@ -40,13 +40,13 @@ export function getActiveBackoffPolicyName(store: StateStore): string {
 // hdl-bp-04: per-provider override — one flat settings key per known
 // provider (design-discussion.md §3 item 6: grill C1 caught an earlier draft
 // proposing a JSON-map row for this in the same breath as arguing every
-// settings row should stay scalar; six flat keys instead, consistent with
+// settings row should stay scalar; flat keys instead, consistent with
 // every other row in the table). Real provider identifiers, not guessed —
 // sourced from src/main.ts's PROVIDER_ADAPTERS / src/core/lane-pipeline.ts's
 // exported adapter factories (claudeAdapters/codexAdapters/geminiAdapters/
-// kimiAdapters/openrouterAdapters/ollamaAdapters), the actual set of
+// kimiAdapters/openrouterAdapters/grokAdapters/ollamaAdapters), the actual set of
 // providers a lane's `provider` field can be.
-export const KNOWN_BACKOFF_OVERRIDE_PROVIDERS = ["claude", "codex", "gemini", "kimi", "openrouter", "ollama"] as const;
+export const KNOWN_BACKOFF_OVERRIDE_PROVIDERS = ["claude", "codex", "gemini", "kimi", "openrouter", "grok", "ollama"] as const;
 
 export function backoffPolicyOverrideSettingKey(provider: string): string {
   return `backoff_policy_override_${provider}`;
@@ -76,6 +76,17 @@ export const BACKOFF_PROGRESSIVE_LEVEL_CAP_SETTING_KEY = "backoff_progressive_le
 export const BACKOFF_EXPONENTIAL_MULTIPLIER_SETTING_KEY = "backoff_exponential_multiplier";
 export const BACKOFF_EXPONENTIAL_CEILING_MS_SETTING_KEY = "backoff_exponential_ceiling_ms";
 
+// PANT-2109 (PANT-828 Q11): the window a lane is benched for when a limit
+// error carries no reset time we can parse. It starts at the base and
+// doubles on each consecutive fallback, up to the cap
+// (src/core/no-reset-fallback.ts). Independent of the active policy: a
+// fallback window is a reset_at, so the scheduler waits it out before any
+// policy runs, then re-probes.
+export const BACKOFF_NO_RESET_BASE_MS_SETTING_KEY = "backoff_no_reset_base_ms";
+export const BACKOFF_NO_RESET_CAP_MS_SETTING_KEY = "backoff_no_reset_cap_ms";
+export const DEFAULT_NO_RESET_BASE_MS = 60 * 60 * 1000;
+export const DEFAULT_NO_RESET_CAP_MS = 24 * 60 * 60 * 1000;
+
 const DEFAULT_PROGRESSIVE_LEVEL_CAP = 10;
 const DEFAULT_EXPONENTIAL_MULTIPLIER = 2;
 const DEFAULT_EXPONENTIAL_CEILING_MS = 300_000;
@@ -104,6 +115,18 @@ export function getBackoffExponentialMultiplier(store: StateStore): number {
 
 export function getBackoffExponentialCeilingMs(store: StateStore): number {
   return readNumberSetting(store, BACKOFF_EXPONENTIAL_CEILING_MS_SETTING_KEY, DEFAULT_EXPONENTIAL_CEILING_MS);
+}
+
+/** PANT-2109: first no-reset fallback window, in ms. A stored value that isn't a positive number reads as the default. */
+export function getBackoffNoResetBaseMs(store: StateStore): number {
+  const value = readNumberSetting(store, BACKOFF_NO_RESET_BASE_MS_SETTING_KEY, DEFAULT_NO_RESET_BASE_MS);
+  return value > 0 ? value : DEFAULT_NO_RESET_BASE_MS;
+}
+
+/** PANT-2109: longest no-reset fallback window, in ms. Never below the base. */
+export function getBackoffNoResetCapMs(store: StateStore): number {
+  const value = readNumberSetting(store, BACKOFF_NO_RESET_CAP_MS_SETTING_KEY, DEFAULT_NO_RESET_CAP_MS);
+  return Math.max(value > 0 ? value : DEFAULT_NO_RESET_CAP_MS, getBackoffNoResetBaseMs(store));
 }
 
 /**

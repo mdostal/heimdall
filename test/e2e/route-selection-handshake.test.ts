@@ -153,9 +153,20 @@ test("Minerva route-selection handshake vs live :PORT with >=2 declared lanes", 
   const port = await getFreePort();
   const env = childEnv({ PORT: String(port), HEIMDALL_DB_PATH: dbPath });
 
+  // Both transports read the same seeded DB. Isolate it from live provider
+  // discovery, which otherwise changes the catalog between the two reads.
+  const offlineProviders = `data:text/javascript,${encodeURIComponent(`
+    const realFetch = globalThis.fetch;
+    globalThis.fetch = (input, init) => {
+      const host = new URL(typeof input === "string" || input instanceof URL ? input : input.url).hostname;
+      const local = host === "localhost" || host === "127.0.0.1";
+      return local ? realFetch(input, init) : Promise.resolve(new Response(null, { status: 503 }));
+    };
+  `)}`;
+
   const httpChild = spawn(
     process.execPath,
-    ["--experimental-sqlite", "--import", "tsx", "src/main.ts"],
+    ["--experimental-sqlite", "--import", "tsx", "--import", offlineProviders, "src/main.ts"],
     // stderr inherited so a startup failure's stack trace shows up directly
     // in the test runner's output instead of being swallowed.
     { cwd: REPO_ROOT, env, stdio: ["ignore", "pipe", "inherit"] },

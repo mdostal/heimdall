@@ -3,12 +3,14 @@
 // no build step, no framework, no new npm dependency, no external network
 // calls — a consumer of Heimdall's own HTTP surface only.
 //
-// hdl-lane-status-ui: read-only live status (GET /lanes, polled every 5s).
+// hdl-lane-status-ui: read-only live status (GET /lanes, re-fetched on each
+// lane.status_changed event from GET /events — PANT-827; 5s poll only as an
+// SSE fallback).
 // hdl-lane-override: per-lane enable/disable/auto controls, routed through
 //   the same ControlAdapter.reconcile() decision automatic sensing uses
 //   (POST /lanes/:laneId/override) — never a separate mechanism.
-// hdl-lane-management: add a lane (POST /lanes, writes a local .env block,
-//   restart required — see src/core/env-file.ts), a token-configured
+// hdl-lane-management: add a lane (POST /lanes, persists in the state DB,
+//   restart required — see src/core/state-store.ts), a token-configured
 //   indicator (credential_configured, never the secret itself), and manual
 //   reset_at editing ("change the times" — POST /lanes/:laneId/reset-at,
 //   feeds the already-shipped reset_at-aware scheduler from
@@ -181,6 +183,7 @@ export function renderDashboardHtml(activeTheme: string = "mission-control", age
   .badge-degraded { background: var(--hd-status-degraded); }
   .badge-down { background: var(--hd-status-down); }
   .badge-out_of_credit { background: var(--hd-status-credit); }
+  .badge-no-signal { background: var(--hd-status-off); }
   .override-badge {
     display: inline-block;
     margin-left: 0.4rem;
@@ -211,6 +214,22 @@ export function renderDashboardHtml(activeTheme: string = "mission-control", age
   }
   .empty-state { color: var(--hd-text-muted); padding: 2rem 0; }
   .reason { color: var(--hd-text-muted); font-size: 0.85rem; }
+  .limits { margin-top: 0.35rem; display: flex; flex-direction: column; gap: 0.2rem; }
+  .limit-row { font-size: 0.8rem; color: var(--hd-text-muted); }
+  .alerts-panel { border-color: var(--hd-status-down); }
+  .alert-item { margin: 0.4rem 0; }
+  .alert-choices { margin: 0.2rem 0 0 1rem; }
+  .swap-row { font-family: monospace; margin: 0.15rem 0; }
+  .limit-chip { display: inline-block; padding: 0 0.35rem; border-radius: 4px; border: 1px solid currentColor; margin-right: 0.3rem; font-family: monospace; }
+  .limit-exhausted .limit-chip { color: var(--hd-status-credit); }
+  .limit-available .limit-chip { color: var(--hd-status-up); }
+  .limit-unknown .limit-chip { color: var(--hd-text-muted); }
+  .lane-models { margin-top: 0.35rem; display: flex; flex-direction: column; gap: 0.2rem; }
+  .lane-model-row { font-size: 0.8rem; color: var(--hd-text-muted); }
+  .lane-model-row button { font-size: 0.7rem; padding: 0 0.35rem; margin-left: 0.2rem; }
+  .lane-model-row button.active { font-weight: 600; }
+  .lane-model-usable .limit-chip { color: var(--hd-status-up); }
+  .lane-model-off .limit-chip, .lane-model-unavailable .limit-chip { color: var(--hd-status-credit); }
   .gateway-header td {
     background: var(--hd-surface-2);
     font-size: 0.75rem;
@@ -275,6 +294,12 @@ export function renderDashboardHtml(activeTheme: string = "mission-control", age
     color: var(--hd-text);
     border: 1px solid var(--hd-border-strong);
     border-radius: var(--hd-radius);
+  }
+  /* PANT-2107: inferred / manual headroom detail line under the effective value. */
+  .headroom-detail {
+    font-size: 0.72rem;
+    color: var(--hd-text-muted, var(--hd-text));
+    opacity: 0.8;
   }
   .reset-at-controls select {
     font-size: 0.78rem;
@@ -448,7 +473,7 @@ export function renderDashboardHtml(activeTheme: string = "mission-control", age
 </head>
 <body>
   <h1>Heimdall — Lane Status <a href="/docs" style="font-size:0.6em;font-weight:400;">Docs &rarr;</a></h1>
-  <div class="subtitle">Polls <code>GET /lanes</code> every 5s · manual overrides route through the same ControlAdapter Heimdall already uses for automatic sensing</div>
+  <div class="subtitle">Live via <code>GET /events</code> (refetches <code>GET /lanes</code> on each status change) · manual overrides route through the same ControlAdapter Heimdall already uses for automatic sensing</div>
 
   <div class="panel" id="agent-onboarding-panel">
     <div class="agent-onboarding-collapsed" id="agent-onboarding-collapsed" style="display:${onboardingCollapsedDisplay};">
@@ -469,6 +494,12 @@ export function renderDashboardHtml(activeTheme: string = "mission-control", age
     </div>
   </div>
 
+  <div class="panel alerts-panel" id="alerts-panel" hidden>
+    <h2>Operator alerts</h2>
+    <div class="strategy-status">A premium model became unavailable. Each alert is raised once per limit and closes itself when the limit resets or is cleared.</div>
+    <div id="alerts-root"></div>
+  </div>
+
   <div class="panel">
     <h2>Fleet Scope</h2>
     <div class="strategy-status">Every lane plotted by severity — distance from center: outer ring = up, mid ring = degraded, inner ring = out of credit or down. A hollow ring means the lane is manually overridden.</div>
@@ -478,8 +509,21 @@ export function renderDashboardHtml(activeTheme: string = "mission-control", age
       <span><i class="legend-dot" style="background:var(--hd-status-degraded)"></i>degraded</span>
       <span><i class="legend-dot" style="background:var(--hd-status-credit)"></i>out of credit</span>
       <span><i class="legend-dot" style="background:var(--hd-status-down)"></i>down</span>
+      <span><i class="legend-dot" style="background:var(--hd-status-off)"></i>no signal</span>
       <span><i class="legend-dot" style="border:1.3px solid var(--hd-status-off);background:transparent"></i>overridden</span>
     </div>
+  </div>
+
+  <div class="panel">
+    <h2>Last swaps</h2>
+    <div class="strategy-status">The most recent model swaps and swap-backs, newest first. Levels and limits per model are shown in each lane row.</div>
+    <div id="last-swaps-root"><div class="empty-state">Loading…</div></div>
+  </div>
+
+  <div class="panel">
+    <h2>Worker fleet</h2>
+    <div class="strategy-status">Every machine and its workers: lane, provider, running / allowed now / capacity, and the lane's reset time. Heimdall decides the level; the machine guard and the dispatcher apply it.</div>
+    <div id="worker-fleet-root"><div class="empty-state">Loading…</div></div>
   </div>
 
   <div class="panel">
@@ -522,7 +566,7 @@ export function renderDashboardHtml(activeTheme: string = "mission-control", age
         <input type="text" name="provider" placeholder="provider (e.g. gemini)" required>
       </div>
       <div class="row">
-        <input type="text" name="model" placeholder="model (e.g. gemini-3-pro)" required>
+        <input type="text" name="model" placeholder="model (e.g. gemini-4-neon)" required>
         <input type="password" name="token" placeholder="token" required>
         <button type="submit">Add lane</button>
       </div>
@@ -580,6 +624,66 @@ export function renderDashboardHtml(activeTheme: string = "mission-control", age
 
   <div id="root">Loading…</div>
 
+<script>
+// PANT-2108: every Heimdall write needs the Pantheon operator token. This
+// wraps fetch so the dashboard's POST/PATCH/PUT/DELETE calls carry it in the
+// X-Pantheon-Operator-Token header. The token lives in this browser's
+// localStorage; when a write comes back 401 the operator is asked for it once,
+// it is stored, and the write is retried. A second 401 forgets the stored
+// token. Reads are untouched.
+(function () {
+  var KEY = "heimdall.operatorToken";
+  var w = window;
+  var original = w.fetch;
+  if (typeof original !== "function" || original.heimdallOperatorToken) return;
+
+  function readToken() {
+    try { return w.localStorage.getItem(KEY) || ""; } catch (e) { return ""; }
+  }
+  function saveToken(value) {
+    try {
+      if (value) w.localStorage.setItem(KEY, value);
+      else w.localStorage.removeItem(KEY);
+    } catch (e) {}
+  }
+  function isWrite(init) {
+    var method = String((init && init.method) || "GET").toUpperCase();
+    return method !== "GET" && method !== "HEAD" && method !== "OPTIONS";
+  }
+  function withToken(init, token) {
+    var next = {};
+    var key;
+    for (key in init) next[key] = init[key];
+    var headers = {};
+    var given = init.headers || {};
+    for (key in given) headers[key] = given[key];
+    headers["x-pantheon-operator-token"] = token;
+    next.headers = headers;
+    return next;
+  }
+  function ask() {
+    var value = w.prompt("Heimdall needs the Pantheon operator token to make changes. Paste it here (it is kept in this browser only):", "");
+    return value ? String(value).trim() : "";
+  }
+
+  var wrapped = function (input, init) {
+    if (!isWrite(init)) return original.apply(w, arguments);
+    var token = readToken();
+    var first = token ? withToken(init, token) : init;
+    return original.call(w, input, first).then(function (response) {
+      if (response.status !== 401) return response;
+      var fresh = ask();
+      if (!fresh) return response;
+      return original.call(w, input, withToken(init, fresh)).then(function (retry) {
+        saveToken(retry.status === 401 ? "" : fresh);
+        return retry;
+      });
+    });
+  };
+  wrapped.heimdallOperatorToken = true;
+  w.fetch = wrapped;
+})();
+</script>
 <script>
 (function () {
   var BADGE_LABEL = {
@@ -641,18 +745,23 @@ export function renderDashboardHtml(activeTheme: string = "mission-control", age
     var reasonInput =
       "<input type=\\"text\\" class=\\"override-reason-input\\" placeholder=\\"reason (optional)\\" " +
       "data-lane=\\"" + laneAttr + "\\" value=\\"" + escapeHtml(lane.override_reason || "") + "\\">";
+    var untilInput =
+      "<label>Override until (optional) <input type=\\"datetime-local\\" class=\\"override-until-input\\" data-lane=\\"" + laneAttr + "\\"></label>";
+    var untilDisplay = lane.override_until
+      ? "<div class=\\"override-expiry\\">Reverts to Auto at " + escapeHtml(lane.override_until) + "</div>" : "";
     var reasonDisplay = lane.override_reason
       ? "<div class=\\"reason override-reason-note\\">\\u201c" + escapeHtml(lane.override_reason) + "\\u201d</div>"
       : "";
     return (
       "<span class=\\"override-controls\\">" +
       btn("enabled", "Enable") + btn("disabled", "Disable") + btn("auto", "Auto") +
-      "</span>" + reasonInput + reasonDisplay
+      "</span>" + reasonInput + reasonDisplay + untilInput + untilDisplay
     );
   }
 
   function tokenChip(lane) {
     if (lane.credential_configured) return "<span class=\\"chip\\">configured</span>";
+    if (lane.credential_state === "credential_unavailable") return "<span class=\\"chip chip-missing\\">credential source unreachable</span>";
     return "<span class=\\"chip chip-missing\\">token missing</span>";
   }
 
@@ -682,11 +791,29 @@ export function renderDashboardHtml(activeTheme: string = "mission-control", age
   // an inline input+Save, with a Clear button appearing only once a manual
   // value exists). Wired to POST /lanes/:laneId/headroom {headroom} from
   // hdl-bp-01 (null clears back to the env-var/registry default).
+  // PANT-2107: the top line is the effective value scoring uses, badged with
+  // its source (inferred / manual / default); the line under it shows the
+  // inferred value (with the limit it came from) and the manual one, so the
+  // operator sees both and which is in effect.
+  function headroomNumber(value) {
+    return escapeHtml(String(Math.round(Number(value))));
+  }
   function headroomCell(lane) {
     var hasManual = lane.manual_headroom !== null && lane.manual_headroom !== undefined;
-    var manualBadge = hasManual ? "<span class=\\"override-badge\\">manual</span>" : "";
+    var source = lane.headroom_source || (hasManual ? "manual" : "default");
+    var sourceBadge = source === "default" ? "" : "<span class=\\"override-badge\\">" + escapeHtml(source) + "</span>";
     var laneAttr = escapeHtml(lane.lane_id);
-    var display = hasManual ? escapeHtml(String(lane.manual_headroom)) : "auto";
+    var effective = lane.effective_headroom !== undefined && lane.effective_headroom !== null
+      ? headroomNumber(lane.effective_headroom)
+      : (hasManual ? headroomNumber(lane.manual_headroom) : "auto");
+    var from = lane.headroom_inferred_from;
+    var inferredText = lane.inferred_headroom === null || lane.inferred_headroom === undefined || !from
+      ? "none reported"
+      : headroomNumber(lane.inferred_headroom) + " (" + escapeHtml(from.kind) + " " + escapeHtml(String(from.used_percent)) + "% used)";
+    var detail = "<div class=\\"headroom-detail\\">inferred: " + inferredText +
+      " &middot; manual: " + (hasManual ? headroomNumber(lane.manual_headroom) : "unset") + "</div>";
+    var display = effective;
+    var manualBadge = sourceBadge + detail;
     var inputValue = hasManual ? String(lane.manual_headroom) : "";
     var clearBtn = hasManual
       ? "<button type=\\"button\\" data-lane=\\"" + laneAttr + "\\" data-headroom-clear=\\"1\\">Clear</button>"
@@ -725,6 +852,80 @@ export function renderDashboardHtml(activeTheme: string = "mission-control", age
     );
   }
 
+  // heimdall#142: each separate account limit (5-hour, weekly, per-model
+  // weekly, credits, spend cap) with its state, percent and reset time. A
+  // number the provider did not give reads "unknown", never an estimate.
+  function limitsBlock(lane) {
+    var limits = lane.limits || [];
+    if (limits.length === 0) return "";
+    var laneAttr = escapeHtml(lane.lane_id);
+    return "<div class=\\"limits\\">" + limits.map(function (limit) {
+      var percent = limit.used_percent === null || limit.used_percent === undefined
+        ? "usage unknown"
+        : escapeHtml(String(limit.used_percent)) + "% used";
+      var reset = limit.resets_at ? "resets " + escapeHtml(formatResetAt(limit.resets_at)) : "reset time unknown";
+      return "<div class=\\"limit-row limit-" + escapeHtml(limit.state) + "\\" title=\\"" + escapeHtml(limit.reason || "") + "\\">" +
+        "<span class=\\"limit-chip\\">" + escapeHtml(limit.kind) + "</span>" +
+        escapeHtml(limit.state) + " / " + percent + " / " + reset + " / " + escapeHtml(limit.source) +
+        " <button type=\\"button\\" data-lane=\\"" + laneAttr + "\\" data-limit-kind=\\"" + escapeHtml(limit.kind) + "\\" data-limit-clear=\\"1\\">Clear</button>" +
+        "</div>";
+    }).join("") + "</div>";
+  }
+
+  // heimdall#142 slice 2: the models this lane serves, each with its
+  // operator toggle (On / Off / Auto, optional expiry) and whether a limit
+  // currently makes it unavailable.
+  function laneModelsBlock(lane) {
+    var models = lane.models || [];
+    if (models.length === 0) return "";
+    var laneAttr = escapeHtml(lane.lane_id);
+    var untilInput = "<label>Model toggle until (optional) <input type=\\"datetime-local\\" class=\\"model-until-input\\" data-lane=\\"" + laneAttr + "\\"></label>";
+    return "<div class=\\"lane-models\\">" + models.map(function (model) {
+      var current = model.manual === "enabled" ? "on" : model.manual === "disabled" ? "off" : "auto";
+      var stateClass = !model.enabled ? "lane-model-off" : !model.available ? "lane-model-unavailable" : "lane-model-usable";
+      var availability = model.available
+        ? "available"
+        : "unavailable (" + escapeHtml(model.blocked_by.join(", ")) + ")" +
+          (model.available_at ? " until " + escapeHtml(formatResetAt(model.available_at)) : ", reset time unknown");
+      var expiry = model.override_until ? " / reverts to auto " + escapeHtml(formatResetAt(model.override_until)) : "";
+      function btn(value, label) {
+        return "<button type=\\"button\\" class=\\"" + (current === value ? "active" : "") + "\\" data-lane=\\"" + laneAttr +
+          "\\" data-model-id=\\"" + escapeHtml(model.model_id) + "\\" data-model-toggle=\\"" + value + "\\">" + label + "</button>";
+      }
+      return "<div class=\\"lane-model-row " + stateClass + "\\" title=\\"" + escapeHtml(model.override_reason || "") + "\\">" +
+        "<span class=\\"limit-chip\\">" + escapeHtml(model.model_id) + "</span>" +
+        (model.tier ? escapeHtml(model.tier) + " / " : "") +
+        (levelFor(lane.lane_id, model.model_id) ? "level " + escapeHtml(levelFor(lane.lane_id, model.model_id)) + " / " : "") +
+        (model.enabled ? "on" : "off") + " / " + availability + expiry +
+        btn("on", "On") + btn("off", "Off") + btn("auto", "Auto") +
+        "</div>";
+    }).join("") + untilInput + "</div>";
+  }
+
+  // heimdall#142 slice 5: max-usage mode for this account, with its expiry,
+  // and the account's paid switches (credits / spend cap), shown read-only:
+  // Heimdall never turns those on.
+  function maxUsageBlock(lane) {
+    var mu = lane.max_usage;
+    if (!mu) return "";
+    var laneAttr = escapeHtml(lane.lane_id);
+    var state = mu.enabled
+      ? "on until " + escapeHtml(formatResetAt(mu.until)) + (mu.reason ? " (" + escapeHtml(mu.reason) + ")" : "") +
+        (mu.effective ? "" : " / not acting: " + escapeHtml(mu.ineffective_reason || ""))
+      : "off";
+    var paid = (mu.paid_switches || []).map(function (sw) {
+      return "<span class=\\"limit-chip\\">" + escapeHtml(sw.kind) + ": " +
+        (sw.reported ? escapeHtml(sw.state || "unknown") : "not reported") + "</span>";
+    }).join("");
+    return "<div class=\\"max-usage\\" data-max-usage-block=\\"" + laneAttr + "\\">" +
+      "Max usage: " + state +
+      " <label>until <input type=\\"datetime-local\\" class=\\"max-usage-until-input\\" data-max-usage-lane=\\"" + laneAttr + "\\"></label>" +
+      "<button type=\\"button\\" class=\\"" + (mu.enabled ? "active" : "") + "\\" data-lane=\\"" + laneAttr + "\\" data-max-usage=\\"on\\">On</button>" +
+      "<button type=\\"button\\" class=\\"" + (mu.enabled ? "" : "active") + "\\" data-lane=\\"" + laneAttr + "\\" data-max-usage=\\"off\\">Off</button>" +
+      "<div class=\\"paid-switches\\" title=\\"" + escapeHtml(mu.paid_switches_note || "") + "\\">Paid switches (report only): " + paid + "</div>" +
+      "</div>";
+  }
+
   function errorCodeChip(lane) {
     // hdl-error-taxonomy: the normalized code, distinct from the native
     // reason text — "degraded from X" at a glance, full detail still in the
@@ -733,17 +934,36 @@ export function renderDashboardHtml(activeTheme: string = "mission-control", age
     return "<span class=\\"error-code-chip\\">" + escapeHtml(lane.error_code) + "</span> ";
   }
 
-  function renderRow(lane) {
+  // PANT-823: a never-probed or stale lane has no live signal, so its
+  // status (often the REQ-07 "down" fallback) isn't an observed outage —
+  // shown grey as "no signal" instead of in its status colour. The raw
+  // status stays visible in the badge's tooltip and in GET /lanes.
+  function hasNoSignal(lane) {
+    return lane.signal_state === "never_probed" || lane.signal_state === "stale";
+  }
+
+  function statusBadge(lane) {
+    if (hasNoSignal(lane)) {
+      var detail = lane.signal_state === "never_probed"
+        ? "never probed"
+        : "stale — last probed " + (lane.last_probed_at || "unknown");
+      return "<span class=\\"badge badge-no-signal\\" title=\\"" + escapeHtml("status " + lane.status + ", " + detail) + "\\">" +
+        escapeHtml(lane.signal_state === "never_probed" ? "no signal" : "no signal (stale)") + "</span>";
+    }
     var badgeClass = "badge badge-" + escapeHtml(lane.status);
     var label = BADGE_LABEL[lane.status] || lane.status;
+    return "<span class=\\"" + badgeClass + "\\">" + escapeHtml(label) + "</span>";
+  }
+
+  function renderRow(lane) {
     return (
       "<tr>" +
       "<td>" + escapeHtml(lane.lane_id) + "</td>" +
       "<td>" + escapeHtml(lane.provider) + "</td>" +
       "<td>" + escapeHtml(lane.model || "") + priorityBadge(lane.priority) + "</td>" +
-      "<td><span class=\\"" + badgeClass + "\\">" + escapeHtml(label) + "</span>" + overrideBadge(lane.manual_override) + "</td>" +
+      "<td>" + statusBadge(lane) + overrideBadge(lane.manual_override) + "</td>" +
       "<td>" + tokenChip(lane) + "</td>" +
-      "<td class=\\"reason\\">" + errorCodeChip(lane) + escapeHtml(lane.reason) + "</td>" +
+      "<td class=\\"reason\\">" + errorCodeChip(lane) + escapeHtml(lane.reason) + limitsBlock(lane) + laneModelsBlock(lane) + maxUsageBlock(lane) + "</td>" +
       "<td>" + resetAtCell(lane) + "</td>" +
       "<td>" + headroomCell(lane) + "</td>" +
       "<td>" + costTierCell(lane) + "</td>" +
@@ -815,8 +1035,12 @@ export function renderDashboardHtml(activeTheme: string = "mission-control", age
       var angle = (i / n) * 2 * Math.PI;
       var cx = (100 + ring * Math.sin(angle)).toFixed(2);
       var cy = (100 - ring * Math.cos(angle)).toFixed(2);
-      var colorVar = "var(" + (SCOPE_COLOR_VAR[lane.status] || SCOPE_COLOR_VAR.down) + ")";
-      var title = escapeHtml(lane.lane_id) + " — " + escapeHtml(lane.status) + (lane.manual_override ? " (overridden)" : "");
+      var colorVar = hasNoSignal(lane)
+        ? "var(--hd-status-off)"
+        : "var(" + (SCOPE_COLOR_VAR[lane.status] || SCOPE_COLOR_VAR.down) + ")";
+      var title = escapeHtml(lane.lane_id) + " — " + escapeHtml(lane.status) +
+        (hasNoSignal(lane) ? " (no signal: " + escapeHtml(lane.signal_state) + ")" : "") +
+        (lane.manual_override ? " (overridden)" : "");
       if (lane.manual_override) {
         blips +=
           "<g class=\\"blip\\"><title>" + title + "</title>" +
@@ -843,7 +1067,101 @@ export function renderDashboardHtml(activeTheme: string = "mission-control", age
       "</svg>";
   }
 
+  // heimdall#142 slice 6: GET /status feeds the alerts banner, the last
+  // swaps panel and each model's level. It loads independently of /lanes,
+  // so a slow or failed /status never blocks the lanes table.
+  var statusView = null;
+  var lastLanes = null;
+
+  function levelFor(laneId, modelId) {
+    if (!statusView) return null;
+    for (var i = 0; i < statusView.accounts.length; i++) {
+      var account = statusView.accounts[i];
+      if (account.lane_id !== laneId) continue;
+      for (var j = 0; j < account.models.length; j++) {
+        if (account.models[j].model_id === modelId && account.models[j].level !== "unbound") return account.models[j].level;
+      }
+    }
+    return null;
+  }
+
+  function alertChoiceText(choice) {
+    if (choice.action === "swap") {
+      if (!choice.available || !choice.options.length) return "Swap: no other model at this level is usable now";
+      return "Swap now to " + choice.options.map(function (option) {
+        return option.model_id + (option.same_account ? "" : " on " + option.lane_id);
+      }).join(" or ");
+    }
+    if (choice.action === "wait") return choice.until === "unknown" ? "Wait: reset time unknown" : "Wait until " + formatResetAt(choice.until);
+    if (choice.action === "human_reset") return "Human reset: POST " + choice.path + " once the limit is lifted";
+    if (choice.action === "credits") return "Use credits" + (choice.state ? " (" + choice.state + ")" : "");
+    return choice.action;
+  }
+
+  function renderStatus(view) {
+    statusView = view;
+    var panel = document.getElementById("alerts-panel");
+    var open = (view.alerts && view.alerts.open) || [];
+    panel.hidden = open.length === 0;
+    document.getElementById("alerts-root").innerHTML = open.map(function (alert) {
+      return "<div class=\\"alert-item\\"><strong>" + escapeHtml(alert.message) + "</strong>" +
+        "<ul class=\\"alert-choices\\">" + alert.choices.map(function (choice) {
+          return "<li>" + escapeHtml(alertChoiceText(choice)) + "</li>";
+        }).join("") + "</ul></div>";
+    }).join("");
+    var swaps = view.last_swaps || [];
+    document.getElementById("last-swaps-root").innerHTML = swaps.length === 0
+      ? "<div class=\\"empty-state\\">No swaps recorded.</div>"
+      : swaps.map(function (swap) {
+        return "<div class=\\"swap-row\\">" + escapeHtml(formatResetAt(swap.recordedAt)) + " " + escapeHtml(swap.laneId) + ": " +
+          escapeHtml(swap.event) + " " + escapeHtml(swap.fromModel) + " -> " + escapeHtml(swap.toModel) +
+          (swap.cause ? " (" + escapeHtml(swap.cause) + ")" : "") + "</div>";
+      }).join("");
+    renderWorkerFleet(view.fleet);
+    if (lastLanes) render(lastLanes);
+  }
+
+  // PANT-1948: the worker fleet, from the same GET /status.
+  function renderWorkerFleet(fleet) {
+    var root = document.getElementById("worker-fleet-root");
+    if (!fleet || !fleet.machines || fleet.machines.length === 0) {
+      root.innerHTML = "<div class=\\"empty-state\\">No workers registered (HEIMDALL_FLEET_FILE, HEIMDALL_FLEET_JSON or POST /fleet/workers).</div>";
+      return;
+    }
+    var known = function (value) { return value === null || value === undefined ? "?" : String(value); };
+    root.innerHTML = fleet.machines.map(function (machine) {
+      var head = "<strong>" + escapeHtml(machine.machine) + "</strong>" +
+        (machine.label ? " (" + escapeHtml(machine.label) + ")" : "") +
+        ": running " + escapeHtml(known(machine.running)) + ", " +
+        (machine.managed ? "level " + escapeHtml(machine.level + "/" + machine.max_level) : "always on, capacity " + escapeHtml(String(machine.max_level))) +
+        ", " + escapeHtml(machine.action) + (machine.reason ? ": " + escapeHtml(machine.reason) : "") +
+        (machine.override === "off" ? " <span class=\\"override-badge\\">manual: off</span>" : "");
+      var rows = machine.workers.map(function (worker) {
+        return "<tr><td>" + escapeHtml(worker.worker_id) + "</td><td>" + escapeHtml(worker.lane_id) + "</td>" +
+          "<td>" + escapeHtml(worker.provider || "?") + (worker.account ? " / " + escapeHtml(worker.account) : "") + "</td>" +
+          "<td>" + escapeHtml(worker.runtime || "") + (worker.model ? " / " + escapeHtml(worker.model) : "") + "</td>" +
+          "<td>" + escapeHtml(worker.status) + "</td>" +
+          "<td>" + escapeHtml(known(worker.running) + " / " + worker.cap + " / " + worker.capacity) + "</td>" +
+          "<td>" + (worker.reset_at ? escapeHtml(formatResetAt(worker.reset_at)) : "") + "</td>" +
+          "<td>" + (worker.available ? "available" : escapeHtml(worker.reason || "unavailable")) + "</td></tr>";
+      }).join("");
+      return "<div class=\\"swap-row\\">" + head + "</div>" +
+        "<table><thead><tr><th>Worker</th><th>Lane</th><th>Provider / account</th><th>Runtime / model</th><th>Lane status</th>" +
+        "<th>Running / allowed / capacity</th><th>Reset at</th><th>State</th></tr></thead><tbody>" + rows + "</tbody></table>";
+    }).join("");
+  }
+
+  function pollStatus() {
+    fetch("/status")
+      .then(function (res) { return res.json(); })
+      .then(renderStatus)
+      .catch(function (err) {
+        document.getElementById("last-swaps-root").innerHTML = "<div class=\\"empty-state\\">Failed to load status: " + escapeHtml(err) + "</div>";
+      });
+  }
+
   function render(lanes) {
+    lastLanes = lanes;
     var root = document.getElementById("root");
     renderFleetScope(lanes);
     if (!lanes || lanes.length === 0) {
@@ -861,7 +1179,40 @@ export function renderDashboardHtml(activeTheme: string = "mission-control", age
       "</table>";
   }
 
+  // PANT-827: event-driven refresh. GET /events (SSE) pushes
+  // lane.status_changed only when a lane actually changes; each event (and
+  // each (re)connect, to catch anything missed while disconnected)
+  // re-fetches GET /lanes. The old 5s poll survives only as a fallback when
+  // SSE is unavailable or the stream is given up on.
+  var fallbackPollTimer = null;
+  function startFallbackPoll() {
+    if (fallbackPollTimer === null) fallbackPollTimer = setInterval(poll, 5000);
+  }
+
+  function subscribeLaneEvents() {
+    if (typeof EventSource === "undefined") {
+      startFallbackPoll();
+      return;
+    }
+    var source = new EventSource("/events");
+    var connected = false;
+    source.addEventListener("open", function () {
+      connected = true;
+      poll();
+    });
+    source.addEventListener("lane.status_changed", function () { poll(); });
+    source.addEventListener("operator.alert", function () { pollStatus(); });
+    source.addEventListener("error", function () {
+      // Never connected, or the browser stopped auto-reconnecting: poll instead.
+      if (!connected || source.readyState === EventSource.CLOSED) {
+        source.close();
+        startFallbackPoll();
+      }
+    });
+  }
+
   function poll() {
+    pollStatus();
     fetch("/lanes")
       .then(function (res) { return res.json(); })
       .then(render)
@@ -881,14 +1232,62 @@ export function renderDashboardHtml(activeTheme: string = "mission-control", age
       var state = overrideBtn.getAttribute("data-state");
       var reasonInputEl = document.querySelector('.override-reason-input[data-lane="' + CSS.escape(laneId) + '"]');
       var reason = reasonInputEl ? reasonInputEl.value : "";
+      var untilInputEl = document.querySelector('.override-until-input[data-lane="' + CSS.escape(laneId) + '"]');
+      var until = state !== "auto" && untilInputEl && untilInputEl.value ? new Date(untilInputEl.value).toISOString() : null;
       overrideBtn.disabled = true;
       fetch("/lanes/" + encodeURIComponent(laneId) + "/override", {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ state: state, reason: reason })
+        body: JSON.stringify({ state: state, reason: reason, until: until })
       })
         .then(poll)
         .catch(function () { overrideBtn.disabled = false; });
+      return;
+    }
+
+    var modelBtn = event.target.closest("button[data-model-toggle]");
+    if (modelBtn) {
+      var modelLaneId = modelBtn.getAttribute("data-lane");
+      var modelId = modelBtn.getAttribute("data-model-id");
+      var toggle = modelBtn.getAttribute("data-model-toggle");
+      var modelUntilEl = document.querySelector('.model-until-input[data-lane="' + CSS.escape(modelLaneId) + '"]');
+      var modelUntil = toggle !== "auto" && modelUntilEl && modelUntilEl.value ? new Date(modelUntilEl.value).toISOString() : null;
+      modelBtn.disabled = true;
+      fetch("/lanes/" + encodeURIComponent(modelLaneId) + "/models/" + encodeURIComponent(modelId), {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ enabled: toggle === "on" ? true : toggle === "off" ? false : null, until: modelUntil })
+      })
+        .then(poll)
+        .catch(function () { modelBtn.disabled = false; });
+      return;
+    }
+
+    var maxUsageBtn = event.target.closest("button[data-max-usage]");
+    if (maxUsageBtn) {
+      var muLaneId = maxUsageBtn.getAttribute("data-lane");
+      var muOn = maxUsageBtn.getAttribute("data-max-usage") === "on";
+      var muUntilEl = document.querySelector('.max-usage-until-input[data-max-usage-lane="' + CSS.escape(muLaneId) + '"]');
+      if (muOn && (!muUntilEl || !muUntilEl.value)) {
+        window.alert("Max usage needs an expiry: pick an until time first.");
+        return;
+      }
+      var muBody = muOn ? { enabled: true, until: new Date(muUntilEl.value).toISOString() } : { enabled: false };
+      maxUsageBtn.disabled = true;
+      fetch("/lanes/" + encodeURIComponent(muLaneId) + "/max-usage", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify(muBody)
+      })
+        .then(function (res) {
+          if (!res.ok) {
+            return res.json().then(function (payload) {
+              window.alert("Max usage not changed: " + ((payload && (payload.message || payload.error)) || res.status));
+            }, function () {});
+          }
+        })
+        .then(poll)
+        .catch(function () { maxUsageBtn.disabled = false; });
       return;
     }
 
@@ -909,6 +1308,19 @@ export function renderDashboardHtml(activeTheme: string = "mission-control", age
       return;
     }
 
+    var limitClearBtn = event.target.closest("button[data-limit-clear]");
+    if (limitClearBtn) {
+      limitClearBtn.disabled = true;
+      fetch("/lanes/" + encodeURIComponent(limitClearBtn.getAttribute("data-lane")) + "/limits/clear", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ kind: limitClearBtn.getAttribute("data-limit-kind") })
+      })
+        .then(poll)
+        .catch(function () { limitClearBtn.disabled = false; });
+      return;
+    }
+
     var clearBtn = event.target.closest("button[data-reset-clear]");
     if (clearBtn) {
       var clearLaneId = clearBtn.getAttribute("data-lane");
@@ -924,7 +1336,7 @@ export function renderDashboardHtml(activeTheme: string = "mission-control", age
     }
 
     // hdl-bp-06: per-lane headroom Save/Clear -- same delegation pattern as
-    // the reset-at controls just above (event delegation survives the 5s
+    // the reset-at controls just above (event delegation survives the
     // re-render; direct listeners on the buttons wouldn't).
     var headroomSaveBtn = event.target.closest("button[data-headroom-save]");
     if (headroomSaveBtn) {
@@ -1106,6 +1518,7 @@ export function renderDashboardHtml(activeTheme: string = "mission-control", age
           " " + escapeHtml(entry.model_id) +
           "</label>" +
           "<span class=\\"" + flagClass + "\\">" + flagText + "</span>" + createdAt +
+          "<button type=\\"button\\" data-use-model=\\"" + escapeHtml(entry.model_id) + "\\" data-use-provider=\\"" + escapeHtml(entry.provider) + "\\">Create route</button>" +
           "</li>";
       });
       html += "</ul></div>";
@@ -1146,6 +1559,16 @@ export function renderDashboardHtml(activeTheme: string = "mission-control", age
 
   // Dedicated listener — this panel's own root, not the page-wide #root
   // delegation used for lane rows.
+  document.getElementById("model-catalog-root").addEventListener("click", function (event) {
+    var button = event.target.closest("button[data-use-model]");
+    if (!button) return;
+    var form = document.getElementById("add-lane-form");
+    form.provider.value = button.getAttribute("data-use-provider");
+    form.model.value = button.getAttribute("data-use-model");
+    form.scrollIntoView({ behavior: "smooth", block: "center" });
+    form.lane_id.focus();
+  });
+
   document.getElementById("model-catalog-root").addEventListener("change", function (event) {
     var checkbox = event.target.closest("input[type=\\"checkbox\\"][data-provider]");
     if (!checkbox) return;
@@ -1189,11 +1612,64 @@ export function renderDashboardHtml(activeTheme: string = "mission-control", age
     return { families: families, order: order };
   }
 
+  function parseLabels(labels) {
+    var out = {};
+    var re = /([a-zA-Z_]+)="([^"]*)"/g;
+    var m;
+    while ((m = re.exec(labels)) !== null) out[m[1]] = m[2];
+    return out;
+  }
+
+  // PANT-824: per-lane sensing summary above the raw table — probes by
+  // result, last-probe age, status transitions, mean probe duration and
+  // scheduler start failures, i.e. "is each lane actually being sensed".
+  function renderSensingSummary(parsed) {
+    var lanes = {};
+    var laneOrder = [];
+    function lane(id) {
+      if (!lanes[id]) {
+        lanes[id] = { probes: {}, age: null, transitions: 0, durSum: 0, durCount: 0, schedFailures: 0 };
+        laneOrder.push(id);
+      }
+      return lanes[id];
+    }
+    function each(name, fn) {
+      (parsed.families[name] || []).forEach(function (s) { fn(parseLabels(s.labels), Number(s.value)); });
+    }
+    each("heimdall_probes_total", function (l, v) {
+      var key = l.result === "up" || l.error_code === "none" ? l.result : l.result + " (" + l.error_code + ")";
+      var entry = lane(l.lane);
+      entry.probes[key] = (entry.probes[key] || 0) + v;
+    });
+    each("heimdall_lane_last_probe_age_seconds", function (l, v) { lane(l.lane).age = v; });
+    each("heimdall_lane_status_transitions_total", function (l, v) { lane(l.lane).transitions += v; });
+    each("heimdall_probe_duration_seconds_sum", function (l, v) { lane(l.lane).durSum += v; });
+    each("heimdall_probe_duration_seconds_count", function (l, v) { lane(l.lane).durCount += v; });
+    each("heimdall_scheduler_start_failures_total", function (l, v) { lane(l.lane).schedFailures += v; });
+    if (laneOrder.length === 0) return "";
+    var html = "<h3>Sensing</h3><table><thead><tr><th>Lane</th><th>Probes</th><th>Last probe</th>" +
+      "<th>Transitions</th><th>Mean probe</th><th>Scheduler start failures</th></tr></thead><tbody>";
+    laneOrder.forEach(function (id) {
+      var e = lanes[id];
+      var probes = Object.keys(e.probes).map(function (k) { return escapeHtml(k) + ": " + e.probes[k]; }).join(", ") || "none";
+      var age = e.age === null ? "never" : e.age + "s ago";
+      var mean = e.durCount > 0 ? (e.durSum / e.durCount).toFixed(2) + "s" : "—";
+      html += "<tr><td>" + escapeHtml(id) + "</td><td>" + probes + "</td><td>" + escapeHtml(age) +
+        "</td><td>" + e.transitions + "</td><td>" + escapeHtml(mean) + "</td><td>" +
+        (e.schedFailures > 0 ? "<strong>" + e.schedFailures + "</strong>" : "0") + "</td></tr>";
+    });
+    html += "</tbody></table>";
+    return html;
+  }
+
   function renderTelemetry(text) {
     var root = document.getElementById("telemetry-root");
     var parsed = parsePrometheusText(text);
     var rows = [];
     parsed.order.forEach(function (name) {
+      // Histogram buckets are unreadable as table rows — the sensing
+      // summary shows the mean from _sum/_count instead.
+      if (/_bucket$/.test(name)) return;
       parsed.families[name].forEach(function (sample) {
         rows.push({ name: name, labels: sample.labels, value: sample.value });
       });
@@ -1202,7 +1678,7 @@ export function renderDashboardHtml(activeTheme: string = "mission-control", age
       root.innerHTML = "<div class=\\"empty-state\\">No telemetry recorded yet.</div>";
       return;
     }
-    var html = "<table><thead><tr><th>Metric</th><th>Labels</th><th>Value</th></tr></thead><tbody>";
+    var html = renderSensingSummary(parsed) + "<table><thead><tr><th>Metric</th><th>Labels</th><th>Value</th></tr></thead><tbody>";
     rows.forEach(function (row) {
       html +=
         "<tr><td>" + escapeHtml(row.name) + "</td><td>" + escapeHtml(row.labels) +
@@ -1484,12 +1960,12 @@ export function renderDashboardHtml(activeTheme: string = "mission-control", age
     saveBackoffAdvancedField("/backoff-policy/exponential-ceiling-ms", "backoff-ceiling-input", Number, "Exponential ceiling saved.");
   });
 
-  // Per-provider override — six known providers (claude, codex, gemini,
-  // kimi, openrouter, ollama), each independently GET/POST-able via
+  // Per-provider override — seven known providers (claude, codex, gemini,
+  // kimi, openrouter, grok, ollama), each independently GET/POST-able via
   // /backoff-policy/override/:provider (hdl-bp-05). "effective" is the
   // resolved override-or-global policy this provider's lanes actually use
   // right now, so the row never needs a second request to be meaningful.
-  var BACKOFF_OVERRIDE_PROVIDERS = ["claude", "codex", "gemini", "kimi", "openrouter", "ollama"];
+  var BACKOFF_OVERRIDE_PROVIDERS = ["claude", "codex", "gemini", "kimi", "openrouter", "grok", "ollama"];
 
   function renderBackoffProviderOverrides(rows) {
     var html = "<table><thead><tr><th>Provider</th><th>Effective</th><th>Override</th></tr></thead><tbody>";
@@ -1581,7 +2057,7 @@ export function renderDashboardHtml(activeTheme: string = "mission-control", age
   loadBackoffAdvancedValues();
   loadBackoffProviderOverrides();
   poll();
-  setInterval(poll, 5000);
+  subscribeLaneEvents();
 })();
 </script>
 </body>

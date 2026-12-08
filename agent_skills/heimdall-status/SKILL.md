@@ -21,6 +21,33 @@ Gives you, per declared lane: `lane_id`, `provider`, `model`, `status`
 (`up`/`down`/`out_of_credit`/`degraded`), and whether it's been manually overridden
 (`manual_override`, `override_reason`). This alone answers "is anything down right now."
 
+Each lane also has `limits`: the account's separate limits Heimdall has observed (`five_hour`,
+`weekly_all_models`, `weekly_model:<model id>`, `credits`, `spend_cap`), each with `state`
+(`exhausted`/`available`/`unknown`), `used_percent` and `resets_at`. Report them: a lane can be
+`up` with one model's limit exhausted (e.g. `weekly_model:claude-fable-5-2` exhausted while Opus
+still works). `used_percent` or `resets_at` of `null` means the provider did not say. Report it
+as unknown and never estimate it.
+
+## Limits, models, mode and swaps in one call — `heimdall.status`
+
+When the question is about limits or models ("is Fable out", "why did it swap to Opus", "when
+does it reset"), call `heimdall.status` instead of piecing it together:
+
+```json
+{ "tool": "heimdall.status", "arguments": { "swaps": 10 } }
+```
+
+Per account lane it returns `limits` (type, `state`, `used_percent`, `resets_at`), `models`
+(`enabled`, `available`, `level`), `mode` (max usage on/off with `until`) and `current_swap`, plus
+`last_swaps` and `alerts.open`. Values of `"unknown"` mean the provider did not report them: say
+so, never estimate. Each open alert lists its `choices` (swap now, wait until the reset, human
+reset, credits); relay them to the operator as they are, and don't act on one yourself.
+
+`heimdall.status` also returns `fleet` (PANT-1948): per machine its `level`, `action` and
+`reason`, and per worker its lane, provider, `running`, `cap` (allowed now), `capacity`, lane
+`status` and `reset_at`. Use it for "which machines are working", "why is hive off" and "when is
+that lane back". A `running` of `null` means nobody reported a count: say unknown.
+
 ## Step 2 — `heimdall.routingStrategy.get`
 
 No parameters.

@@ -13,7 +13,7 @@ Source: `.pHive/planning/prd.md`. Covers REQ-00 through REQ-07.
 | Pantheon-mode interface | **MCP server** exposing the availability-query tool (REQ-05) | Lets any Claude-Code-based orchestrator (Auriga, or Mathew directly) call Heimdall as a tool with zero custom integration glue — this is the most natural "plug into Pantheon" surface given the ecosystem. |
 | State storage | **SQLite (local file, e.g. `~/.heimdall/state.sqlite`)** | Local-first, zero external dependency, matches the `~/.claude/hive/kg.sqlite` precedent already used elsewhere in this ecosystem. Holds per-lane status history, not just current state — needed for REQ-06 SLA verification and future uptime visibility (secondary success metric). |
 | Credential loading | **Local `.env` / simple vault file (REQ-07)**, one entry per lane | Deferred-Portunus stopgap per PRD; a thin `CredentialSource` interface so swapping in Portunus later (P2) doesn't touch calling code. |
-| Scheduler (for REQ-03 sparse active checks) | **SUPERSEDED post-P0 → pluggable, per-lane `Scheduler` interface** (see "Scheduler (post-P0)" section below and `docs/scheduler-constraints.md`). P0 shipped with `refresh()` invocable but no ticker; the post-P0 epic adds a Multica-autopilot cron backend (default, coarse ≥1min) + an in-process backend (fine ~5s, suspect-lane only). | The original "single in-process interval timer" plan is **superseded** by `DEC-hdl-scheduler-backend`: the `multica-native-no-box-runners` HARD LAW bars a standalone box cron/daemon, and per-lane cadences differ (status-page poll vs port ping vs suspect-lane 5s corroboration). Each lane owns its own check impl AND its own scheduler impl. |
+| Scheduler (for REQ-03 sparse active checks) | **SUPERSEDED post-P0 → pluggable, per-lane `Scheduler` interface** (see "Scheduler (post-P0)" section below and `docs/scheduler-constraints.md`). P0 shipped with `refresh()` invocable but no ticker; the post-P0 epic added a Multica-autopilot cron backend (later made opt-in by PANT-753 and deleted by PANT-2106) + an in-process backend (fine ~5s while suspect, periodic while healthy), now the only one. | The original "single in-process interval timer" plan is **superseded** by `DEC-hdl-scheduler-backend`: the `multica-native-no-box-runners` HARD LAW bars a standalone box cron/daemon, and per-lane cadences differ (status-page poll vs port ping vs suspect-lane 5s corroboration). Each lane owns its own check impl AND its own scheduler impl. |
 
 **Alternatives considered:**
 - *Python* — rejected: no natural MCP-server story as clean as Node's, and would fragment the toolchain from the rest of Hive/Pantheon tooling which is Node-centric.
@@ -107,9 +107,9 @@ the binding input for the "pluggable per-lane Scheduler" epic.
 `refresh()` stays UNTOUCHED — the scheduler only decides *when*. **Heimdall stays the checker.**
 
 **Backends each lane selects from:**
-- **`MulticaAutopilotScheduler` (DEFAULT, coarse ≥1min):** a Multica autopilot
-  `--kind schedule --cron` fires Heimdall's refresh (CLI/HTTP). Native, zero new box
-  daemon, HARD-LAW-compliant. Cron floor = 1 minute.
+- ~~`MulticaAutopilotScheduler`~~ **deleted in PANT-2106** (PANT-828 Q2): each
+  Multica-cron trigger dispatched a full LLM session just to check health.
+  `InProcessScheduler` is now the only backend (see `DEC-hdl-scheduler-backend`).
 - **`InProcessScheduler` (fine ~5s, suspect-lane only):** Heimdall's own service event
   loop — engaged ONLY when a lane goes suspect/degraded (SLA harness needs 2 signals
   inside a 10s window; cron can't go sub-minute), and **backs off when the lane is

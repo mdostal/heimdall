@@ -1,7 +1,7 @@
 {
   "name": "pantheon-heimdall",
   "version": "0.36.1",
-  "description": "Pantheon's health-aware LLM/lane router \u2014 v1 sense (lane health/status) + v2 actuate (Multica control).",
+  "description": "Pantheon's health-aware LLM/lane router — v1 sense (lane health/status) + v2 actuate (Multica control).",
   "license": "MIT",
   "repository": {
     "type": "git",
@@ -31,7 +31,8 @@
     "test": "node --import tsx --test \"src/**/*.test.ts\" \"test/**/*.test.ts\" \"hive/**/*.test.ts\"",
     "sla-report": "node --import tsx test/sla-harness/index.ts",
     "build": "rm -rf dist && tsc -p tsconfig.json",
-    "prepare": "npm run build"
+    "prepare": "npm run build",
+    "bakeoff": "node --env-file-if-exists=.env --import tsx src/api/cli.ts bakeoff"
   },
   "devDependencies": {
     "@types/node": "^22.10.0",

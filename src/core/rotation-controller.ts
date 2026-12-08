@@ -1,6 +1,8 @@
 import type { Lane, LaneRegistry } from "./lane-registry.js";
 import type { StateStore } from "./state-store.js";
 import { parseClaudeCapSignal, type ClaudeCapSignal } from "./error-parser.js";
+import { clearNoResetFallback, isNoResetFallbackWindow, resolveNoResetFallback } from "./no-reset-fallback.js";
+import { isModelScopedCap, limitFromClaudeCapSignal } from "./limits.js";
 
 export interface ActiveClaudeAccount {
   lane_id: string;
@@ -75,10 +77,23 @@ export class RotationController {
   }
 
   markCapped(laneId: string, signal: ClaudeCapSignal): void {
+    // heimdall#142: record which limit was hit. A model-scoped limit leaves
+    // the account usable for its other models, so the lane is not capped.
+    const limit = limitFromClaudeCapSignal(signal);
+    if (limit) this.store.recordLimit(laneId, limit, "passive", this.now().toISOString());
+    if (isModelScopedCap(signal)) {
+      this.store.recordTelemetryEvent("rotation_event", {
+        laneId,
+        provider: this.registry.get(laneId)?.provider ?? "unknown",
+        kind: "model_limit",
+      }, this.now().toISOString());
+      return;
+    }
     this.store.recordStatus({
       lane_id: laneId,
       status: "out_of_credit",
-      reset_at: signal.reset_at,
+      // PANT-2109: no parseable reset -> the lane's escalating fallback window.
+      reset_at: signal.reset_at_fallback ? resolveNoResetFallback(this.store, laneId, this.now()) : signal.reset_at,
       reason: signal.reason,
       signal_source: "passive",
       observed_at: this.now().toISOString(),
@@ -112,7 +127,11 @@ export class RotationController {
       const account = this.getActiveAccount();
       const result = await send(account);
       const capSignal = parseClaudeCapSignal(result, this.now());
-      if (!capSignal) return result;
+      if (!capSignal) {
+        // PANT-2109: a request that went through clears the no-reset escalation.
+        clearNoResetFallback(this.store, account.lane_id);
+        return result;
+      }
 
       this.markCapped(account.lane_id, capSignal);
       attempts += 1;
@@ -130,6 +149,9 @@ export class RotationController {
       if (status.status !== "out_of_credit" || status.reset_at === null) continue;
       const resetMs = Date.parse(status.reset_at);
       if (Number.isNaN(resetMs) || resetMs > nowMs) continue;
+      // PANT-2109: a no-reset fallback window ends in a re-probe (the
+      // scheduler wakes the lane at reset_at), never an automatic flip to up.
+      if (isNoResetFallbackWindow(this.store, status.lane_id, status.reset_at)) continue;
 
       this.store.recordStatus({
         lane_id: status.lane_id,
