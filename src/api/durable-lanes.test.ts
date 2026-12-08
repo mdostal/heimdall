@@ -7,6 +7,10 @@ import type { AddressInfo } from "node:net";
 import { StateStore } from "../core/state-store.js";
 import { loadLaneDeclarations } from "../core/lane-registry.js";
 import { addLane, buildLaneRegistry, createHttpServer, getLaneStatuses } from "./http-server.js";
+import { useTestOperatorToken } from "../../test/helpers/operator-token.js";
+
+// PANT-2108: write routes need the operator token; these tests send a valid one.
+useTestOperatorToken();
 
 test("API lanes survive a recreated service with credentials, model and duplicate protection", async () => {
   const dir = mkdtempSync(join(tmpdir(), "heimdall-lanes-"));

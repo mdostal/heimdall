@@ -23,7 +23,7 @@ Heimdall uses a *pluggable strategy* to select which lane to route a task to. Th
 
 The scored strategy ranks candidate lanes using a multi-factor score:
 
-- **Headroom** — estimated remaining token budget. Higher is better.
+- **Headroom** — remaining token budget. Higher is better. Below the policy's `headroom_floor` a lane is not chosen. See [Headroom: inferred, manual, default](#headroom-inferred-manual-default).
 - **Cost tier** — `low` > `medium` > `high` for budget-sensitive tasks; reversed for tasks that benefit from more capable (higher-cost) models.
 - **Error rate** — lanes with recent errors are penalized.
 - **Experiment arm** — a deterministic A/B split keyed on `task_id` so the same task always goes to the same lane within an experiment window.
@@ -42,6 +42,27 @@ Cycles through healthy lanes in declaration order. Simple and stateless.
 
 Disables routing entirely. `GET /available-route` and `POST /route` return no lane. Useful for maintenance windows.
 
+
+## Headroom: inferred, manual, default
+
+PANT-2107 (PANT-828 Q4). The headroom the scored strategy uses is the lane's **effective headroom**:
+
+1. **Inferred**, when the provider reported usage on any live account-wide limit (`five_hour`, `weekly_all_models`, `credits`, `spend_cap`; see `limits` on `GET /lanes`). Heimdall takes the tightest one, the highest `used_percent`, and scales the configured budget by the share left: `configured_headroom × (100 − used_percent) / 100`. A limit the provider reported as `exhausted` counts as 100% used.
+2. **Manual**, the operator's value from `POST /lanes/:id/headroom` or the dashboard, when no live limit reports usage.
+3. **Default**, `HEIMDALL_LANE_<N>_HEADROOM` or `10000`, when there is neither.
+
+`configured_headroom` is the manual value when set, else the default. It is the lane's full budget, and the inferred value scales it.
+
+Rules:
+
+- Heimdall never estimates. A limit with `used_percent: null` adds nothing (unless it is `exhausted`), and if nothing is left, the manual or default value is used.
+- Once a limit's `resets_at` passes, its usage is ignored: that window is over.
+- Per-model caps (`weekly_model:<id>`) don't change lane headroom. Model swap handles them (see [Model swap](#model-swap-within-an-account-heimdall142-slice-4)). Counting them here would push the whole lane under the floor when it only needs to switch models.
+
+Example: configured 4000, `weekly_all_models` 25% used (resets tomorrow), `five_hour` with no percent. Effective headroom is 3000, source `inferred`.
+
+`GET /lanes` reports `effective_headroom`, `headroom_source` (`inferred` | `manual` | `default`), `inferred_headroom` (null when nothing was inferred), `manual_headroom`, `configured_headroom` and `headroom_inferred_from` (`{kind, used_percent, resets_at}` or null). `GET /status` carries the same object per account as `headroom`, and `heimdall status` prints a `headroom:` line. The dashboard's Headroom column shows the effective value with its source badge, and the inferred and manual values under it.
+
 ## Viewing and changing strategy
 
 ```bash
@@ -50,7 +71,7 @@ curl http://localhost:4870/routing-strategy
 # {"strategy":"scored","available":["scored","priority","round-robin","off"]}
 
 # Switch strategy
-curl -X POST http://localhost:4870/routing-strategy \
+curl -X POST -H "X-Pantheon-Operator-Token: $PANTHEON_OPERATOR_TOKEN" http://localhost:4870/routing-strategy \
   -H 'Content-Type: application/json' \
   -d '{"strategy":"priority"}'
 ```
@@ -316,7 +337,7 @@ When no healthy lane is available:
 Feed outcome data back to improve future scoring:
 
 ```bash
-curl -X POST http://localhost:4870/route/dec-abc123/outcome \
+curl -X POST -H "X-Pantheon-Operator-Token: $PANTHEON_OPERATOR_TOKEN" http://localhost:4870/route/dec-abc123/outcome \
   -H 'Content-Type: application/json' \
   -d '{"outcome":"success","actual_cost":1243}'
 ```

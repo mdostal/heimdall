@@ -703,3 +703,204 @@ test("hdl-bp-04: per-provider override resolution end-to-end — absent for this
   );
   store.close();
 });
+
+// --- PANT-2105: event-triggered probes first, timers as the backstop --------
+
+/** A setTimeout that records every scheduled delay but never fires — any refresh seen must come from an event, not a tick. */
+function frozenTimers(): { setTimeoutImpl: typeof setTimeout; clearTimeoutImpl: typeof clearTimeout; delays: number[] } {
+  const delays: number[] = [];
+  return {
+    delays,
+    setTimeoutImpl: ((_fn: () => void, ms: number) => {
+      delays.push(ms);
+      return { id: delays.length } as unknown as ReturnType<typeof setTimeout>;
+    }) as unknown as typeof setTimeout,
+    clearTimeoutImpl: (() => {}) as unknown as typeof clearTimeout,
+  };
+}
+
+const EVENT_NOW = "2026-07-25T12:00:01.000Z"; // 1s after seedStore's observed_at
+
+for (const reason of ["route_outcome", "status_push"] as const) {
+  test(`PANT-2105: a ${reason} event probes a healthy lane at once, without a timer tick, and leaves the backstop timer alone`, async () => {
+    const store = seedStore("up");
+    let refreshes = 0;
+    const timers = frozenTimers();
+    const argus = fakeArgus();
+    const scheduler = new InProcessScheduler({
+      lane: LANE,
+      pipeline: fakePipeline(async () => {
+        refreshes += 1;
+      }),
+      store,
+      argus,
+      nowImpl: () => EVENT_NOW,
+      ...timers,
+    });
+    scheduler.start();
+    assert.deepEqual(timers.delays, [5_000], "start() arms the backstop timer once");
+
+    assert.equal(await scheduler.probeNow(reason), "probed");
+    assert.equal(refreshes, 1, "the event refreshed the lane even though it is healthy and freshly probed");
+    assert.deepEqual(timers.delays, [5_000], "an event probe never re-arms or shifts the backstop timer");
+    assert.equal(scheduler.consecutiveSuspectTicks, 0, "an event probe is not a backoff tick");
+    assert.deepEqual(argus.ticks, [{ laneId: LANE.lane_id, provider: LANE.provider, source: `event_trigger:${reason}` }]);
+    scheduler.stop();
+    store.close();
+  });
+}
+
+test("PANT-2105: an event probe that changes the status emits a status flip", async () => {
+  const store = seedStore("up");
+  const argus = fakeArgus();
+  const scheduler = new InProcessScheduler({
+    lane: LANE,
+    pipeline: fakePipeline(async () => {
+      store.recordStatus({ lane_id: LANE.lane_id, status: "out_of_credit", reset_at: null, reason: "quota", error_code: "quota_exceeded", signal_source: "active_probe", observed_at: EVENT_NOW });
+    }),
+    store,
+    argus,
+    nowImpl: () => EVENT_NOW,
+  });
+  await scheduler.probeNow("status_push");
+  assert.deepEqual(argus.flips, [{ laneId: LANE.lane_id, provider: LANE.provider, from: "up", to: "out_of_credit" }]);
+  store.close();
+});
+
+test("PANT-2105: an evidence event landing mid-refresh queues exactly one follow-up probe right after it", async () => {
+  const store = seedStore("degraded");
+  let refreshes = 0;
+  let release!: () => void;
+  const scheduler = new InProcessScheduler({
+    lane: LANE,
+    pipeline: fakePipeline(async () => {
+      refreshes += 1;
+      if (refreshes === 1) await new Promise<void>((resolve) => (release = resolve));
+    }),
+    store,
+    argus: fakeArgus(),
+    nowImpl: () => EVENT_NOW,
+  });
+
+  const tick = scheduler.poll(); // timer-driven refresh, held open
+  await new Promise((r) => setImmediate(r));
+  const first = scheduler.probeNow("route_outcome");
+  const second = scheduler.probeNow("status_push");
+  assert.strictEqual(first, second, "a second event while one is queued joins the same follow-up");
+  assert.equal(refreshes, 1, "no overlapping refresh while one is in flight");
+
+  release();
+  await tick;
+  assert.equal(await first, "queued");
+  assert.equal(refreshes, 2, "the queued follow-up ran once, after the in-flight refresh");
+  store.close();
+});
+
+test("PANT-2105: a dispatch against a suspect lane probes it at once, then is throttled to one probe per base interval", async () => {
+  const store = seedStore("down", null, "rate_limit");
+  let refreshes = 0;
+  let now = EVENT_NOW;
+  const scheduler = new InProcessScheduler({
+    lane: LANE,
+    pipeline: fakePipeline(async () => {
+      refreshes += 1;
+    }),
+    store,
+    argus: fakeArgus(),
+    nowImpl: () => now,
+    ...frozenTimers(),
+  });
+
+  assert.equal(await scheduler.probeNow("dispatch_suspect"), "probed");
+  assert.equal(refreshes, 1);
+  now = "2026-07-25T12:00:04.000Z"; // 3s later, inside the 5s base interval
+  assert.equal(await scheduler.probeNow("dispatch_suspect"), "throttled");
+  assert.equal(refreshes, 1);
+  now = "2026-07-25T12:00:06.500Z"; // past the base interval
+  assert.equal(await scheduler.probeNow("dispatch_suspect"), "probed");
+  assert.equal(refreshes, 2);
+  store.close();
+});
+
+test("PANT-2105: a timer-tick refresh also counts toward the dispatch throttle", async () => {
+  const store = seedStore("degraded", null, "server_error");
+  let refreshes = 0;
+  const scheduler = new InProcessScheduler({
+    lane: LANE,
+    pipeline: fakePipeline(async () => {
+      refreshes += 1;
+    }),
+    store,
+    argus: fakeArgus(),
+    nowImpl: () => EVENT_NOW,
+    ...frozenTimers(),
+  });
+  await scheduler.poll();
+  assert.equal(await scheduler.probeNow("dispatch_suspect"), "throttled");
+  assert.equal(refreshes, 1);
+  store.close();
+});
+
+test("PANT-2105: dispatch triggers skip a healthy lane, a lane waiting on a known reset time, and an auth_failed lane", async () => {
+  const cases: Array<{ name: string; store: StateStore; manualResetAt?: string }> = [
+    { name: "healthy", store: seedStore("up") },
+    { name: "sensed reset_at in the future", store: seedStore("out_of_credit", "2026-07-25T13:00:00.000Z", "quota_exceeded") },
+    { name: "auth_failed backoff", store: seedStore("down", null, "auth_failed") },
+    { name: "operator reset_at in the future", store: seedStore("down", null, "rate_limit"), manualResetAt: "2026-07-25T13:00:00.000Z" },
+  ];
+  for (const c of cases) {
+    if (c.manualResetAt) c.store.setManualResetAt(LANE.lane_id, c.manualResetAt);
+    let refreshes = 0;
+    const scheduler = new InProcessScheduler({
+      lane: LANE,
+      pipeline: fakePipeline(async () => {
+        refreshes += 1;
+      }),
+      store: c.store,
+      argus: fakeArgus(),
+      nowImpl: () => EVENT_NOW,
+    });
+    assert.equal(await scheduler.probeNow("dispatch_suspect"), "skipped", c.name);
+    assert.equal(refreshes, 0, c.name);
+    c.store.close();
+  }
+});
+
+test("PANT-2105: a past reset_at no longer defers a dispatch probe", async () => {
+  const store = seedStore("out_of_credit", "2026-07-25T11:00:00.000Z", "quota_exceeded");
+  let refreshes = 0;
+  const scheduler = new InProcessScheduler({
+    lane: LANE,
+    pipeline: fakePipeline(async () => {
+      refreshes += 1;
+    }),
+    store,
+    argus: fakeArgus(),
+    nowImpl: () => EVENT_NOW,
+  });
+  assert.equal(await scheduler.probeNow("dispatch_suspect"), "probed");
+  assert.equal(refreshes, 1);
+  store.close();
+});
+
+test("PANT-2105: a failing event probe is reported through onError and never wedges the scheduler", async () => {
+  const store = seedStore("up");
+  const errors: unknown[] = [];
+  let calls = 0;
+  const scheduler = new InProcessScheduler({
+    lane: LANE,
+    pipeline: fakePipeline(async () => {
+      calls += 1;
+      if (calls === 1) throw new Error("probe exploded");
+    }),
+    store,
+    argus: fakeArgus(),
+    nowImpl: () => EVENT_NOW,
+    onError: (err) => errors.push(err),
+  });
+  assert.equal(await scheduler.probeNow("status_push"), "probed");
+  assert.equal(errors.length, 1);
+  assert.equal(await scheduler.probeNow("status_push"), "probed");
+  assert.equal(calls, 2);
+  store.close();
+});

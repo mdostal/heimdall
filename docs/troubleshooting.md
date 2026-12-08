@@ -62,7 +62,7 @@ Heimdall polls provider status pages. A provider outage will show up here before
 ### Force a manual probe
 
 ```bash
-curl -X POST http://localhost:4870/lanes/my-lane/refresh
+curl -X POST -H "X-Pantheon-Operator-Token: $PANTHEON_OPERATOR_TOKEN" http://localhost:4870/lanes/my-lane/refresh
 ```
 
 The response will include the updated status and, if it's still down, the reason and error code.
@@ -74,14 +74,14 @@ The lane's usage cap was hit. Options:
 1. **Wait for the natural reset** — the cap resets on the provider's billing cycle.
 2. **Set a `reset_at` time** so Heimdall knows when to re-probe:
    ```bash
-   curl -X POST http://localhost:4870/lanes/claude@primary/reset-at \
+   curl -X POST -H "X-Pantheon-Operator-Token: $PANTHEON_OPERATOR_TOKEN" http://localhost:4870/lanes/claude@primary/reset-at \
      -H 'Content-Type: application/json' \
      -d '{"reset_at":"2026-09-28T00:00:00.000Z"}'
    ```
 3. **Add another lane** with a fresh account — Heimdall's rotation controller will pick it up automatically.
 4. **Force override** while you wait:
    ```bash
-   curl -X POST http://localhost:4870/lanes/claude@primary/override \
+   curl -X POST -H "X-Pantheon-Operator-Token: $PANTHEON_OPERATOR_TOKEN" http://localhost:4870/lanes/claude@primary/override \
      -H 'Content-Type: application/json' \
      -d '{"state":"up","reason":"Cap reset confirmed manually"}'
    ```
@@ -129,13 +129,6 @@ codex mcp list | grep heimdall
 ```
 
 Note: `claude mcp list` health-checks every registered server, which is slow (30+ seconds on a loaded machine). Use `claude mcp get heimdall` for a targeted check.
-
-## Multica autopilot not triggering
-
-Multica-autopilot scheduling is opt-in — with `MULTICA_AUTOPILOT_AGENT` unset, no autopilots are registered by design and lanes are probed in-process only (startup logs `Multica-autopilot scheduling disabled`). If you did opt in, verify:
-1. `MULTICA_AUTOPILOT_AGENT` is set and names a real, active agent in your workspace.
-2. The agent has permission to call `POST /lanes/:id/refresh` on the Heimdall instance.
-3. Heimdall's HTTP server is reachable from the Multica runtime (same host or correct network config).
 
 ## Database corruption
 

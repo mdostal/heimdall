@@ -25,7 +25,7 @@ Lanes are declared as **contiguous numbered triples** starting at 1. Loading sto
 | `HEIMDALL_LANE_<N>_PROVIDER` | Yes | Provider name: `claude`, `codex`, `gemini`, `kimi`, `openrouter`, `ollama`. |
 | `HEIMDALL_LANE_<N>_MODEL` | Yes | Model identifier (e.g. `claude-sonnet`, `gpt-codex`, `gemini-2-pro`). |
 | `HEIMDALL_LANE_<N>_CREDENTIAL_REF` | Yes | Name of *another* env var that holds the actual secret. The indirection keeps secrets out of lane declarations. |
-| `HEIMDALL_LANE_<N>_HEADROOM` | No | Scoring input — estimated remaining token budget. Default: `10000`. |
+| `HEIMDALL_LANE_<N>_HEADROOM` | No | Scoring input — the lane's token budget. Default: `10000`. When the provider reports usage on an account-wide limit, routing scales this by the share left (see `docs/routing.md#headroom-inferred-manual-default`). |
 | `HEIMDALL_LANE_<N>_COST_TIER` | No | `low` \| `medium` \| `high`. Used by the scored strategy. Default: `medium`. |
 | `HEIMDALL_LANE_<N>_PRIORITY` | No | Integer rank for the priority strategy. Lower = higher priority. Unset = treated as last. |
 | `HEIMDALL_LANE_<N>_MODELS` | No | The models this lane can serve, as comma-separated `id[=tier]` entries, e.g. `claude-fable-5-2=premium,claude-opus-5-5=premium`. `tier` is passed through as reported, nothing in Heimdall acts on it yet. Each model gets an operator toggle and a limit-derived `available` (see `docs/api-reference.md#lane-models-heimdall142`). Unset: the lane lists its `MODEL` plus the provider's enabled catalog models. |
@@ -94,11 +94,17 @@ OLLAMA_DUMMY=local
 | `HEIMDALL_FLEET_FILE` | _(unset)_ | YAML or JSON file declaring the worker fleet: machines (with an optional spin policy) and workers (runtime on a machine, bound to a lane). No secrets. See [Worker Fleet](fleet.md). |
 | `HEIMDALL_FLEET_JSON` | _(unset)_ | The same structure as JSON in one variable; its entries replace the file's entries with the same id. |
 
-## Multica integration
+## Write authentication (PANT-2108)
 
-| Variable | Required | Description |
+Every write endpoint (any `POST`, `PATCH`, `PUT` or `DELETE`) needs the Pantheon operator token. Reads stay open. See [Security](security.md).
+
+| Variable | Default | Description |
 |---|---|---|
-| `MULTICA_AUTOPILOT_AGENT` | No (opt-in) | Enables Multica-autopilot scheduling: the agent ID dispatched when a lane's coarse-cron autopilot fires. Each trigger dispatches a full agent (LLM) session and spends quota — leave unset to rely on in-process probing only (the default). |
+| `PANTHEON_OPERATOR_TOKEN` | _(unset)_ | The operator token, given directly. Wins over every other source. Standalone installs and the desktop app set it here (or in `.env`). Never logged. |
+| `HEIMDALL_CREDENTIAL_SOURCE` | _(unset)_ | With `pantheon` and no `PANTHEON_OPERATOR_TOKEN`, Heimdall reads the token through core-api (`POST /api/secrets/inject`, tags `provider=pantheon,kind=operator-token`, file target on the shared secrets volume), the same way Janus, Hermes and pantheon-app do. It is re-read at most once a minute after a miss or a mismatch, so a rotation needs no restart. |
+| `PANTHEON_API_URL` | `http://core-api:3012` | core-api base URL for that read. |
+| `PANTHEON_SECRETS_SHARED_DIR` | `/pantheon-secrets` | The shared secrets volume core-api writes the token file to. Heimdall deletes the file after reading it. |
+| `HEIMDALL_ALLOW_UNAUTHENTICATED_WRITES` | _(unset)_ | Local development only. With `1` / `true` / `yes` / `on` **and no token configured**, writes are accepted without a token, and Heimdall warns at startup. Ignored when a token source is set. Without a token and without this flag, every write answers `503 {"error":"operator token not configured"}` (fail closed). |
 
 ## Argus / OTEL telemetry
 
@@ -143,6 +149,7 @@ The `codex` CLI must be on `PATH` (`npm install -g @openai/codex`).
 
 ## Credential security
 
+- Writes need the Pantheon operator token; see [Write authentication](#write-authentication-pant-2108) and [Security](security.md).
 - Env lanes resolve credentials through the configured credential backend. API-created lane tokens are stored in the state DB, never returned by any Heimdall API. Restrict access to the DB and its backups.
 - The `credential_ref` indirection means lane IDs (logged, reported) never contain the secret itself.
 - `HEIMDALL_TOKEN_REGISTRY_PATH` is chmod 600 by `scripts/setup-token-registry.sh`.

@@ -21,6 +21,24 @@ Base URL: `http://localhost:4870` (override with `PORT`).
 
 All request/response bodies are JSON. Errors return `{"error":"<message>"}` with an appropriate HTTP status code.
 
+### Authentication
+
+Every write (any `POST`, `PATCH`, `PUT` or `DELETE` below) needs the Pantheon operator token (PANT-2108). Send it as `X-Pantheon-Operator-Token: <token>` or `Authorization: Bearer <token>`. Every `GET` is open.
+
+| Answer | When |
+|---|---|
+| `401 {"error":"operator token required"}` | No token sent. |
+| `401 {"error":"invalid operator token"}` | Wrong token. |
+| `503 {"error":"operator token not configured"}` | Heimdall has no token to compare against (fail closed; see `HEIMDALL_ALLOW_UNAUTHENTICATED_WRITES` for local development). |
+
+```bash
+curl -X POST -H "X-Pantheon-Operator-Token: $PANTHEON_OPERATOR_TOKEN" \
+  -H "Content-Type: application/json" -d '{"strategy":"priority"}' \
+  http://localhost:4870/routing-strategy
+```
+
+Where Heimdall reads the token from, and who sends it: [Security](security.md). The MCP server and the CLI work in-process on the database and need no token.
+
 ### Health
 
 | Method | Path | Description |
@@ -72,6 +90,11 @@ Heimdall checks Pantheon's `GET /api/runners/failover-routes` on registration an
     "override_reason": null,
     "manual_reset_at": null,
     "manual_headroom": null,
+    "effective_headroom": 10000,
+    "headroom_source": "default",
+    "inferred_headroom": null,
+    "configured_headroom": 10000,
+    "headroom_inferred_from": null,
     "manual_cost_tier": null,
     "multica_agent_ids": ["abc123"],
     "credential_configured": true,
@@ -217,6 +240,11 @@ Heimdall only decides and reports; the guard and the dispatcher apply it. See [W
 }
 ```
 
+The answer names the decision (`decision_id`, `chosen_lane`, `verdict`, `rationale`, ...) and
+what to dispatch with: `model`, `provider` (the chosen lane's declared provider) and `cli` (the
+agent CLI for that provider: `claude`, `codex`, or `opencode` for gemini, grok, openrouter and
+opencode; `null` for an unknown provider). All three are `null` when no lane was chosen.
+
 #### `POST /route/:id/outcome` request body
 
 ```json
@@ -259,6 +287,10 @@ Heimdall only decides and reports; the guard and the dispatcher apply it. See [W
 | `POST` | `/backoff-policy/exponential-multiplier` | Set exponential multiplier. |
 | `GET` | `/backoff-policy/exponential-ceiling-ms` | Get ceiling for exponential backoff. |
 | `POST` | `/backoff-policy/exponential-ceiling-ms` | Set ceiling for exponential backoff. |
+| `GET` | `/backoff-policy/no-reset-base-ms` | Get the first no-reset fallback window (default 3600000, 1 h). |
+| `POST` | `/backoff-policy/no-reset-base-ms` | Set it: a positive integer ms, no larger than the cap. 400 `invalid_no_reset_base_ms` otherwise. |
+| `GET` | `/backoff-policy/no-reset-cap-ms` | Get the longest no-reset fallback window (default 86400000, 24 h). |
+| `POST` | `/backoff-policy/no-reset-cap-ms` | Set it: an integer ms, at least the base. 400 `invalid_no_reset_cap_ms` otherwise. |
 | `GET` | `/backoff-policy/override/:provider` | Get per-provider backoff override. |
 | `POST` | `/backoff-policy/override/:provider` | Set per-provider backoff override. |
 

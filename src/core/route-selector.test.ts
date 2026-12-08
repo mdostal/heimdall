@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
+  cliForProvider,
   getActiveRoutingStrategyName,
   getAvailableRoute,
   getRoutingStrategyNames,
@@ -376,4 +377,11 @@ test("OpenRouter and Grok receive positive default scores for all task types", (
       for (const candidate of result.ranked_candidates) assert.ok(candidate.score > 0);
     }
   });
+});
+
+test("PANT-2064: cliForProvider maps lane providers to their CLI and leaves an unknown one null", () => {
+  assert.equal(cliForProvider("claude"), "claude");
+  assert.equal(cliForProvider("Codex"), "codex");
+  assert.equal(cliForProvider("grok"), "opencode");
+  assert.equal(cliForProvider("mystery"), null);
 });

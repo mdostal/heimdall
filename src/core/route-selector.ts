@@ -1,3 +1,4 @@
+import { requestProbe } from "./probe-triggers.js";
 import { existsSync } from "node:fs";
 import type { Lane, LaneRegistry } from "./lane-registry.js";
 import type { StateStore } from "./state-store.js";
@@ -533,6 +534,12 @@ export interface RouteResult {
   preferred_model: string | null;
   /** Non-null when `model` is a swap away from `preferred_model`: the limit or toggle that caused it. */
   model_swap: ModelSwap | null;
+  /** PANT-2064 — the chosen lane's declared provider. null with no lane. */
+  provider: string | null;
+  /** PANT-2064 — the agent CLI that drives the chosen lane's provider (PROVIDER_CLI); null with
+   * no lane or a provider no CLI is known for, so a caller falls back explicitly instead of
+   * spawning a guessed binary. */
+  cli: string | null;
   /** heimdall#142 slice 5 — lanes in max-usage mode right now ([] when none). */
   max_usage_lanes: readonly string[];
   /** heimdall#142 slice 5 — true when candidates were narrowed to the max-usage lanes. */
@@ -642,6 +649,7 @@ export function getScoredRoute(
   options: Omit<RouteOptions, "workClass"> = {},
 ): RouteResult {
   const routing = getRoutingCandidates(registry, store, request.task_type, { ...options, workClass: request.work_class });
+  requestDispatchProbes(registry, store);
   const { candidates, excludedLanes, levelGate, levelWithheld, candidateLevels } = routing;
   // The scored strategy still runs on a queue, so the decision (and why no
   // lane was chosen) is in the ledger like every other no-route decision.
@@ -670,9 +678,55 @@ export function getScoredRoute(
     chosen_level: lane ? (candidateLevels.get(lane.lane_id) ?? null) : null,
     level_withheld: levelWithheld,
     ...routedModel(lane, routing, store, options.now),
+    ...routedCli(lane),
     max_usage_lanes: routing.maxUsageLanes,
     max_usage_preferred: routing.maxUsagePreferred,
   };
+}
+
+const DISPATCH_PROBE_STATUSES: readonly string[] = ["degraded", "down", "out_of_credit"];
+
+/**
+ * PANT-2105: a dispatch (POST /route, MCP route selection) is an event signal
+ * for every lane it could not use because the lane is suspect. Each such lane
+ * is asked for an immediate probe, so a lane that has recovered is back in the
+ * pool for the next dispatch instead of after its scheduler's next tick. The
+ * scheduler decides whether to actually probe (throttled to once per base
+ * interval, never while a known reset time is pending or auth_failed is backed
+ * off). A lane the operator disabled is skipped: probing it changes nothing.
+ * GET /available-route is a read-only query and does not trigger probes.
+ */
+function requestDispatchProbes(registry: LaneRegistry, store: StateStore): void {
+  for (const lane of registry.list()) {
+    if (lane.credential === null || store.getManualOverride(lane.lane_id) === "disabled") continue;
+    const status = store.getCurrentStatus(lane.lane_id)?.status;
+    if (status && DISPATCH_PROBE_STATUSES.includes(status)) requestProbe(lane.lane_id, "dispatch_suspect");
+  }
+}
+
+/**
+ * PANT-2064: lane `provider` -> the agent CLI that drives it, so POST /route's answer is
+ * dispatchable on its own. Moved here from Pantheon core's retired route facade
+ * (pantheon-v2 core/api/route.ts), which added it from GET /lanes; the same table Minerva's
+ * src/driver.ts RUNTIME_CLI holds: gemini, grok and openrouter run through opencode.
+ */
+export const PROVIDER_CLI: Readonly<Record<string, string>> = {
+  claude: "claude",
+  codex: "codex",
+  gemini: "opencode",
+  grok: "opencode",
+  openrouter: "opencode",
+  opencode: "opencode",
+};
+
+/** The CLI for a lane provider, or null when none is known (case-insensitive). */
+export function cliForProvider(provider: string): string | null {
+  return PROVIDER_CLI[provider.trim().toLowerCase()] ?? null;
+}
+
+function routedCli(lane: Lane | null): Pick<RouteResult, "provider" | "cli"> {
+  const provider = lane?.provider.trim() || null;
+  return { provider, cli: provider ? cliForProvider(provider) : null };
 }
 
 function routedModel(

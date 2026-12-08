@@ -103,7 +103,7 @@ Metrics exported:
 | `heimdall_lane_last_probe_age_seconds` | gauge | `lane` | Seconds since the lane's most recent recorded observation. Read from the state DB, so it survives restarts. **A lane that has never been observed has no sample**, so alert on `absent()` or use `GET /readyz`. |
 | `heimdall_lane_signal_state` | gauge | `lane`, `state` | Whether the lane's status rests on a recent observation (PANT-823). One sample per `state` (`never_probed`, `fresh`, `stale`): `1` for the lane's current state, `0` for the others. `stale` means the last observation is older than `HEIMDALL_SIGNAL_STALE_MULTIPLIER` (default 3) × the lane's expected probe interval. See `signal_state` in [the API reference](api-reference.md#get-lanes-response-shape). |
 | `heimdall_lane_status_transitions_total` | counter | `lane`, `from`, `to` | Every status change the pipeline writes. `from="none"` is a lane's first-ever status. A new `down` passes through `degraded` until it is corroborated. |
-| `heimdall_scheduler_start_failures_total` | counter | `lane`, `scheduler` | A lane scheduler (`in_process` or `multica_autopilot`) failed to start, or the lane's provider has no adapters (`in_process`). Any non-zero value means that lane is not being sensed as configured. |
+| `heimdall_scheduler_start_failures_total` | counter | `lane`, `scheduler` | A lane's scheduler (`in_process`) failed to start, or the lane's provider has no adapters. Any non-zero value means that lane is not being sensed as configured. |
 | `heimdall_rotation_events_total` | counter | `provider`, `kind` | Account rotation events (`capped`/`rotated`). |
 | `heimdall_model_substitutions_total` | counter | `provider` | Declared model substituted for a live, enabled alternative. |
 | `heimdall_routing_decisions_total` | counter | `result` | Scored-strategy routing decisions (`lane`/`no_route`). |
@@ -129,11 +129,9 @@ Heimdall emits spans and metrics to an OTEL collector endpoint (Argus or any com
 
 See [Configuration Reference](configuration.md#argus--otel-telemetry) for the full env var list.
 
-## Multica autopilot integration
+## Probe scheduling and Multica
 
-Probe scheduling lives inside Heimdall by default: the in-process scheduler probes every never-probed lane at startup, re-probes suspect lanes every ~5s (with backoff), and refreshes healthy lanes periodically. No Multica configuration is needed for lanes to report real status.
-
-Multica-autopilot scheduling is **opt-in** (PANT-753): set `MULTICA_AUTOPILOT_AGENT` and Heimdall additionally registers a coarse-cron autopilot per lane; when it fires, Multica dispatches that agent to call `POST /lanes/:id/refresh`. Each firing is a full agent (LLM) session, so this spends subscription quota on health checks — only enable it if you want that trade-off.
+Probe scheduling lives inside Heimdall: the in-process scheduler probes every never-probed lane at startup, re-probes suspect lanes every ~5s (with backoff), and refreshes healthy lanes periodically. No Multica configuration is needed for lanes to report real status. (The opt-in Multica-autopilot scheduler was deleted in PANT-2106; `MULTICA_AUTOPILOT_AGENT` and `HEIMDALL_AUTOPILOT_CRON` are now ignored.)
 
 Lane status changes are reported to downstream consumers (like Auriga / Pantheon's control plane) via `GET /lanes` — Heimdall reports `multica_agent_ids` per lane so the facade knows which agents to enable/disable. **Heimdall itself no longer actuates Multica directly** (see [DEC-hdl-multica-disable-contract.md](decisions/DEC-hdl-multica-disable-contract.md) for the rationale).
 
@@ -148,12 +146,42 @@ Default policy: **progressive** (increases probe interval up to a configurable l
 curl http://localhost:4870/backoff-policy
 
 # Set exponential ceiling to 5 minutes
-curl -X POST http://localhost:4870/backoff-policy/exponential-ceiling-ms \
+curl -X POST -H "X-Pantheon-Operator-Token: $PANTHEON_OPERATOR_TOKEN" http://localhost:4870/backoff-policy/exponential-ceiling-ms \
   -H 'Content-Type: application/json' \
   -d '{"value":300000}'
 ```
 
 Per-provider overrides are also supported (`/backoff-policy/override/:provider`).
+
+### No-reset fallback
+
+When a limit error (429, quota, weekly limit) carries no reset time Heimdall can parse, the lane goes `out_of_credit` for a fallback window instead of a provider-stated reset:
+
+| Consecutive fallback hit | Window (defaults) |
+|---|---|
+| 1st | 1 h (base) |
+| 2nd | 2 h |
+| 3rd | 4 h |
+| 4th | 8 h |
+| 5th | 16 h |
+| 6th and later | 24 h (cap) |
+
+- A hit escalates only after the previous window has run out. Signals inside an active window reuse it.
+- Each window ends in a re-probe, not an automatic flip back to `up`. The scheduler probes the lane when the window ends, and the rotation controller does not restore a fallback window on its own.
+- A successful probe or routed request clears the escalation, so the next fallback starts at the base again.
+- A parsed reset time (body `reset_at`, `anthropic-ratelimit-*-reset`, `retry-after`, Claude limit text such as "resets 7pm") always wins over the fallback and leaves the escalation alone. A session limit with no reset keeps its 5 h window.
+- The level is stored per lane in SQLite (`no_reset_fallback_level:<lane>`, `no_reset_fallback_until:<lane>`) and survives restarts.
+
+Base and cap are backoff-policy settings:
+
+```bash
+curl http://localhost:4870/backoff-policy/no-reset-base-ms   # {"value":3600000}
+curl -X POST http://localhost:4870/backoff-policy/no-reset-cap-ms \
+  -H 'Content-Type: application/json' \
+  -d '{"value":43200000}'
+```
+
+The base must be a positive integer number of ms no larger than the cap. The cap must be at least the base.
 
 ## Health and readiness endpoints
 
@@ -167,7 +195,7 @@ Liveness only: the process is up and serving HTTP. Use it for restart decisions 
 ```bash
 GET /readyz
 # 200 {"status":"ready","reasons":[],"checks":{...}}
-# 503 {"status":"degraded","reasons":["lane codex: multica_autopilot scheduler failed to start — ..."],"checks":{...}}
+# 503 {"status":"degraded","reasons":["lane codex: in_process scheduler failed to start — ..."],"checks":{...}}
 ```
 
 Readiness asks whether Heimdall is actually sensing. It returns `503` with `status: "degraded"` and human-readable `reasons` when any of these checks fail:

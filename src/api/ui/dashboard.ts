@@ -295,6 +295,12 @@ export function renderDashboardHtml(activeTheme: string = "mission-control", age
     border: 1px solid var(--hd-border-strong);
     border-radius: var(--hd-radius);
   }
+  /* PANT-2107: inferred / manual headroom detail line under the effective value. */
+  .headroom-detail {
+    font-size: 0.72rem;
+    color: var(--hd-text-muted, var(--hd-text));
+    opacity: 0.8;
+  }
   .reset-at-controls select {
     font-size: 0.78rem;
     padding: 0.1rem 0.3rem;
@@ -619,6 +625,66 @@ export function renderDashboardHtml(activeTheme: string = "mission-control", age
   <div id="root">Loading…</div>
 
 <script>
+// PANT-2108: every Heimdall write needs the Pantheon operator token. This
+// wraps fetch so the dashboard's POST/PATCH/PUT/DELETE calls carry it in the
+// X-Pantheon-Operator-Token header. The token lives in this browser's
+// localStorage; when a write comes back 401 the operator is asked for it once,
+// it is stored, and the write is retried. A second 401 forgets the stored
+// token. Reads are untouched.
+(function () {
+  var KEY = "heimdall.operatorToken";
+  var w = window;
+  var original = w.fetch;
+  if (typeof original !== "function" || original.heimdallOperatorToken) return;
+
+  function readToken() {
+    try { return w.localStorage.getItem(KEY) || ""; } catch (e) { return ""; }
+  }
+  function saveToken(value) {
+    try {
+      if (value) w.localStorage.setItem(KEY, value);
+      else w.localStorage.removeItem(KEY);
+    } catch (e) {}
+  }
+  function isWrite(init) {
+    var method = String((init && init.method) || "GET").toUpperCase();
+    return method !== "GET" && method !== "HEAD" && method !== "OPTIONS";
+  }
+  function withToken(init, token) {
+    var next = {};
+    var key;
+    for (key in init) next[key] = init[key];
+    var headers = {};
+    var given = init.headers || {};
+    for (key in given) headers[key] = given[key];
+    headers["x-pantheon-operator-token"] = token;
+    next.headers = headers;
+    return next;
+  }
+  function ask() {
+    var value = w.prompt("Heimdall needs the Pantheon operator token to make changes. Paste it here (it is kept in this browser only):", "");
+    return value ? String(value).trim() : "";
+  }
+
+  var wrapped = function (input, init) {
+    if (!isWrite(init)) return original.apply(w, arguments);
+    var token = readToken();
+    var first = token ? withToken(init, token) : init;
+    return original.call(w, input, first).then(function (response) {
+      if (response.status !== 401) return response;
+      var fresh = ask();
+      if (!fresh) return response;
+      return original.call(w, input, withToken(init, fresh)).then(function (retry) {
+        saveToken(retry.status === 401 ? "" : fresh);
+        return retry;
+      });
+    });
+  };
+  wrapped.heimdallOperatorToken = true;
+  w.fetch = wrapped;
+})();
+</script>
+<script>
 (function () {
   var BADGE_LABEL = {
     up: "up",
@@ -725,11 +791,29 @@ export function renderDashboardHtml(activeTheme: string = "mission-control", age
   // an inline input+Save, with a Clear button appearing only once a manual
   // value exists). Wired to POST /lanes/:laneId/headroom {headroom} from
   // hdl-bp-01 (null clears back to the env-var/registry default).
+  // PANT-2107: the top line is the effective value scoring uses, badged with
+  // its source (inferred / manual / default); the line under it shows the
+  // inferred value (with the limit it came from) and the manual one, so the
+  // operator sees both and which is in effect.
+  function headroomNumber(value) {
+    return escapeHtml(String(Math.round(Number(value))));
+  }
   function headroomCell(lane) {
     var hasManual = lane.manual_headroom !== null && lane.manual_headroom !== undefined;
-    var manualBadge = hasManual ? "<span class=\\"override-badge\\">manual</span>" : "";
+    var source = lane.headroom_source || (hasManual ? "manual" : "default");
+    var sourceBadge = source === "default" ? "" : "<span class=\\"override-badge\\">" + escapeHtml(source) + "</span>";
     var laneAttr = escapeHtml(lane.lane_id);
-    var display = hasManual ? escapeHtml(String(lane.manual_headroom)) : "auto";
+    var effective = lane.effective_headroom !== undefined && lane.effective_headroom !== null
+      ? headroomNumber(lane.effective_headroom)
+      : (hasManual ? headroomNumber(lane.manual_headroom) : "auto");
+    var from = lane.headroom_inferred_from;
+    var inferredText = lane.inferred_headroom === null || lane.inferred_headroom === undefined || !from
+      ? "none reported"
+      : headroomNumber(lane.inferred_headroom) + " (" + escapeHtml(from.kind) + " " + escapeHtml(String(from.used_percent)) + "% used)";
+    var detail = "<div class=\\"headroom-detail\\">inferred: " + inferredText +
+      " &middot; manual: " + (hasManual ? headroomNumber(lane.manual_headroom) : "unset") + "</div>";
+    var display = effective;
+    var manualBadge = sourceBadge + detail;
     var inputValue = hasManual ? String(lane.manual_headroom) : "";
     var clearBtn = hasManual
       ? "<button type=\\"button\\" data-lane=\\"" + laneAttr + "\\" data-headroom-clear=\\"1\\">Clear</button>"

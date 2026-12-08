@@ -30,15 +30,20 @@ Each lane owns **two** impls, not one shared timer:
 
 | Backend | Cadence | Role | HARD-LAW |
 |---------|---------|------|----------|
-| `MulticaAutopilotScheduler` | cron, **≥1 min floor** | **DEFAULT** coarse fleet sweep — `multica autopilot trigger add --kind schedule --cron` fires Heimdall's refresh (CLI/HTTP). Zero new box daemon. | ✅ sanctioned primitive |
-| `InProcessScheduler` | ~5 s | Fine SLA corroboration — engaged **only when a lane goes suspect/degraded** (SLA harness needs 2 signals inside a 10 s window; cron can't go sub-minute). Backs off when the lane is healthy. | ✅ = the service's OWN event loop, **not** a standalone cron/launchd/shell daemon |
+| `InProcessScheduler` | ~5 s suspect, periodic healthy | The only backend. Probes never-probed lanes at startup, ticks ~5 s while a lane is suspect/degraded (SLA harness needs 2 signals inside a 10 s window), and backs off to a periodic re-probe while the lane is healthy. | ✅ = the service's OWN event loop, **not** a standalone cron/launchd/shell daemon |
+
+The original design also had a coarse Multica-cron backend (a Multica-registered
+schedule that dispatched an agent to call `POST /lanes/:id/refresh`). It was made
+opt-in in PANT-753 and **deleted in PANT-2106** (PANT-828 Q2): every trigger
+dispatched a full LLM session just to check health, and nothing enabled it. See
+`docs/decisions/DEC-hdl-scheduler-backend.md`.
 
 `Scheduler` is an **interface** so future per-lane strategies (adaptive backoff,
 event-driven) drop in without touching `refresh()` or the check impls.
 
 **Banned:** any standalone box cron / launchd / shell-daemon ticker — that is the
-`multica-native-no-box-runners` HARD LAW. Multica autopilot = the coarse ticker;
-in-process = the service loop only.
+`multica-native-no-box-runners` HARD LAW. Scheduling lives in the service's own
+event loop only.
 
 ## Emit to Argus (observability god) over OTEL
 
@@ -52,8 +57,9 @@ Heimdall keeps its SQLite history; Argus receives the stream.
 
 - **Argus** = observability (OTEL → Langfuse/SigNoz): "what happened / cost / is
   the box healthy." **Does NOT probe provider lanes** (scan confirmed). No dup.
-- **Multica autopilots** = the native cron scheduler (`ComputeNextRun`, 1-min
-  floor) → this is the sanctioned coarse ticker, reused here.
+- **Multica's native cron** (`ComputeNextRun`, 1-min floor) was originally reused
+  as a coarse ticker; that backend was removed in PANT-2106 because each trigger
+  dispatched a full LLM session.
 - **dostal-swarm monitoring** = Grafana/Prometheus/Claudometer (infra+cost) —
   telemetry, not lane-health.
 - Provider-lane liveness ("is the Claude/Codex lane up / down / out-of-credit

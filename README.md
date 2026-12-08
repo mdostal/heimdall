@@ -54,7 +54,7 @@ flowchart TB
     subgraph Heimdall["Heimdall service (:4870)"]
         direction TB
         Reg["Lane Registry\n(env-declared lanes)"]
-        Sched["Schedulers\nMulticaAutopilot (coarse cron)\nInProcess (~5s, suspect lanes)"]
+        Sched["InProcess scheduler\n(~5s suspect lanes, periodic healthy)"]
         Pipe["Lane Pipeline\n(per-lane sense loop)"]
         subgraph Signals["Signal sources (layered)"]
             Passive["passive\n(observed traffic)"]
@@ -100,10 +100,10 @@ For full architectural details, see [`docs/architecture.md`](docs/architecture.m
 ## How it fits
 
 Heimdall is one god in **Pantheon**, the [pantheon-v2](https://github.com/mdostal/pantheon-v2)
-host. It reads and actuates the orchestration substrate — **Multica**
+host. It reports lane health for the orchestration substrate — **Multica**
 ([firefly-events/multica](https://github.com/firefly-events/multica)) — and
-schedules its own health probes as **Multica autopilots** rather than local cron,
-honoring the "no box runners" rule. Multica dispatches the SDLC work planned by
+probes lanes from inside its own process, with no separate cron or box runner.
+Multica dispatches the SDLC work planned by
 **plugin-hive** ([firefly-events.github.io/plugin-hive](https://firefly-events.github.io/plugin-hive/)).
 Sibling gods: **Auriga** and **Minerva** (consumers of `GET /available-route` /
 `POST /route` per dispatch), **Vesta** (owns lane/agent config in Pantheon),
@@ -147,20 +147,15 @@ npm run dev:http-only  # HTTP server only, no scheduling (isolated debugging)
 Runs `src/main.ts` — the full composed service: lane registry + SQLite state
 store + Argus OTEL telemetry + a per-lane `InProcessScheduler` (probes
 never-probed lanes at startup, fine ~5s while suspect, periodic while healthy)
-and an opt-in `MulticaAutopilotScheduler` (coarse cron) + the
-HTTP server on `http://localhost:4870` (override with `PORT=<n>`). See
++ the HTTP server on `http://localhost:4870` (override with `PORT=<n>`). See
 [`docs/decisions/DEC-hdl-scheduler-backend.md`](docs/decisions/DEC-hdl-scheduler-backend.md)
 for the scheduler design and the `multica-native-no-box-runners` HARD LAW it
-satisfies. The Multica backend is opt-in: it registers cron triggers only
-when `MULTICA_AUTOPILOT_AGENT` is set (see `.env.example`). Each trigger
-dispatches a full agent session and spends quota, so it is off by default —
-lanes are still probed in-process without it (PANT-753).
+satisfies.
 
 `GET /lanes` reads the SQLite state store (override the DB path with
 `HEIMDALL_DB_PATH`, default in-memory), reflecting whatever each provider's
 signal pipeline (`src/core/lane-pipeline.ts`) last persisted. `POST
-/lanes/:laneId/refresh` triggers a real refresh on demand — this is the
-endpoint Multica's dispatched agent calls when a lane's autopilot fires.
+/lanes/:laneId/refresh` triggers a real refresh on demand.
 
 `GET /available-route?task-type=planning|build|review` returns one usable
 advisory route backed by the same lane state. It only chooses lanes with an `up`
@@ -201,23 +196,25 @@ Routing still applies lane model controls and work-class policy.
 
 ## Query lane status — CLI, HTTP, MCP, and the dashboard
 
+Writes (`POST`/`PATCH`/`PUT`/`DELETE`) need the Pantheon operator token in `X-Pantheon-Operator-Token` (or `Authorization: Bearer`); reads are open. Set `PANTHEON_OPERATOR_TOKEN` (or run with `HEIMDALL_CREDENTIAL_SOURCE=pantheon`). With no token configured every write answers 503, unless `HEIMDALL_ALLOW_UNAUTHENTICATED_WRITES=1` for local development. See [docs/security.md](docs/security.md).
+
 ```bash
 # HTTP
 curl http://localhost:4870/lanes
-curl -X POST http://localhost:4870/lanes/<laneId>/refresh   # force a refresh
+curl -X POST -H "X-Pantheon-Operator-Token: $PANTHEON_OPERATOR_TOKEN" http://localhost:4870/lanes/<laneId>/refresh   # force a refresh
 curl http://localhost:4870/healthz                          # liveness only, no lane data
 curl http://localhost:4870/readyz                           # readiness: 503 + reasons if lanes aren't being sensed
-curl -X POST http://localhost:4870/lanes/<laneId>/override \
+curl -X POST -H "X-Pantheon-Operator-Token: $PANTHEON_OPERATOR_TOKEN" http://localhost:4870/lanes/<laneId>/override \
   -H "content-type: application/json" -d '{"state":"disabled"}'   # manual override: enabled | disabled | auto
-curl -X POST http://localhost:4870/lanes/<laneId>/reset-at \
+curl -X POST -H "X-Pantheon-Operator-Token: $PANTHEON_OPERATOR_TOKEN" http://localhost:4870/lanes/<laneId>/reset-at \
   -H "content-type: application/json" -d '{"reset_at":"2026-08-13T18:00:00.000Z"}'   # or {"reset_at":null} to clear
-curl -X POST http://localhost:4870/lanes \
+curl -X POST -H "X-Pantheon-Operator-Token: $PANTHEON_OPERATOR_TOKEN" http://localhost:4870/lanes \
   -H "content-type: application/json" \
   -d '{"lane_id":"gemini@ops","provider":"gemini","model":"gemini-3-pro","token":"..."}'   # add a lane
 curl http://localhost:4870/routing-strategy
-curl -X POST http://localhost:4870/routing-strategy \
+curl -X POST -H "X-Pantheon-Operator-Token: $PANTHEON_OPERATOR_TOKEN" http://localhost:4870/routing-strategy \
   -H "content-type: application/json" -d '{"strategy":"round-robin"}'   # priority | round-robin | scored | off
-curl -X POST http://localhost:4870/route -H "Content-Type: application/json" \
+curl -X POST -H "X-Pantheon-Operator-Token: $PANTHEON_OPERATOR_TOKEN" http://localhost:4870/route -H "Content-Type: application/json" \
   -d '{"task_id":"abc","task_type":"build"}'   # always scored — Auriga/Minerva's dispatch contract
 
 # CLI

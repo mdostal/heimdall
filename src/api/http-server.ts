@@ -4,11 +4,13 @@
 // lane) — no real signal detection yet; that's lhs-03f.
 // See .pHive/epics/lane-health-status/stories/lhs-02-credential-loading-state-storage.yaml
 
+import { requestProbe } from "../core/probe-triggers.js";
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
 import { EnvCredentialSource, resolveCredential, type CredentialSource } from "../core/credential-source.js";
 import { createMulticaHealthRefresh, MULTICA_HEALTH_INTERVAL_MS } from "../core/multica-runtime-health.js";
 import { PantheonSecretCredentialSource } from "../core/pantheon-secret-credential-source.js";
-import { loadLaneDeclarations, LaneRegistry, type CredentialState, type LaneCostTier, type LaneDeclaration } from "../core/lane-registry.js";
+import { DEFAULT_HEADROOM, loadLaneDeclarations, LaneRegistry, type CredentialState, type LaneCostTier, type LaneDeclaration } from "../core/lane-registry.js";
+import { getLaneHeadroom, type HeadroomSource, type LaneHeadroom } from "../core/headroom.js";
 import {
   getModelSwapsReport,
   getRouteVerdict,
@@ -32,6 +34,10 @@ import {
   getBackoffProgressiveLevelCap,
   getBackoffExponentialMultiplier,
   getBackoffExponentialCeilingMs,
+  BACKOFF_NO_RESET_BASE_MS_SETTING_KEY,
+  BACKOFF_NO_RESET_CAP_MS_SETTING_KEY,
+  getBackoffNoResetBaseMs,
+  getBackoffNoResetCapMs,
 } from "../core/scheduler/backoff-policies/registry.js";
 import { DEFAULT_INTERVAL_MS as BACKOFF_BASE_INTERVAL_MS } from "../core/scheduler/in-process-scheduler.js";
 import { StateStore, resolveDefaultDbPath, type ManualOverride } from "../core/state-store.js";
@@ -55,6 +61,7 @@ import { refreshModelCatalog, getModelCatalog, getModelFreshness, MODEL_REFRESH_
 import { getModelRole, getModelRoles } from "../core/model-roles.js";
 import { NoHealthyAccountsAvailableError, type RotationController } from "../core/rotation-controller.js";
 import { renderMetrics } from "./metrics.js";
+import { createOperatorTokenGuard, requiresOperatorToken, type OperatorTokenGuard } from "./operator-token.js";
 import { evaluateReadiness, resolveReadinessStalenessMs } from "./readiness.js";
 import type { SensingMetrics } from "../core/telemetry/sensing-metrics.js";
 import type { JsonValue } from "../core/routing/route-ledger.js";
@@ -213,6 +220,16 @@ export interface LaneStatusWithOverride extends LaneStatus {
   /** hdl-bp-01 — live-editable per-lane scoring inputs, same "null means
    * unset, env-var default decides" shape as manual_reset_at above. */
   manual_headroom: number | null;
+  /** PANT-2107 — the headroom route scoring uses, and where it came from:
+   * `inferred` from provider-reported limits (configured budget scaled by the
+   * share left on the tightest live limit), else `manual`, else `default`
+   * (HEIMDALL_LANE_<N>_HEADROOM or 10000). `inferred_headroom` is null when
+   * no live limit reports usage; nothing is ever estimated. */
+  effective_headroom: number;
+  headroom_source: HeadroomSource;
+  inferred_headroom: number | null;
+  configured_headroom: number;
+  headroom_inferred_from: LaneHeadroom["inferred_from"];
   manual_cost_tier: LaneCostTier | null;
   /** hdl-msh-02 — which Multica agent(s) this lane's status corresponds to
    * (HEIMDALL_LANE_<N>_MULTICA_AGENT_IDS), so a downstream actuator (e.g.
@@ -591,6 +608,41 @@ export function setBackoffExponentialCeilingMs(store: StateStore, rawValue: unkn
   return { ok: true, value: rawValue };
 }
 
+// PANT-2109 (PANT-828 Q11): the no-reset fallback ladder. A limit error with
+// no parseable reset benches the lane for base, then base*2, base*4 ... up to
+// cap on consecutive hits (src/core/no-reset-fallback.ts). Base must be a
+// positive integer number of ms no larger than the current cap; cap must be
+// at least the current base, so the ladder never shrinks below its first step.
+export type SetBackoffNoResetMsResult =
+  | { ok: true; value: number }
+  | { ok: false; error: "invalid_no_reset_base_ms" | "invalid_no_reset_cap_ms"; message: string };
+
+export function setBackoffNoResetBaseMs(store: StateStore, rawValue: unknown): SetBackoffNoResetMsResult {
+  const cap = getBackoffNoResetCapMs(store);
+  if (typeof rawValue !== "number" || !Number.isInteger(rawValue) || rawValue <= 0 || rawValue > cap) {
+    return {
+      ok: false,
+      error: "invalid_no_reset_base_ms",
+      message: `no_reset_base_ms must be a positive integer no larger than the cap (${cap}ms)`,
+    };
+  }
+  store.setSetting(BACKOFF_NO_RESET_BASE_MS_SETTING_KEY, String(rawValue));
+  return { ok: true, value: rawValue };
+}
+
+export function setBackoffNoResetCapMs(store: StateStore, rawValue: unknown): SetBackoffNoResetMsResult {
+  const base = getBackoffNoResetBaseMs(store);
+  if (typeof rawValue !== "number" || !Number.isInteger(rawValue) || rawValue < base) {
+    return {
+      ok: false,
+      error: "invalid_no_reset_cap_ms",
+      message: `no_reset_cap_ms must be an integer at least the base (${base}ms)`,
+    };
+  }
+  store.setSetting(BACKOFF_NO_RESET_CAP_MS_SETTING_KEY, String(rawValue));
+  return { ok: true, value: rawValue };
+}
+
 // hdl-unified-dashboard: dashboard visual theme, persisted the same way
 // routing_strategy is (a global settings-table key, mirrors
 // ROUTING_STRATEGY_SETTING_KEY/setRoutingStrategy exactly). Mission
@@ -760,6 +812,16 @@ export function getLaneStatuses(
   return store.getAllCurrentStatuses().map((status) => {
     const declared = registry.get(status.lane_id);
     const override = store.getManualOverride(status.lane_id);
+    const limits = limitsByLane.get(status.lane_id) ?? [];
+    const headroom = getLaneHeadroom(
+      {
+        lane_id: status.lane_id,
+        headroom: declared?.headroom ?? DEFAULT_HEADROOM,
+      },
+      store,
+      now,
+      limits,
+    );
     return {
       ...status,
       manual_override: override,
@@ -772,7 +834,12 @@ export function getLaneStatuses(
       model: declared?.model ?? status.provider,
       credential_ref: declared?.credential_ref ?? "",
       priority: declared?.priority ?? null,
-      manual_headroom: store.getManualHeadroom(status.lane_id),
+      manual_headroom: headroom.manual_headroom,
+      effective_headroom: headroom.effective_headroom,
+      headroom_source: headroom.headroom_source,
+      inferred_headroom: headroom.inferred_headroom,
+      configured_headroom: headroom.configured_headroom,
+      headroom_inferred_from: headroom.inferred_from,
       manual_cost_tier: store.getManualCostTier(status.lane_id),
       multica_agent_ids: declared?.multica_agent_ids ?? resolver?.resolve(status.lane_id) ?? [],
       ...(declared?.source === "multica" ? {
@@ -780,7 +847,7 @@ export function getLaneStatuses(
         multica_runtime_id: declared.multica_runtime_id,
       } : {}),
       ...getLaneSignal(store, status.lane_id, { now }),
-      limits: limitsByLane.get(status.lane_id) ?? [],
+      limits,
       models: declared ? getLaneModels(declared, store, now) : [],
       max_usage: getMaxUsageStatus(store, status.lane_id, now),
     };
@@ -788,9 +855,8 @@ export function getLaneStatuses(
 }
 
 /**
- * Optional: triggers a real refresh for one lane on demand — the endpoint
- * MulticaAutopilotScheduler's dispatched agent calls (see hdl-05's decision
- * record). Omitted (undefined) in tests/contexts that don't need it — the
+ * Optional: triggers a real refresh for one lane on demand (an operator's
+ * `curl -X POST`, see docs/lane-management.md). Omitted (undefined) in tests/contexts that don't need it — the
  * POST /lanes/:laneId/refresh route responds 501 when no refresh function
  * is wired, rather than silently 404ing (distinguishes "not implemented
  * here" from "no such route").
@@ -858,6 +924,9 @@ export function pushLaneStatus(
     signal_source: "passive",
     observed_at: observedAt,
   });
+  // PANT-2105: a pushed status is an event signal — probe the lane now
+  // rather than at its scheduler's next tick (no-op outside composeService).
+  requestProbe(laneId, "status_push");
   return { ok: true, lane_id: laneId, status: rawStatus as LaneStatusValue, signal_source: "passive", limit };
 }
 
@@ -914,6 +983,8 @@ export function createHttpServer(
   scheduleModelRefresh = false,
   // PANT-1948: the worker fleet (machines, workers, guard reports).
   fleet: Fleet = new Fleet(store),
+  // PANT-2108: the Pantheon operator token on every write (operator-token.ts).
+  operatorToken: OperatorTokenGuard = createOperatorTokenGuard(process.env),
 ): Server {
   const eventStreams = new Set<ServerResponse>();
   const multicaHealthLifetime = new AbortController();
@@ -1526,6 +1597,48 @@ export function createHttpServer(
       return;
     }
 
+    // PANT-2109: no-reset fallback ladder.
+    if (req.method === "GET" && req.url === "/backoff-policy/no-reset-base-ms") {
+      res.writeHead(200, { "content-type": "application/json" });
+      res.end(JSON.stringify({ value: getBackoffNoResetBaseMs(store) }));
+      return;
+    }
+
+    if (req.method === "POST" && req.url === "/backoff-policy/no-reset-base-ms") {
+      handleJsonBody(req, res, (body) => {
+        if (!body.ok) {
+          writeBodyError(res, body);
+          return;
+        }
+        const result = setBackoffNoResetBaseMs(store, (body.data as { value?: unknown }).value);
+        const { ok, ...wire } = result;
+        res.writeHead(ok ? 200 : 400, { "content-type": "application/json" });
+        res.end(JSON.stringify(wire));
+      });
+      return;
+    }
+
+    // PANT-2109: no-reset fallback ladder.
+    if (req.method === "GET" && req.url === "/backoff-policy/no-reset-cap-ms") {
+      res.writeHead(200, { "content-type": "application/json" });
+      res.end(JSON.stringify({ value: getBackoffNoResetCapMs(store) }));
+      return;
+    }
+
+    if (req.method === "POST" && req.url === "/backoff-policy/no-reset-cap-ms") {
+      handleJsonBody(req, res, (body) => {
+        if (!body.ok) {
+          writeBodyError(res, body);
+          return;
+        }
+        const result = setBackoffNoResetCapMs(store, (body.data as { value?: unknown }).value);
+        const { ok, ...wire } = result;
+        res.writeHead(ok ? 200 : 400, { "content-type": "application/json" });
+        res.end(JSON.stringify(wire));
+      });
+      return;
+    }
+
     // hdl-desktop-icon-settings: which bundled desktop-app icon concept is
     // preferred. The Node service only persists the preference — it has no
     // way to actually swap the running Tauri process's icon; the Rust
@@ -2040,12 +2153,34 @@ export function createHttpServer(
 
   // heimdall#95: a synchronous throw in any route answers that one request
   // with an error; it never reaches the process as an uncaught exception.
-  const server = createServer((req, res) => {
+  const dispatch = (req: IncomingMessage, res: ServerResponse): void => {
     try {
       handleRequest(req, res);
     } catch (err) {
       sendHandlerError(res, err);
     }
+  };
+  const server = createServer((req, res) => {
+    // PANT-2108: every write (any method but GET/HEAD/OPTIONS) needs the
+    // Pantheon operator token, checked before any route sees the request.
+    if (!requiresOperatorToken(req.method)) {
+      dispatch(req, res);
+      return;
+    }
+    operatorToken.check(req).then(
+      (verdict) => {
+        if (verdict.ok) {
+          dispatch(req, res);
+          return;
+        }
+        const route = `${req.method} ${(req.url ?? "").split("?")[0]}`;
+        console.warn(verdict.problem === "unconfigured"
+          ? `[operator-token] operator token unavailable; rejecting ${route} (503)`
+          : `[operator-token] operator token ${verdict.problem} on ${route} (refused 401)`);
+        json(res, verdict.status, { error: verdict.error });
+      },
+      (err) => sendHandlerError(res, err),
+    );
   });
   server.once("listening", () => {
     checkMulticaHealth();

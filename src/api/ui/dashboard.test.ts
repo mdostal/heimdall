@@ -90,6 +90,52 @@ test("PANT-823: never-probed and stale lanes render a grey 'no signal' badge; fr
   assert.doesNotMatch(rowFor("claude@never"), /badge-down/);
 });
 
+test("PANT-2107: the headroom cell shows the effective value, its source, and the inferred and manual values", async () => {
+  const lanes = [
+    { lane_id: "claude@inferred", provider: "claude", status: "up", signal_state: "fresh", last_probed_at: "2026-09-28T12:00:00.000Z",
+      manual_headroom: 4000, effective_headroom: 3000, headroom_source: "inferred", inferred_headroom: 3000, configured_headroom: 4000,
+      headroom_inferred_from: { kind: "weekly_all_models", used_percent: 25, resets_at: null } },
+    { lane_id: "claude@manual", provider: "claude", status: "up", signal_state: "fresh", last_probed_at: "2026-09-28T12:00:00.000Z",
+      manual_headroom: 2000, effective_headroom: 2000, headroom_source: "manual", inferred_headroom: null, configured_headroom: 2000,
+      headroom_inferred_from: null },
+  ].map((lane) => ({
+    reset_at: null, reason: null, error_code: null, last_updated: lane.last_probed_at ?? "1970-01-01T00:00:00.000Z",
+    signal_source: "active_probe", manual_override: null, override_reason: null, credential_configured: true,
+    manual_reset_at: null, model: "claude", credential_ref: lane.lane_id, priority: null, manual_headroom: null,
+    manual_cost_tier: null, multica_agent_ids: [], ...lane,
+  }));
+
+  const written = new Map<string, string>();
+  const document = new Proxy({}, {
+    get(_t, prop) {
+      if (prop === "getElementById") return (id: string) => stub(written, id);
+      return stub(written, `document.${String(prop)}`);
+    },
+  });
+  // Only GET /lanes answers; every other panel's request stays pending, so
+  // this test exercises the lanes table alone.
+  const fetch = (url: string) =>
+    url === "/lanes" ? Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve(lanes) }) : new Promise(() => {});
+  const context = vm.createContext({
+    document, fetch, console, setTimeout, clearTimeout, setInterval: () => 0, clearInterval: () => {},
+    window: stub(written, "window"), localStorage: stub(written, "localStorage"), navigator: stub(written, "navigator"),
+  });
+
+  for (const script of inlineScripts(renderDashboardHtml())) {
+    new vm.Script(script).runInContext(context);
+  }
+  // fetch -> json -> render is a few microtask hops; wait on the result, not a fixed delay.
+  for (let i = 0; i < 100 && !written.has("root"); i++) await new Promise((resolve) => setImmediate(resolve));
+
+  const table = written.get("root") ?? "";
+  const rowFor = (laneId: string) => table.split("<tr>").find((row) => row.includes(`<td>${laneId}</td>`)) ?? "";
+  assert.ok(rowFor("claude@inferred"), `lanes table didn't render: ${table.slice(0, 200)}`);
+  assert.match(rowFor("claude@inferred"), /<div>3000<span class="override-badge">inferred<\/span>/);
+  assert.match(rowFor("claude@inferred"), /inferred: 3000 \(weekly_all_models 25% used\) &middot; manual: 4000/);
+  assert.match(rowFor("claude@manual"), /<div>2000<span class="override-badge">manual<\/span>/);
+  assert.match(rowFor("claude@manual"), /inferred: none reported &middot; manual: 2000/);
+});
+
 test("provider catalog Create route fills the Add lane form and submits the listed model", async () => {
   for (const provider of ["openrouter", "grok"]) {
     const written = new Map<string, string>();
@@ -273,4 +319,68 @@ test("PANT-1948: the worker fleet panel shows each machine and worker with runni
   assert.match(html, /<td>dragon-claude<\/td><td>claude@ffevents<\/td><td>claude \/ ff\.events<\/td>.*<td>out_of_credit<\/td><td>\? \/ 0 \/ 6<\/td><td>[^<]+<\/td><td>lane claude@ffevents is out_of_credit<\/td>/);
   assert.match(html, /<strong>hive<\/strong> \(dostal@hive\): running 2, level 8\/8, run: quiet/);
   assert.match(html, /<td>hive-claude<\/td>.*<td>2 \/ 4 \/ 4<\/td><td><\/td><td>available<\/td>/);
+});
+
+// PANT-2108: the dashboard's writes carry the operator token.
+test("PANT-2108: dashboard writes send the operator token, ask for it once on 401, and leave reads alone", async () => {
+  const wrapper = inlineScripts(renderDashboardHtml()).find((s) => s.includes("heimdallOperatorToken"));
+  assert.ok(wrapper, "expected the operator-token fetch wrapper script");
+
+  const storage = new Map<string, string>();
+  const calls: { url: string; init?: any }[] = [];
+  let expected = "right-token";
+  let prompts: string[] = [];
+  let answer = "right-token";
+  const context = vm.createContext({
+    localStorage: {
+      getItem: (k: string) => storage.get(k) ?? null,
+      setItem: (k: string, v: string) => void storage.set(k, v),
+      removeItem: (k: string) => void storage.delete(k),
+    },
+    prompt: (message: string) => {
+      prompts.push(message);
+      return answer;
+    },
+    fetch: (url: string, init?: any) => {
+      calls.push({ url, init });
+      const write = init?.method && init.method !== "GET";
+      const ok = !write || init.headers?.["x-pantheon-operator-token"] === expected;
+      return Promise.resolve({ status: ok ? 200 : 401 });
+    },
+  });
+  vm.runInContext("var window = this;", context);
+  new vm.Script(wrapper).runInContext(context);
+  const fetch = (url: string, init?: any) => vm.runInContext("fetch", context)(url, init);
+
+  // Reads: untouched, no prompt.
+  assert.equal((await fetch("/lanes")).status, 200);
+  assert.equal(calls.at(-1)!.init, undefined);
+
+  // First write without a stored token: 401 -> prompt -> retry with the token, stored.
+  const init = { method: "POST", headers: { "content-type": "application/json" }, body: "{}" };
+  assert.equal((await fetch("/lanes/x/override", init)).status, 200);
+  assert.equal(prompts.length, 1);
+  assert.deepEqual(JSON.parse(JSON.stringify(calls.at(-1)!.init.headers)), { "content-type": "application/json", "x-pantheon-operator-token": "right-token" });
+  assert.equal(storage.get("heimdall.operatorToken"), "right-token");
+  assert.deepEqual(init.headers, { "content-type": "application/json" }, "the caller's init is not mutated");
+
+  // Next write uses the stored token straight away.
+  const before = calls.length;
+  assert.equal((await fetch("/theme", { method: "POST", body: "{}" })).status, 200);
+  assert.equal(calls.length, before + 1);
+  assert.equal(prompts.length, 1);
+
+  // Token rotated and the operator types a wrong one: the 401 comes back and the stored token is dropped.
+  expected = "rotated";
+  answer = "still-wrong";
+  assert.equal((await fetch("/theme", { method: "POST", body: "{}" })).status, 401);
+  assert.equal(storage.has("heimdall.operatorToken"), false);
+
+  // Operator cancels the prompt: the 401 is returned, nothing retried.
+  prompts = [];
+  answer = "";
+  const count = calls.length;
+  assert.equal((await fetch("/theme", { method: "DELETE" })).status, 401);
+  assert.equal(calls.length, count + 1);
+  assert.equal(prompts.length, 1);
 });

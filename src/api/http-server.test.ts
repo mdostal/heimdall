@@ -32,6 +32,10 @@ import type { Lane } from "../core/lane-registry.js";
 import type { ArgusEmitter } from "../core/telemetry/argus-client.js";
 import type { LaneAgentResolver } from "../core/actuation/lane-agent-resolver.js";
 import { useRouteLedgerPath, useRoutePolicyPath } from "../core/route-selector.js";
+import { useTestOperatorToken } from "../../test/helpers/operator-token.js";
+
+// PANT-2108: write routes need the operator token; these tests send a valid one.
+useTestOperatorToken();
 
 // heimdall#96: the route ledger defaults to the per-machine DB file; keep this
 // file's routing decisions in memory instead.
@@ -1866,6 +1870,50 @@ test("hdl-bp-01: POST /lanes/:laneId/headroom sets it and GET /lanes reflects it
   }
 });
 
+test("PANT-2107: GET /lanes shows inferred, manual and effective headroom and which one is in effect", async () => {
+  const registry = registryWithOneConfiguredLane();
+  const store = new StateStore(":memory:");
+  const server = createHttpServer(registry, store);
+  await new Promise<void>((resolve) => server.listen(0, resolve));
+  const { port } = server.address() as AddressInfo;
+
+  try {
+    let lanes = await (await fetch(`http://localhost:${port}/lanes`)).json();
+    assert.equal(lanes[0].headroom_source, "default");
+    assert.equal(lanes[0].effective_headroom, 10000);
+    assert.equal(lanes[0].inferred_headroom, null);
+
+    store.setManualHeadroom("claude@mathew.dostal", 4000);
+    lanes = await (await fetch(`http://localhost:${port}/lanes`)).json();
+    assert.equal(lanes[0].headroom_source, "manual");
+    assert.equal(lanes[0].effective_headroom, 4000);
+
+    const resetsAt = new Date(Date.now() + 3_600_000).toISOString();
+    store.recordLimit(
+      "claude@mathew.dostal",
+      { kind: "weekly_all_models", scope: "account", model: null, state: "available", used_percent: 25, resets_at: resetsAt, reason: null },
+      "active_probe",
+      new Date().toISOString(),
+    );
+    lanes = await (await fetch(`http://localhost:${port}/lanes`)).json();
+    assert.equal(lanes[0].headroom_source, "inferred");
+    assert.equal(lanes[0].manual_headroom, 4000);
+    assert.equal(lanes[0].configured_headroom, 4000);
+    assert.equal(lanes[0].inferred_headroom, 3000);
+    assert.equal(lanes[0].effective_headroom, 3000);
+    assert.deepEqual(lanes[0].headroom_inferred_from, { kind: "weekly_all_models", used_percent: 25, resets_at: resetsAt });
+
+    const status = await (await fetch(`http://localhost:${port}/status`)).json();
+    const account = status.accounts.find((entry: { lane_id: string }) => entry.lane_id === "claude@mathew.dostal");
+    assert.equal(account.headroom.headroom_source, "inferred");
+    assert.equal(account.headroom.effective_headroom, 3000);
+    assert.equal(account.headroom.manual_headroom, 4000);
+  } finally {
+    server.close();
+    store.close();
+  }
+});
+
 test("hdl-bp-01: POST /lanes/:laneId/headroom with headroom: null clears a previously-set value", async () => {
   const registry = registryWithOneConfiguredLane();
   const store = new StateStore(":memory:");
@@ -2904,6 +2952,36 @@ test("hdl-rof-01: POST /route/:decisionId/outcome closes the loop for a real dec
   }
 });
 
+test("PANT-2064: POST /route names the chosen lane's provider, CLI and model", async () => {
+  const env = { CLAUDE_TOKEN: "secret" };
+  const registry = new LaneRegistry(
+    [{ lane_id: "claude@mathew.dostal", provider: "claude", model: "claude-sonnet", credential_ref: "CLAUDE_TOKEN" }],
+    new EnvCredentialSource(env),
+  );
+  const store = new StateStore(":memory:");
+  store.recordStatus({ lane_id: "claude@mathew.dostal", status: "up", reset_at: null, reason: null, signal_source: "active_probe", observed_at: new Date().toISOString() });
+  const server = createHttpServer(registry, store);
+  await new Promise<void>((resolve) => server.listen(0, resolve));
+  const { port } = server.address() as AddressInfo;
+
+  try {
+    const res = await fetch(`http://localhost:${port}/route`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ task_id: "pant-2064-cli", task_type: "build" }),
+    });
+    assert.equal(res.status, 200);
+    const body = await res.json();
+    assert.equal(body.chosen_lane, "claude@mathew.dostal");
+    assert.equal(body.provider, "claude");
+    assert.equal(body.cli, "claude");
+    assert.equal(body.model, "claude-sonnet");
+  } finally {
+    server.close();
+    store.close();
+  }
+});
+
 test("hdl-rof-01: POST /route/:decisionId/outcome for an unknown decision_id returns 404, never a crash", async () => {
   const registry = registryWithOneConfiguredLane();
   const store = new StateStore(":memory:");
@@ -3499,6 +3577,45 @@ test("hdl-bp-05: POST /backoff-policy/exponential-ceiling-ms rejects a value at 
       assert.equal(res.status, 400, `expected 400 for value=${value}`);
       assert.equal((await res.json()).error, "invalid_ceiling_ms");
     }
+  } finally {
+    server.close();
+    store.close();
+  }
+});
+
+test("PANT-2109: GET/POST /backoff-policy/no-reset-base-ms and no-reset-cap-ms default to 1 h / 24 h and validate against each other", async () => {
+  const registry = registryWithOneConfiguredLane();
+  const store = new StateStore(":memory:");
+  const server = createHttpServer(registry, store);
+  await new Promise<void>((resolve) => server.listen(0, resolve));
+  const { port } = server.address() as AddressInfo;
+  const url = (p: string) => `http://localhost:${port}/backoff-policy/${p}`;
+  const post = (p: string, value: unknown) =>
+    fetch(url(p), { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ value }) });
+
+  try {
+    assert.deepEqual(await (await fetch(url("no-reset-base-ms"))).json(), { value: 3_600_000 });
+    assert.deepEqual(await (await fetch(url("no-reset-cap-ms"))).json(), { value: 86_400_000 });
+
+    const cases: Array<{ path: string; value: unknown; status: number; error?: string }> = [
+      { path: "no-reset-base-ms", value: 0, status: 400, error: "invalid_no_reset_base_ms" },
+      { path: "no-reset-base-ms", value: -1, status: 400, error: "invalid_no_reset_base_ms" },
+      { path: "no-reset-base-ms", value: 1.5, status: 400, error: "invalid_no_reset_base_ms" },
+      { path: "no-reset-base-ms", value: "3600000", status: 400, error: "invalid_no_reset_base_ms" },
+      { path: "no-reset-base-ms", value: 86_400_001, status: 400, error: "invalid_no_reset_base_ms" },
+      { path: "no-reset-base-ms", value: 1_800_000, status: 200 },
+      { path: "no-reset-cap-ms", value: 1_799_999, status: 400, error: "invalid_no_reset_cap_ms" },
+      { path: "no-reset-cap-ms", value: 7_200_000, status: 200 },
+    ];
+    for (const c of cases) {
+      const res = await post(c.path, c.value);
+      assert.equal(res.status, c.status, `${c.path} value=${String(c.value)}`);
+      const body = await res.json();
+      if (c.error) assert.equal(body.error, c.error);
+      else assert.deepEqual(body, { value: c.value });
+    }
+    assert.deepEqual(await (await fetch(url("no-reset-base-ms"))).json(), { value: 1_800_000 });
+    assert.deepEqual(await (await fetch(url("no-reset-cap-ms"))).json(), { value: 7_200_000 });
   } finally {
     server.close();
     store.close();

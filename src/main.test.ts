@@ -10,9 +10,12 @@ import { fileURLToPath } from "node:url";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import type { CommandRunner } from "./core/scheduler/command-runner.js";
-import { resolveDefaultDbPath } from "./core/state-store.js";
+import { resolveDefaultDbPath, StateStore } from "./core/state-store.js";
 import { RouteLedger } from "./core/routing/route-ledger.js";
+import { TEST_OPERATOR_TOKEN, useTestOperatorToken } from "../test/helpers/operator-token.js";
+
+// PANT-2108: write routes need the operator token; these tests send a valid one.
+useTestOperatorToken();
 
 function testEnv(): NodeJS.ProcessEnv {
   return {
@@ -24,28 +27,8 @@ function testEnv(): NodeJS.ProcessEnv {
     HEIMDALL_LANE_2_PROVIDER: "codex",
     HEIMDALL_LANE_2_CREDENTIAL_REF: "CODEX_TOKEN",
     CODEX_TOKEN: "sk-fake",
-    MULTICA_AUTOPILOT_AGENT: "dostal-dev",
     HEIMDALL_DB_PATH: ":memory:",
-  };
-}
-
-function mockCommandRunner(): CommandRunner {
-  return {
-    run: async (_command: string, args: string[]) => {
-      const verb = args[1];
-      if (verb === "list") return { stdout: JSON.stringify({ autopilots: [] }), stderr: "" };
-      if (verb === "create")
-        return {
-          stdout: JSON.stringify({ autopilot: { id: "mock-id", title: "mock" } }),
-          stderr: "",
-        };
-      if (verb === "get")
-        return {
-          stdout: JSON.stringify({ autopilot: { id: "mock-id", title: "mock" }, triggers: [] }),
-          stderr: "",
-        };
-      return { stdout: "{}", stderr: "" };
-    },
+    PANTHEON_OPERATOR_TOKEN: TEST_OPERATOR_TOKEN,
   };
 }
 
@@ -68,40 +51,29 @@ function mockFetch(): typeof fetch {
   }) as typeof fetch;
 }
 
-test("composeService wires one MulticaAutopilotScheduler + one InProcessScheduler per configured lane", () => {
+test("composeService wires one InProcessScheduler per configured lane", () => {
   const service = composeService({
     env: testEnv(),
-    commandRunner: mockCommandRunner(),
     fetchImpl: mockFetch(),
     skipHttpListen: true,
     port: 0,
   });
 
-  assert.equal(service.multicaSchedulers.length, 2);
   assert.equal(service.inProcessSchedulers.length, 2);
   assert.equal(service.pipelines.size, 2);
 
   service.stopAll();
 });
 
-test("PANT-753: without MULTICA_AUTOPILOT_AGENT, no autopilot is registered and every lane is still probed at startup (never left on the all-down fallback)", async () => {
+test("PANT-753: every lane is probed at startup (never left on the all-down fallback)", async () => {
   const env = testEnv();
-  delete env.MULTICA_AUTOPILOT_AGENT;
-  const commandCalls: string[][] = [];
   const service = composeService({
     env,
-    commandRunner: {
-      run: async (command: string, args: string[]) => {
-        commandCalls.push([command, ...args]);
-        return { stdout: "{}", stderr: "" };
-      },
-    },
     fetchImpl: mockFetch(),
     skipHttpListen: true,
     port: 0,
   });
 
-  assert.equal(service.multicaSchedulers.length, 0, "autopilot scheduling is opt-in — no agent, no autopilot");
   assert.equal(service.inProcessSchedulers.length, 2);
 
   // The InProcessSchedulers' first poll fires at startup (initialDelayMs: 0),
@@ -116,11 +88,6 @@ test("PANT-753: without MULTICA_AUTOPILOT_AGENT, no autopilot is registered and 
     const current = service.store.getCurrentStatus(id);
     assert.equal(current?.status, "up", `${id} should be probed up at startup, got ${current?.status} (${current?.reason})`);
   }
-  assert.deepEqual(
-    commandCalls.filter((c) => c[0] === "multica"),
-    [],
-    "no multica autopilot CLI calls — autopilot triggers dispatch LLM sessions and spend quota",
-  );
 
   service.stopAll();
 });
@@ -128,7 +95,6 @@ test("PANT-753: without MULTICA_AUTOPILOT_AGENT, no autopilot is registered and 
 test("hdl-rr-04: a provider with only 1 credentialed lane gets no RotationController", () => {
   const service = composeService({
     env: testEnv(), // one claude lane, one codex lane — 1 each
-    commandRunner: mockCommandRunner(),
     fetchImpl: mockFetch(),
     skipHttpListen: true,
     port: 0,
@@ -148,7 +114,6 @@ test("hdl-rr-04: a provider with 2+ credentialed lanes gets a RotationController
       HEIMDALL_LANE_3_CREDENTIAL_REF: "CLAUDE_TOKEN_B",
       CLAUDE_TOKEN_B: "sk-ant-fake-b",
     },
-    commandRunner: mockCommandRunner(),
     fetchImpl: mockFetch(),
     skipHttpListen: true,
     port: 0,
@@ -162,7 +127,6 @@ test("hdl-rr-04: a provider with 2+ credentialed lanes gets a RotationController
 test("a lane seeded as degraded gets engaged by its InProcessScheduler end-to-end", async () => {
   const service = composeService({
     env: testEnv(),
-    commandRunner: mockCommandRunner(),
     fetchImpl: mockFetch(),
     skipHttpListen: true,
     port: 0,
@@ -196,14 +160,12 @@ test("a gemini-provider lane gets a real pipeline + schedulers wired up, resolvi
 
   const service = composeService({
     env,
-    commandRunner: mockCommandRunner(),
     fetchImpl: mockFetch(),
     skipHttpListen: true,
     port: 0,
   });
 
   // No "no ProviderAdapters registered" skip — gemini is a known provider now.
-  assert.equal(service.multicaSchedulers.length, 3);
   assert.equal(service.inProcessSchedulers.length, 3);
   assert.equal(service.pipelines.size, 3);
 
@@ -236,13 +198,11 @@ test("a kimi-provider lane gets a real pipeline + schedulers wired up, resolving
 
   const service = composeService({
     env,
-    commandRunner: mockCommandRunner(),
     fetchImpl: mockFetch(),
     skipHttpListen: true,
     port: 0,
   });
 
-  assert.equal(service.multicaSchedulers.length, 3);
   assert.equal(service.inProcessSchedulers.length, 3);
   assert.equal(service.pipelines.size, 3);
 
@@ -280,14 +240,12 @@ test("two openrouter lanes sharing one credential_ref nest independently — the
 
   const service = composeService({
     env,
-    commandRunner: mockCommandRunner(),
     fetchImpl: mockFetch(),
     skipHttpListen: true,
     port: 0,
   });
 
   // Both routes get fully independent pipelines/schedulers despite sharing one credential.
-  assert.equal(service.multicaSchedulers.length, 4);
   assert.equal(service.inProcessSchedulers.length, 4);
   assert.equal(service.pipelines.size, 4);
   assert.ok(service.pipelines.has("openrouter-kimi"));
@@ -322,13 +280,11 @@ test("an ollama-provider lane gets a real pipeline + schedulers wired up, resolv
 
   const service = composeService({
     env,
-    commandRunner: mockCommandRunner(),
     fetchImpl: mockFetch(),
     skipHttpListen: true,
     port: 0,
   });
 
-  assert.equal(service.multicaSchedulers.length, 3);
   assert.equal(service.inProcessSchedulers.length, 3);
   assert.equal(service.pipelines.size, 3);
 
@@ -366,7 +322,6 @@ test("an ollama-provider lane resolves to down end-to-end when the local daemon 
 
   const service = composeService({
     env,
-    commandRunner: mockCommandRunner(),
     fetchImpl: unreachableFetch,
     skipHttpListen: true,
     port: 0,
@@ -394,14 +349,12 @@ test("unknown provider is skipped gracefully — no pipeline/scheduler crash for
 
   const service = composeService({
     env,
-    commandRunner: mockCommandRunner(),
     fetchImpl: mockFetch(),
     skipHttpListen: true,
     port: 0,
   });
 
   // Still wires the 2 known-provider lanes; the unknown-provider lane is skipped, not crashed.
-  assert.equal(service.multicaSchedulers.length, 2);
   assert.equal(service.pipelines.size, 2);
 
   service.stopAll();
@@ -410,7 +363,6 @@ test("unknown provider is skipped gracefully — no pipeline/scheduler crash for
 test("Multica actuation not configured — every lane falls back to StubControlAdapter (no crash)", () => {
   const service = composeService({
     env: testEnv(), // no MULTICA_BASE_URL/MULTICA_WORKSPACE_ID/MULTICA_PAT_TOKEN
-    commandRunner: mockCommandRunner(),
     fetchImpl: mockFetch(),
     skipHttpListen: true,
     port: 0,
@@ -433,7 +385,6 @@ test("a lane with a HEIMDALL_LANE_<N>_MULTICA_AGENT_IDS mapping still gets StubC
 
   const service = composeService({
     env,
-    commandRunner: mockCommandRunner(),
     fetchImpl: mockFetch(),
     skipHttpListen: true,
     port: 0,
@@ -448,7 +399,6 @@ test("a lane with a HEIMDALL_LANE_<N>_MULTICA_AGENT_IDS mapping still gets StubC
 test("reconcile() is event-driven: never called across unchanged ticks, exactly once per transition (PANT-827)", async () => {
   const service = composeService({
     env: testEnv(),
-    commandRunner: mockCommandRunner(),
     fetchImpl: mockFetch(),
     skipHttpListen: true,
     port: 0,
@@ -505,7 +455,6 @@ test("src/main.ts has no setInterval — nothing polls (PANT-827)", () => {
 test("POST /lanes/:laneId/refresh works end-to-end against the composed service", async () => {
   const service = composeService({
     env: testEnv(),
-    commandRunner: mockCommandRunner(),
     fetchImpl: mockFetch(),
     skipHttpListen: true,
     port: 0,
@@ -613,7 +562,6 @@ test("PANT-829: shutdown() clears every timer composeService started and closes 
   try {
     service = composeService({
       env,
-      commandRunner: mockCommandRunner(),
       fetchImpl: mockFetch(),
       skipHttpListen: true,
       port: 0,
@@ -651,7 +599,6 @@ test("PANT-829: shutdown() clears every timer composeService started and closes 
 test("PANT-829: an open GET /events (SSE) stream is ended by shutdown() instead of holding it for the grace period", async () => {
   const service = composeService({
     env: testEnv(),
-    commandRunner: mockCommandRunner(),
     fetchImpl: mockFetch(),
     skipHttpListen: true,
     port: 0,
@@ -719,7 +666,6 @@ test("PANT-829: an HTTP server 'error' such as EADDRINUSE is reported, not an un
   });
   const service = composeService({
     env: testEnv(),
-    commandRunner: mockCommandRunner(),
     fetchImpl: mockFetch(),
     skipHttpListen: true,
     port,
@@ -750,6 +696,7 @@ function singleClaudeLaneEnv(dbPath?: string): NodeJS.ProcessEnv {
     HEIMDALL_LANE_1_PROVIDER: "claude",
     HEIMDALL_LANE_1_CREDENTIAL_REF: "CLAUDE_TOKEN",
     CLAUDE_TOKEN: "sk-ant-fake",
+    PANTHEON_OPERATOR_TOKEN: TEST_OPERATOR_TOKEN,
     ...(dbPath ? { HEIMDALL_DB_PATH: dbPath } : {}),
   };
 }
@@ -877,11 +824,13 @@ test("heimdall#96: with HEIMDALL_DB_PATH unset, the route ledger shares StateSto
 
 test("PANT-824: a scheduler that fails to start makes GET /readyz report degraded, naming that lane, and is counted in /metrics", async () => {
   const env = testEnv();
-  // 6-field cron is rejected synchronously by MulticaAutopilotScheduler.start().
-  env.HEIMDALL_AUTOPILOT_CRON = "*/5 * * * * *";
+  // A lane whose provider has no adapters can't be scheduled — recorded as an in_process start failure.
+  env.HEIMDALL_LANE_3_ID = "mystery";
+  env.HEIMDALL_LANE_3_PROVIDER = "some-fictional-llm-provider";
+  env.HEIMDALL_LANE_3_CREDENTIAL_REF = "GEMINI_TOKEN";
+  env.GEMINI_TOKEN = "fake";
   const service = composeService({
     env,
-    commandRunner: mockCommandRunner(),
     fetchImpl: mockFetch(),
     skipHttpListen: true,
     port: 0,
@@ -901,13 +850,13 @@ test("PANT-824: a scheduler that fails to start makes GET /readyz report degrade
     const body = await res.json();
     assert.equal(body.status, "degraded");
     assert.equal(body.checks.schedulers.ok, false);
-    assert.deepEqual(body.checks.schedulers.failed_lanes.sort(), ["claude@mathew.dostal", "codex"]);
-    assert.ok(body.reasons.some((r: string) => r.includes("claude@mathew.dostal") && r.includes("multica_autopilot")));
+    assert.deepEqual(body.checks.schedulers.failed_lanes, ["mystery"]);
+    assert.ok(body.reasons.some((r: string) => r.includes("mystery") && r.includes("in_process")));
     assert.equal(body.checks.state_db.ok, true);
     assert.equal(body.checks.probe_freshness.ok, true);
 
     const metrics = await (await fetch(`http://localhost:${port}/metrics`)).text();
-    assert.match(metrics, /heimdall_scheduler_start_failures_total\{lane="claude@mathew\.dostal",scheduler="multica_autopilot"\} 1/);
+    assert.match(metrics, /heimdall_scheduler_start_failures_total\{lane="mystery",scheduler="in_process"\} 1/);
 
     // Liveness is unaffected.
     const health = await fetch(`http://localhost:${port}/healthz`);
@@ -920,7 +869,6 @@ test("PANT-824: a scheduler that fails to start makes GET /readyz report degrade
 test("PANT-824: GET /readyz is ready once every lane's scheduler started and a lane has been probed", async () => {
   const service = composeService({
     env: testEnv(),
-    commandRunner: mockCommandRunner(),
     fetchImpl: mockFetch(),
     skipHttpListen: true,
     port: 0,
@@ -947,7 +895,7 @@ test("PANT-824: a lane whose provider has no adapters is recorded as an in_proce
   env.HEIMDALL_LANE_3_PROVIDER = "some-fictional-llm-provider";
   env.HEIMDALL_LANE_3_CREDENTIAL_REF = "GEMINI_TOKEN";
   env.GEMINI_TOKEN = "fake";
-  const service = composeService({ env, commandRunner: mockCommandRunner(), fetchImpl: mockFetch(), skipHttpListen: true, port: 0 });
+  const service = composeService({ env, fetchImpl: mockFetch(), skipHttpListen: true, port: 0 });
   try {
     const failures = service.sensing.listSchedulerStartFailures();
     assert.equal(failures.length, 1);
@@ -978,7 +926,7 @@ test("PANT-932: started with core-api unreachable, lanes report credential_unava
     PANTHEON_SECRETS_SHARED_DIR: sharedDir,
     HEIMDALL_DB_PATH: ":memory:",
   };
-  const service = composeService({ env, fetchImpl: mockFetch(), port: 0, commandRunner: mockCommandRunner() });
+  const service = composeService({ env, fetchImpl: mockFetch(), port: 0 });
   let coreApi: ChildProcess | null = null;
   try {
     await new Promise<void>((resolve) => service.httpServer.once("listening", resolve));
@@ -1035,5 +983,88 @@ test("PANT-932: started with core-api unreachable, lanes report credential_unava
     service.stopAll();
     coreApi?.kill();
     fs.rmSync(sharedDir, { recursive: true, force: true });
+  }
+});
+
+// --- PANT-2105: event-triggered probes first, timers as the backstop -------
+
+/** A temp DB whose lane already has a recorded status, so composeService() schedules no startup probe and the first tick is a full 5s away. */
+function seededDb(status: "up" | "down", errorCode: "rate_limit" | null): { dbPath: string; cleanup: () => void } {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "heimdall-pant2105-"));
+  const dbPath = path.join(dir, "heimdall.db");
+  const seed = new StateStore(dbPath);
+  seed.upsertLane({ lane_id: "claude@mathew.dostal", provider: "claude", credential_ref: "CLAUDE_TOKEN" });
+  seed.recordStatus({
+    lane_id: "claude@mathew.dostal",
+    status,
+    reset_at: null,
+    reason: "seeded",
+    error_code: errorCode,
+    signal_source: "active_probe",
+    observed_at: new Date().toISOString(),
+  });
+  seed.close();
+  return { dbPath, cleanup: () => fs.rmSync(dir, { recursive: true, force: true }) };
+}
+
+function countingFetch(): { fetchImpl: typeof fetch; probes: () => number } {
+  let probes = 0;
+  const inner = mockFetch();
+  const fetchImpl = (async (url: unknown, init?: unknown) => {
+    if (typeof url === "string" && url.startsWith("https://api.anthropic.com/")) probes += 1;
+    return inner(url as string, init as RequestInit);
+  }) as typeof fetch;
+  return { fetchImpl, probes: () => probes };
+}
+
+test("PANT-2105: a pushed lane status (PATCH /lanes/:id, PANT-185's quota-failure watcher) probes the lane at once, not at the next tick", async () => {
+  const laneId = "claude@mathew.dostal";
+  const db = seededDb("up", null);
+  const { fetchImpl, probes } = countingFetch();
+  const service = composeService({ env: singleClaudeLaneEnv(db.dbPath), fetchImpl, skipHttpListen: true, port: 0 });
+  await new Promise<void>((resolve) => service.httpServer.listen(0, resolve));
+  const { port } = service.httpServer.address() as AddressInfo;
+  try {
+    await new Promise((r) => setTimeout(r, 50));
+    assert.equal(probes(), 0, "recorded status: no startup probe, first tick is 5s away");
+
+    const res = await fetch(`http://localhost:${port}/lanes/${encodeURIComponent(laneId)}`, {
+      method: "PATCH",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ status: "out_of_credit" }),
+    });
+    assert.equal(res.status, 200);
+    // Well inside the 5s tick: only the event can have caused this probe.
+    await waitFor(() => probes() === 1, "event-triggered probe after the status push", 1_500);
+  } finally {
+    service.stopAll();
+    db.cleanup();
+  }
+});
+
+test("PANT-2105: a dispatch (POST /route) while a lane is suspect probes that lane at once, throttled to one probe per base interval", async () => {
+  const laneId = "claude@mathew.dostal";
+  const db = seededDb("down", "rate_limit");
+  const { fetchImpl, probes } = countingFetch();
+  const service = composeService({ env: singleClaudeLaneEnv(db.dbPath), fetchImpl, skipHttpListen: true, port: 0 });
+  await new Promise<void>((resolve) => service.httpServer.listen(0, resolve));
+  const { port } = service.httpServer.address() as AddressInfo;
+  try {
+    await new Promise((r) => setTimeout(r, 50));
+    assert.equal(probes(), 0, "recorded status: no startup probe, first tick is 5s away");
+
+    const first = await routeDecision(port, "task-dispatch-1");
+    assert.equal(first.chosen_lane, null, "the down lane is not routable yet");
+    await waitFor(() => probes() === 1, "dispatch-triggered probe", 1_500);
+    // mockFetch answers 200; corroboration needs a second agreeing probe before the lane flips back.
+    await waitFor(() => service.store.getCurrentStatus(laneId)?.signal_source === "active_probe" && service.store.getCurrentStatus(laneId)?.reason !== "seeded", "probe result recorded", 1_500);
+
+    // A second dispatch inside the base interval is throttled: no extra probe.
+    await routeDecision(port, "task-dispatch-2");
+    await new Promise((r) => setTimeout(r, 100));
+    assert.equal(probes(), 1, "dispatch probes are throttled to one per base interval");
+  } finally {
+    service.stopAll();
+    db.cleanup();
   }
 });
