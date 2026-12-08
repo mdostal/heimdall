@@ -602,8 +602,8 @@
             <strong>Argus</strong> receives Heimdall's OTEL telemetry.
           </p>
           <p>
-            Internally, <strong>schedulers</strong> tick each lane on a coarse Multica autopilot
-            cron plus a fine in-process loop for suspect lanes. The <strong>lane pipeline</strong>
+            Internally, an in-process <strong>scheduler</strong> ticks each lane: fast for
+            suspect lanes, periodically for healthy ones. The <strong>lane pipeline</strong>
             gathers layered signals, the <strong>status-model</strong> resolves them into a
             4-state verdict, and the <strong>ControlAdapter</strong> reconciles Multica agent
             concurrency accordingly.
@@ -617,7 +617,7 @@
           <h3>The signal loop</h3>
           <div class="flow-step">
             <div class="flow-num">1</div>
-            <div class="flow-text"><strong>Scheduler ticks</strong> — Multica autopilot (coarse cron) or in-process loop (~5s, suspect lanes)</div>
+            <div class="flow-text"><strong>Scheduler ticks</strong> — in-process loop (~5s for suspect lanes, periodic for healthy ones)</div>
           </div>
           <div class="flow-step">
             <div class="flow-num">2</div>
