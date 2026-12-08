@@ -90,6 +90,52 @@ test("PANT-823: never-probed and stale lanes render a grey 'no signal' badge; fr
   assert.doesNotMatch(rowFor("claude@never"), /badge-down/);
 });
 
+test("PANT-2107: the headroom cell shows the effective value, its source, and the inferred and manual values", async () => {
+  const lanes = [
+    { lane_id: "claude@inferred", provider: "claude", status: "up", signal_state: "fresh", last_probed_at: "2026-09-28T12:00:00.000Z",
+      manual_headroom: 4000, effective_headroom: 3000, headroom_source: "inferred", inferred_headroom: 3000, configured_headroom: 4000,
+      headroom_inferred_from: { kind: "weekly_all_models", used_percent: 25, resets_at: null } },
+    { lane_id: "claude@manual", provider: "claude", status: "up", signal_state: "fresh", last_probed_at: "2026-09-28T12:00:00.000Z",
+      manual_headroom: 2000, effective_headroom: 2000, headroom_source: "manual", inferred_headroom: null, configured_headroom: 2000,
+      headroom_inferred_from: null },
+  ].map((lane) => ({
+    reset_at: null, reason: null, error_code: null, last_updated: lane.last_probed_at ?? "1970-01-01T00:00:00.000Z",
+    signal_source: "active_probe", manual_override: null, override_reason: null, credential_configured: true,
+    manual_reset_at: null, model: "claude", credential_ref: lane.lane_id, priority: null, manual_headroom: null,
+    manual_cost_tier: null, multica_agent_ids: [], ...lane,
+  }));
+
+  const written = new Map<string, string>();
+  const document = new Proxy({}, {
+    get(_t, prop) {
+      if (prop === "getElementById") return (id: string) => stub(written, id);
+      return stub(written, `document.${String(prop)}`);
+    },
+  });
+  // Only GET /lanes answers; every other panel's request stays pending, so
+  // this test exercises the lanes table alone.
+  const fetch = (url: string) =>
+    url === "/lanes" ? Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve(lanes) }) : new Promise(() => {});
+  const context = vm.createContext({
+    document, fetch, console, setTimeout, clearTimeout, setInterval: () => 0, clearInterval: () => {},
+    window: stub(written, "window"), localStorage: stub(written, "localStorage"), navigator: stub(written, "navigator"),
+  });
+
+  for (const script of inlineScripts(renderDashboardHtml())) {
+    new vm.Script(script).runInContext(context);
+  }
+  // fetch -> json -> render is a few microtask hops; wait on the result, not a fixed delay.
+  for (let i = 0; i < 100 && !written.has("root"); i++) await new Promise((resolve) => setImmediate(resolve));
+
+  const table = written.get("root") ?? "";
+  const rowFor = (laneId: string) => table.split("<tr>").find((row) => row.includes(`<td>${laneId}</td>`)) ?? "";
+  assert.ok(rowFor("claude@inferred"), `lanes table didn't render: ${table.slice(0, 200)}`);
+  assert.match(rowFor("claude@inferred"), /<div>3000<span class="override-badge">inferred<\/span>/);
+  assert.match(rowFor("claude@inferred"), /inferred: 3000 \(weekly_all_models 25% used\) &middot; manual: 4000/);
+  assert.match(rowFor("claude@manual"), /<div>2000<span class="override-badge">manual<\/span>/);
+  assert.match(rowFor("claude@manual"), /inferred: none reported &middot; manual: 2000/);
+});
+
 test("provider catalog Create route fills the Add lane form and submits the listed model", async () => {
   for (const provider of ["openrouter", "grok"]) {
     const written = new Map<string, string>();
