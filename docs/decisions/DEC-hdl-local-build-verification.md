@@ -6,7 +6,13 @@ nav_order: 1
 
 # DEC-hdl-local-build-verification
 
-**Status:** Accepted (2026-08-12)
+**Status:** Superseded (2026-12-08, PANT-828). The repo is public, so
+GitHub Actions minutes are free; the `pull_request` trigger in
+`.github/workflows/ci.yml` is restored and CI is the merge gate again.
+`scripts/hive-verify.sh` has been removed (Pantheon no longer builds on the
+hive box). The record below is kept for history.
+
+Originally accepted 2026-08-12.
 
 ## Decision
 

@@ -32,6 +32,8 @@
 
 ### Removed
 
+- **Orphaned bot handlers and god adapters (PANT-828).** `src/bot/handlers/{plan,stats}.ts` and `src/adapters/{argus,minerva}.ts` (a direct fetch to Argus and a shell-out to the `minerva` CLI) had no importer and went around Pantheon Core. Deleted with their tests.
+- **`scripts/hive-verify.sh` (PANT-828).** Pantheon no longer builds on the hive box. The repo is public, so the `pull_request` trigger in `.github/workflows/ci.yml` is back and GitHub Actions is the merge gate again; `DEC-hdl-local-build-verification` is marked superseded.
 - **`MulticaAutopilotScheduler` (PANT-2106, PANT-828 Q2).** The opt-in Multica-cron scheduler backend is deleted, together with its `main.ts` wiring and the `MULTICA_AUTOPILOT_AGENT` and `HEIMDALL_AUTOPILOT_CRON` env vars, which are now ignored. Every autopilot trigger dispatched a full agent (LLM) session just to check lane health, and nothing enabled it after PANT-753 made it opt-in. Lanes are probed by `InProcessScheduler` only, as they already were by default. `heimdall_scheduler_start_failures_total` and `GET /readyz` now only report the `in_process` scheduler. `ComposedService.multicaSchedulers` and the `commandRunner` option of `composeService()` are gone. See `docs/decisions/DEC-hdl-scheduler-backend.md`.
 
 - **`heimdall_actuation_results_total`** could never be non-zero. Every lane has used `StubControlAdapter` since hdl-msh-01, and nothing calls `emitActuationResult()`.
