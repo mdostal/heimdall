@@ -176,3 +176,48 @@ test("heimdall#123: lanes withheld upstream by excluded_lanes are named in the r
     fs.rmSync(path.dirname(ledgerPath), { recursive: true, force: true });
   }
 });
+
+// PANT-2107: route scoring uses the effective (inferred-or-manual) headroom.
+function recordFiveHour(store: StateStore, laneId: string, used_percent: number | null, resets_at: string | null): void {
+  store.recordLimit(
+    laneId,
+    { kind: "five_hour", scope: "account", model: null, state: "available", used_percent, resets_at, reason: null },
+    "active_probe",
+    new Date().toISOString(),
+  );
+}
+
+test("PANT-2107: reported usage drives the headroom floor — a lane 95% used on its 5-hour limit drops below it", () => {
+  const strategy = new ScoredStrategy({ ledgerPath: ":memory:" });
+  const store = new StateStore(":memory:");
+  try {
+    // 10000 * 5% = 500 < headroom_floor 1000.
+    recordFiveHour(store, "busy", 95, new Date(Date.now() + 3_600_000).toISOString());
+    assert.equal(select(strategy, "build", [lane("busy", "claude", 10000)], store).lane, null);
+  } finally {
+    store.close();
+  }
+});
+
+test("PANT-2107: a reported limit with no percent falls back to the manual headroom in scoring", () => {
+  const strategy = new ScoredStrategy({ ledgerPath: ":memory:" });
+  const store = new StateStore(":memory:");
+  try {
+    recordFiveHour(store, "quiet", null, null);
+    store.setManualHeadroom("quiet", 5000);
+    assert.equal(select(strategy, "build", [lane("quiet", "claude", 500)], store).lane?.lane_id, "quiet");
+  } finally {
+    store.close();
+  }
+});
+
+test("PANT-2107: usage from a window whose resets_at has passed no longer counts in scoring", () => {
+  const strategy = new ScoredStrategy({ ledgerPath: ":memory:" });
+  const store = new StateStore(":memory:");
+  try {
+    recordFiveHour(store, "reset", 99, new Date(Date.now() - 60_000).toISOString());
+    assert.equal(select(strategy, "build", [lane("reset", "claude", 10000)], store).lane?.lane_id, "reset");
+  } finally {
+    store.close();
+  }
+});

@@ -775,7 +775,6 @@ export function getLaneStatuses(
     const headroom = getLaneHeadroom(
       {
         lane_id: status.lane_id,
-        model: declared?.model ?? status.provider,
         headroom: declared?.headroom ?? DEFAULT_HEADROOM,
       },
       store,

@@ -17,10 +17,11 @@
 //   which means nothing is left (0%).
 // - A limit whose `resets_at` has passed is ignored: its usage belongs to a
 //   window that is over.
-// - Limits that apply to the lane: account-wide ones, and model-scoped ones
-//   for the lane's configured model. A per-model cap on another model the
-//   account serves does not shrink the lane's budget (heimdall#142: "Fable
-//   is out, Opus is fine").
+// - Only account-wide limits (five_hour, weekly_all_models, credits,
+//   spend_cap) count. A per-model cap is handled by model swap
+//   (heimdall#142 slice 4: "Fable is out, Opus is fine"); counting it here
+//   too would push the whole lane under the headroom floor when it should
+//   just swap to another model.
 // - With no limit left that reports usage, the configured value is in
 //   effect. Heimdall never estimates a number the provider did not report.
 
@@ -44,8 +45,8 @@ export interface LaneHeadroom {
   inferred_from: { kind: string; used_percent: number; resets_at: string | null } | null;
 }
 
-function appliesToLane(limit: LaneLimit, laneModel: string): boolean {
-  return limit.scope === "account" || limit.model === null || limit.model === laneModel;
+function isAccountWide(limit: LaneLimit): boolean {
+  return limit.scope === "account";
 }
 
 function isExpired(limit: LaneLimit, now: Date): boolean {
@@ -62,17 +63,16 @@ function reportedUsedPercent(limit: LaneLimit): number | null {
 }
 
 /**
- * The tightest live limit with reported usage for `laneModel`, or null.
+ * The tightest live account-wide limit with reported usage, or null.
  * Ties go to the limit listed first (limits are read ordered by kind).
  */
 export function tightestReportedLimit(
   limits: readonly LaneLimit[],
-  laneModel: string,
   now: Date,
 ): { limit: LaneLimit; used_percent: number } | null {
   let tightest: { limit: LaneLimit; used_percent: number } | null = null;
   for (const limit of limits) {
-    if (!appliesToLane(limit, laneModel) || isExpired(limit, now)) continue;
+    if (!isAccountWide(limit) || isExpired(limit, now)) continue;
     const used = reportedUsedPercent(limit);
     if (used === null) continue;
     if (tightest === null || used > tightest.used_percent) tightest = { limit, used_percent: used };
@@ -81,7 +81,6 @@ export function tightestReportedLimit(
 }
 
 export function resolveLaneHeadroom(input: {
-  model: string;
   declared_headroom: number;
   manual_headroom: number | null;
   limits: readonly LaneLimit[];
@@ -89,7 +88,7 @@ export function resolveLaneHeadroom(input: {
 }): LaneHeadroom {
   const configured = input.manual_headroom ?? input.declared_headroom;
   const fallbackSource: HeadroomSource = input.manual_headroom === null ? "default" : "manual";
-  const tightest = tightestReportedLimit(input.limits, input.model, input.now);
+  const tightest = tightestReportedLimit(input.limits, input.now);
   if (tightest === null) {
     return {
       effective_headroom: configured,
@@ -122,13 +121,12 @@ export interface HeadroomStore {
 }
 
 export function getLaneHeadroom(
-  lane: Pick<Lane, "lane_id" | "model" | "headroom">,
+  lane: Pick<Lane, "lane_id" | "headroom">,
   store: HeadroomStore,
   now: Date = new Date(),
   limits?: readonly LaneLimit[],
 ): LaneHeadroom {
   return resolveLaneHeadroom({
-    model: lane.model,
     declared_headroom: lane.headroom,
     manual_headroom: store.getManualHeadroom(lane.lane_id),
     limits: limits ?? store.getLimits(lane.lane_id, now),
