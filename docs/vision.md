@@ -56,11 +56,13 @@ git (an OSS install has its own real provider access). `GET /available-route`
 and `POST /route` both substitute automatically when a declared model is
 disabled or has vanished from the live catalog.
 
-**Scheduling.** Pluggable per-lane `Scheduler`: `MulticaAutopilotScheduler`
-(default, coarse cron registered as a **Multica autopilot** — honoring the "no
-local box runners" rule) and `InProcessScheduler` (fine ~5s, suspect-lanes only,
-backs off immediately on recovery, reset_at-aware when a real recovery time is
-known). The flat ~5s cadence for suspect lanes with an *unknown* reset_at is
+**Scheduling.** Pluggable per-lane `Scheduler`, with one backend:
+`InProcessScheduler` (probes never-probed lanes at startup, fine ~5s while a
+lane is suspect, periodic while healthy, backs off immediately on recovery,
+reset_at-aware when a real recovery time is known). It runs inside the Heimdall
+process, so there is no local box runner. The earlier Multica-autopilot cron
+backend was removed (PANT-2106): every trigger dispatched a full LLM session
+just to check health. The flat ~5s cadence for suspect lanes with an *unknown* reset_at is
 **load-bearing for the 10-second SLA**, not an arbitrary default — the SLA
 harness's own finding is that a scheduler ticking slower than ~5s risks missing
 the 2-tick corroboration window. Backing this off further trades away a shipped,

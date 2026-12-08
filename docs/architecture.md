@@ -21,7 +21,7 @@ flowchart TB
     subgraph Heimdall["Heimdall service (:4870)"]
         direction TB
         Reg["Lane Registry\n(env-declared lanes)"]
-        Sched["Schedulers\nMulticaAutopilot (coarse cron)\nInProcess (~5s, suspect lanes)"]
+        Sched["InProcess scheduler\n(~5s suspect lanes, periodic healthy)"]
         Pipe["Lane Pipeline\n(per-lane sense loop)"]
         subgraph Signals["Signal sources (layered)"]
             Passive["passive\n(observed traffic)"]

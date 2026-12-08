@@ -16,7 +16,7 @@ nav_order: 2
 ## Prerequisites
 
 - **Node.js** >= 22.5.0 (Heimdall uses `node:sqlite`, which landed in 22.5.0)
-- A running [Multica](https://github.com/mdostal/pantheon-v2) workspace (for autopilot scheduling and actuation)
+- A running [Multica](https://github.com/mdostal/pantheon-v2) workspace (optional: Heimdall reports lane status to it)
 - At least one LLM API credential (Claude, Codex, Gemini, Kimi, OpenRouter, or a local Ollama instance)
 
 ## Install
@@ -57,15 +57,7 @@ MY_CLAUDE_TOKEN=sk-ant-...
 
 See the [Configuration Reference](configuration.md) for the full list of env vars.
 
-### 2. Configure the Multica autopilot agent
-
-Heimdall's coarse scheduler dispatches a Multica autopilot to trigger lane refresh. Set the agent name:
-
-```dotenv
-MULTICA_AUTOPILOT_AGENT=dostal-dev   # any existing agent ID in your workspace
-```
-
-### 3. Register the MCP server (optional but recommended)
+### 2. Register the MCP server (optional but recommended)
 
 If you want LLM agents to query Heimdall directly via MCP:
 
