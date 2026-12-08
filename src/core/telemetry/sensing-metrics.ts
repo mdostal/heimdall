@@ -20,7 +20,7 @@
  * timeout range covers it. */
 export const PROBE_DURATION_BUCKETS_SECONDS: readonly number[] = [0.1, 0.25, 0.5, 1, 2.5, 5, 10, 30];
 
-export type SchedulerKind = "in_process" | "multica_autopilot";
+export type SchedulerKind = "in_process";
 
 export interface ProbeObservation {
   lane: string;

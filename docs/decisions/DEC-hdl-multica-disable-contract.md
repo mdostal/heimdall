@@ -107,9 +107,9 @@ considered here, with their real tradeoffs, are preserved for reference:
   omitted), sourced from `LaneAgentResolver`/`StaticLaneAgentResolver`
   (`HEIMDALL_LANE_<N>_MULTICA_AGENT_IDS`) — kept, repurposed from feeding
   the deleted adapter to feeding this field instead.
-- `MulticaAutopilotScheduler` and `MULTICA_AUTOPILOT_AGENT` are unaffected —
-  a separate feature (registers autopilot cron triggers via the `multica`
-  CLI) confirmed to share no code with the retired actuation stack.
+- The Multica-autopilot scheduler was unaffected at the time — a separate
+  feature that shared no code with the retired actuation stack. It was
+  later deleted on its own (PANT-2106; see DEC-hdl-scheduler-backend.md).
 - `ControlAdapter`, `StubControlAdapter`, and `ActuationStub` are unchanged
   — they already correctly modeled "no real action taken," and already
   phrase their logging as hypothetical ("would disable/re-enable..."),

@@ -217,7 +217,7 @@ export function renderMetrics(
 
   const schedulerFailuresFamily: MetricFamily = {
     name: "heimdall_scheduler_start_failures_total",
-    help: "Total lane scheduler start failures by scheduler (in_process|multica_autopilot). Any non-zero value means a lane is not being sensed as configured.",
+    help: "Total lane scheduler start failures by scheduler (in_process). Any non-zero value means a lane is not being sensed as configured.",
     type: "counter",
     samples: (sensing?.schedulerFailureCounters() ?? []).map((row) => ({
       labels: { lane: row.lane, scheduler: row.scheduler },

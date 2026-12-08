@@ -788,9 +788,8 @@ export function getLaneStatuses(
 }
 
 /**
- * Optional: triggers a real refresh for one lane on demand — the endpoint
- * MulticaAutopilotScheduler's dispatched agent calls (see hdl-05's decision
- * record). Omitted (undefined) in tests/contexts that don't need it — the
+ * Optional: triggers a real refresh for one lane on demand (an operator's
+ * `curl -X POST`, see docs/lane-management.md). Omitted (undefined) in tests/contexts that don't need it — the
  * POST /lanes/:laneId/refresh route responds 501 when no refresh function
  * is wired, rather than silently 404ing (distinguishes "not implemented
  * here" from "no such route").
