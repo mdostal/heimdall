@@ -9,6 +9,14 @@ export interface ClaudeCapSignal {
   reset_at: string;
   /** heimdall#142: true only when the reset time came from the provider (body, header or message text). */
   reset_at_known?: boolean;
+  /**
+   * PANT-2109: true when `reset_at` is the generic no-reset fallback window
+   * (NO_RESET_FALLBACK_BASE_MS from `now`). LanePipeline and the rotation
+   * controller replace it with the lane's escalating window
+   * (src/core/no-reset-fallback.ts). False for a provider value and for the
+   * 5-hour session window, which is a known window length, not a guess.
+   */
+  reset_at_fallback?: boolean;
   /** heimdall#142: the model display name the limit names ("fable"), lowercased; null for account-wide limits. */
   model?: string | null;
   /** heimdall#142: percent used when the provider stated it; null means unknown. */
@@ -29,7 +37,14 @@ interface ErrorLike {
 }
 
 const DAY_MS = 24 * 60 * 60 * 1000;
-const DEFAULT_RESET_MS = 7 * DAY_MS;
+const WEEK_MS = 7 * DAY_MS;
+/**
+ * PANT-2109 (PANT-828 Q11): a limit error with no reset time we can parse
+ * benches the lane for 1 hour, not the 7 days it used to. This is only the
+ * signal's own default; the lane-level window escalates from the configured
+ * base up to the configured cap on repeat hits (src/core/no-reset-fallback.ts).
+ */
+export const NO_RESET_FALLBACK_BASE_MS = 60 * 60 * 1000;
 // The Claude subscription session window is 5 hours, so a session limit with
 // no readable reset time recovers well before the weekly default would say.
 const SESSION_RESET_MS = 5 * 60 * 60 * 1000;
@@ -183,7 +198,7 @@ function extractResetAt(
   headers: HeaderLike | null,
   now: Date,
   kind: ClaudeCapKind,
-): { at: string; known: boolean } {
+): { at: string; known: boolean; fallback: boolean } {
   const body = extractBody(input);
   const explicit =
     getNestedString(body, ["reset_at"]) ??
@@ -192,14 +207,14 @@ function extractResetAt(
     getNestedString(body, ["error", "resetAt"]) ??
     getNestedString(body, ["error", "reset"]);
   const parsedExplicit = parseResetTimestamp(explicit);
-  if (parsedExplicit) return { at: parsedExplicit, known: true };
+  if (parsedExplicit) return { at: parsedExplicit, known: true, fallback: false };
 
   const headerReset = extractHeaderResetAt(headers, now);
-  if (headerReset) return { at: headerReset, known: true };
+  if (headerReset) return { at: headerReset, known: true, fallback: false };
 
   // CLI error messages (e.g. "resets 7pm (America/Chicago)") carry the reset
   // time as human-readable text rather than a header or structured field —
-  // try to extract it before falling back to the generic 7-day default.
+  // try to extract it before falling back to the generic no-reset window.
   const rawMsg = [
     getNestedString(input, ["message"]),
     getNestedString(body, ["message"]),
@@ -207,14 +222,15 @@ function extractResetAt(
     .filter(Boolean)
     .join(" ");
   const isSession = kind === "session_limit";
-  const cliReset = parseCliStyleResetTime(rawMsg, now, isSession ? DAY_MS : DEFAULT_RESET_MS);
-  if (cliReset) return { at: cliReset, known: true };
+  const cliReset = parseCliStyleResetTime(rawMsg, now, isSession ? DAY_MS : WEEK_MS);
+  if (cliReset) return { at: cliReset, known: true, fallback: false };
   const pipeReset = parsePipeEpochReset(rawMsg);
-  if (pipeReset) return { at: pipeReset, known: true };
+  if (pipeReset) return { at: pipeReset, known: true, fallback: false };
 
   return {
-    at: new Date(now.getTime() + (isSession ? SESSION_RESET_MS : DEFAULT_RESET_MS)).toISOString(),
+    at: new Date(now.getTime() + (isSession ? SESSION_RESET_MS : NO_RESET_FALLBACK_BASE_MS)).toISOString(),
     known: false,
+    fallback: !isSession,
   };
 }
 
@@ -223,11 +239,11 @@ const WEEKDAYS = ["sun", "mon", "tue", "wed", "thu", "fri", "sat"];
 // Parses "resets 7pm (America/Chicago)" or "resets 7:30pm (America/Chicago)"
 // from a CLI error message into an absolute ISO-8601 reset timestamp. Returns
 // null if the pattern is absent or the timezone is unrecognized — callers fall
-// through to DEFAULT_RESET_MS in that case. Exported so tests can cover it
+// through to the no-reset fallback in that case. Exported so tests can cover it
 // directly without needing a full probeClaudeSubscriptionLane round-trip.
 // `rollover` is how far a reset time that already passed today moves forward:
 // a week for the weekly cap, a day for the 5-hour session limit.
-export function parseCliStyleResetTime(message: string, now: Date, rollover: number = DEFAULT_RESET_MS): string | null {
+export function parseCliStyleResetTime(message: string, now: Date, rollover: number = WEEK_MS): string | null {
   // heimdall#142: weekly resets name the day too ("resets Fri 1pm (America/Chicago)").
   const match = message.match(
     /resets\s+(?:(sun|mon|tue|wed|thu|fri|sat)[a-z]*,?\s+)?(\d{1,2})(?::(\d{2}))?\s*([ap]m)\s*\(([^)]+)\)/i,
@@ -369,6 +385,7 @@ export function parseClaudeCapSignal(input: unknown, now: Date = new Date()): Cl
     kind,
     reset_at: reset.at,
     reset_at_known: reset.known,
+    reset_at_fallback: reset.fallback,
     model: kind === "model_limit" || kind === "weekly_limit" ? model : null,
     used_percent: null,
     reason,

@@ -59,6 +59,7 @@ test("parses Claude 429 weekly-limit responses with reset windows", () => {
     kind: "weekly_limit",
     reset_at: "2026-08-15T12:00:00.000Z",
     reset_at_known: true,
+    reset_at_fallback: false,
     model: null,
     used_percent: null,
     reason: "weekly limit reached",
@@ -75,7 +76,9 @@ test("parses OAuth-expired Claude SDK errors as capped signals", () => {
   );
 
   assert.equal(signal?.kind, "oauth_expired");
-  assert.equal(signal?.reset_at, "2026-08-15T12:00:00.000Z");
+  // PANT-2109: no reset information -> the 1 h no-reset fallback, not 7 days.
+  assert.equal(signal?.reset_at, "2026-08-08T13:00:00.000Z");
+  assert.equal(signal?.reset_at_fallback, true);
 });
 
 test("429 weekly-limit response caps current account and rotates to the next healthy account", async () => {

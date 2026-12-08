@@ -34,6 +34,10 @@ import {
   getBackoffProgressiveLevelCap,
   getBackoffExponentialMultiplier,
   getBackoffExponentialCeilingMs,
+  BACKOFF_NO_RESET_BASE_MS_SETTING_KEY,
+  BACKOFF_NO_RESET_CAP_MS_SETTING_KEY,
+  getBackoffNoResetBaseMs,
+  getBackoffNoResetCapMs,
 } from "../core/scheduler/backoff-policies/registry.js";
 import { DEFAULT_INTERVAL_MS as BACKOFF_BASE_INTERVAL_MS } from "../core/scheduler/in-process-scheduler.js";
 import { StateStore, resolveDefaultDbPath, type ManualOverride } from "../core/state-store.js";
@@ -600,6 +604,41 @@ export function setBackoffExponentialCeilingMs(store: StateStore, rawValue: unkn
     };
   }
   store.setSetting(BACKOFF_EXPONENTIAL_CEILING_MS_SETTING_KEY, String(rawValue));
+  return { ok: true, value: rawValue };
+}
+
+// PANT-2109 (PANT-828 Q11): the no-reset fallback ladder. A limit error with
+// no parseable reset benches the lane for base, then base*2, base*4 ... up to
+// cap on consecutive hits (src/core/no-reset-fallback.ts). Base must be a
+// positive integer number of ms no larger than the current cap; cap must be
+// at least the current base, so the ladder never shrinks below its first step.
+export type SetBackoffNoResetMsResult =
+  | { ok: true; value: number }
+  | { ok: false; error: "invalid_no_reset_base_ms" | "invalid_no_reset_cap_ms"; message: string };
+
+export function setBackoffNoResetBaseMs(store: StateStore, rawValue: unknown): SetBackoffNoResetMsResult {
+  const cap = getBackoffNoResetCapMs(store);
+  if (typeof rawValue !== "number" || !Number.isInteger(rawValue) || rawValue <= 0 || rawValue > cap) {
+    return {
+      ok: false,
+      error: "invalid_no_reset_base_ms",
+      message: `no_reset_base_ms must be a positive integer no larger than the cap (${cap}ms)`,
+    };
+  }
+  store.setSetting(BACKOFF_NO_RESET_BASE_MS_SETTING_KEY, String(rawValue));
+  return { ok: true, value: rawValue };
+}
+
+export function setBackoffNoResetCapMs(store: StateStore, rawValue: unknown): SetBackoffNoResetMsResult {
+  const base = getBackoffNoResetBaseMs(store);
+  if (typeof rawValue !== "number" || !Number.isInteger(rawValue) || rawValue < base) {
+    return {
+      ok: false,
+      error: "invalid_no_reset_cap_ms",
+      message: `no_reset_cap_ms must be an integer at least the base (${base}ms)`,
+    };
+  }
+  store.setSetting(BACKOFF_NO_RESET_CAP_MS_SETTING_KEY, String(rawValue));
   return { ok: true, value: rawValue };
 }
 
@@ -1550,6 +1589,48 @@ export function createHttpServer(
         }
         const { ok: _ok, ...wire } = result;
         res.writeHead(200, { "content-type": "application/json" });
+        res.end(JSON.stringify(wire));
+      });
+      return;
+    }
+
+    // PANT-2109: no-reset fallback ladder.
+    if (req.method === "GET" && req.url === "/backoff-policy/no-reset-base-ms") {
+      res.writeHead(200, { "content-type": "application/json" });
+      res.end(JSON.stringify({ value: getBackoffNoResetBaseMs(store) }));
+      return;
+    }
+
+    if (req.method === "POST" && req.url === "/backoff-policy/no-reset-base-ms") {
+      handleJsonBody(req, res, (body) => {
+        if (!body.ok) {
+          writeBodyError(res, body);
+          return;
+        }
+        const result = setBackoffNoResetBaseMs(store, (body.data as { value?: unknown }).value);
+        const { ok, ...wire } = result;
+        res.writeHead(ok ? 200 : 400, { "content-type": "application/json" });
+        res.end(JSON.stringify(wire));
+      });
+      return;
+    }
+
+    // PANT-2109: no-reset fallback ladder.
+    if (req.method === "GET" && req.url === "/backoff-policy/no-reset-cap-ms") {
+      res.writeHead(200, { "content-type": "application/json" });
+      res.end(JSON.stringify({ value: getBackoffNoResetCapMs(store) }));
+      return;
+    }
+
+    if (req.method === "POST" && req.url === "/backoff-policy/no-reset-cap-ms") {
+      handleJsonBody(req, res, (body) => {
+        if (!body.ok) {
+          writeBodyError(res, body);
+          return;
+        }
+        const result = setBackoffNoResetCapMs(store, (body.data as { value?: unknown }).value);
+        const { ok, ...wire } = result;
+        res.writeHead(ok ? 200 : 400, { "content-type": "application/json" });
         res.end(JSON.stringify(wire));
       });
       return;

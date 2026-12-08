@@ -264,6 +264,10 @@ Heimdall only decides and reports; the guard and the dispatcher apply it. See [W
 | `POST` | `/backoff-policy/exponential-multiplier` | Set exponential multiplier. |
 | `GET` | `/backoff-policy/exponential-ceiling-ms` | Get ceiling for exponential backoff. |
 | `POST` | `/backoff-policy/exponential-ceiling-ms` | Set ceiling for exponential backoff. |
+| `GET` | `/backoff-policy/no-reset-base-ms` | Get the first no-reset fallback window (default 3600000, 1 h). |
+| `POST` | `/backoff-policy/no-reset-base-ms` | Set it: a positive integer ms, no larger than the cap. 400 `invalid_no_reset_base_ms` otherwise. |
+| `GET` | `/backoff-policy/no-reset-cap-ms` | Get the longest no-reset fallback window (default 86400000, 24 h). |
+| `POST` | `/backoff-policy/no-reset-cap-ms` | Set it: an integer ms, at least the base. 400 `invalid_no_reset_cap_ms` otherwise. |
 | `GET` | `/backoff-policy/override/:provider` | Get per-provider backoff override. |
 | `POST` | `/backoff-policy/override/:provider` | Set per-provider backoff override. |
 

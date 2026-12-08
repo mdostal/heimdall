@@ -6,8 +6,8 @@ import { probeClaudeLane, probeClaudeSubscriptionLane } from "./signal-sources/a
 import { probeCodexLane } from "./signal-sources/active-probe/codex.js";
 
 const NOW = new Date("2026-09-27T12:00:00.000Z");
-// DEFAULT_RESET_MS fallback: no usable reset information.
-const FALLBACK = "2026-10-04T12:00:00.000Z";
+// PANT-2109: the no-reset fallback (NO_RESET_FALLBACK_BASE_MS = 1 h) when no usable reset information exists.
+const FALLBACK = "2026-09-27T13:00:00.000Z";
 
 function headers(values: Record<string, string>) {
   return { get: (name: string) => values[name] ?? null };

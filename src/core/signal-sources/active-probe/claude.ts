@@ -33,6 +33,8 @@ export interface ProbeResult {
   reset_at: string | null;
   reason: string | null;
   error_code: ErrorCode | null;
+  /** PANT-2109: reset_at is the parser's no-reset fallback window, not a provider value. */
+  reset_at_fallback?: boolean;
   /** heimdall#142: limits this probe observed (e.g. the Fable weekly sub-limit). */
   limits?: LimitObservation[];
 }
@@ -114,6 +116,7 @@ export async function probeClaudeSubscriptionLane(
       return {
         status: "out_of_credit",
         reset_at: capSignal.reset_at,
+        reset_at_fallback: capSignal.reset_at_fallback === true,
         reason: capSignal.reason,
         error_code: "quota_exceeded",
         limits: limitsOf(capSignal),
@@ -239,11 +242,14 @@ async function interpretRateLimitResponse(response: Response): Promise<ProbeResu
   // The specific Anthropic header first (proven-correct, already shipped
   // behavior); parseClaudeCapSignal's own reset_at (retry-after-based, per
   // research) as a fallback when that specific header is absent.
-  const resetAt = response.headers.get("anthropic-ratelimit-requests-reset") ?? signal?.reset_at ?? null;
+  const requestsReset = response.headers.get("anthropic-ratelimit-requests-reset");
+  const resetAt = requestsReset ?? signal?.reset_at ?? null;
 
   return {
     status,
     reset_at: resetAt,
+    // PANT-2109: only the parser's no-reset window is a fallback.
+    reset_at_fallback: requestsReset === null && signal?.reset_at_fallback === true,
     reason: signal?.reason ?? "rate limited (429)",
     error_code: isQuotaCap(signal) ? "quota_exceeded" : "rate_limit",
     limits: signal ? limitsOf(signal) : [],

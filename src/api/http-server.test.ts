@@ -3549,6 +3549,45 @@ test("hdl-bp-05: POST /backoff-policy/exponential-ceiling-ms rejects a value at 
   }
 });
 
+test("PANT-2109: GET/POST /backoff-policy/no-reset-base-ms and no-reset-cap-ms default to 1 h / 24 h and validate against each other", async () => {
+  const registry = registryWithOneConfiguredLane();
+  const store = new StateStore(":memory:");
+  const server = createHttpServer(registry, store);
+  await new Promise<void>((resolve) => server.listen(0, resolve));
+  const { port } = server.address() as AddressInfo;
+  const url = (p: string) => `http://localhost:${port}/backoff-policy/${p}`;
+  const post = (p: string, value: unknown) =>
+    fetch(url(p), { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ value }) });
+
+  try {
+    assert.deepEqual(await (await fetch(url("no-reset-base-ms"))).json(), { value: 3_600_000 });
+    assert.deepEqual(await (await fetch(url("no-reset-cap-ms"))).json(), { value: 86_400_000 });
+
+    const cases: Array<{ path: string; value: unknown; status: number; error?: string }> = [
+      { path: "no-reset-base-ms", value: 0, status: 400, error: "invalid_no_reset_base_ms" },
+      { path: "no-reset-base-ms", value: -1, status: 400, error: "invalid_no_reset_base_ms" },
+      { path: "no-reset-base-ms", value: 1.5, status: 400, error: "invalid_no_reset_base_ms" },
+      { path: "no-reset-base-ms", value: "3600000", status: 400, error: "invalid_no_reset_base_ms" },
+      { path: "no-reset-base-ms", value: 86_400_001, status: 400, error: "invalid_no_reset_base_ms" },
+      { path: "no-reset-base-ms", value: 1_800_000, status: 200 },
+      { path: "no-reset-cap-ms", value: 1_799_999, status: 400, error: "invalid_no_reset_cap_ms" },
+      { path: "no-reset-cap-ms", value: 7_200_000, status: 200 },
+    ];
+    for (const c of cases) {
+      const res = await post(c.path, c.value);
+      assert.equal(res.status, c.status, `${c.path} value=${String(c.value)}`);
+      const body = await res.json();
+      if (c.error) assert.equal(body.error, c.error);
+      else assert.deepEqual(body, { value: c.value });
+    }
+    assert.deepEqual(await (await fetch(url("no-reset-base-ms"))).json(), { value: 1_800_000 });
+    assert.deepEqual(await (await fetch(url("no-reset-cap-ms"))).json(), { value: 7_200_000 });
+  } finally {
+    server.close();
+    store.close();
+  }
+});
+
 test("PANT-829: a request body over MAX_REQUEST_BODY_BYTES gets 413, not buffered or parsed", async () => {
   const registry = registryWithOneConfiguredLane();
   const store = new StateStore(":memory:");

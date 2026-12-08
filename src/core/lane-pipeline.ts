@@ -42,6 +42,7 @@ import type { StateStore } from "./state-store.js";
 import type { Lane } from "./lane-registry.js";
 import type { SensingMetrics } from "./telemetry/sensing-metrics.js";
 import type { LimitObservation } from "./limits.js";
+import { clearNoResetFallback, resolveNoResetFallback } from "./no-reset-fallback.js";
 
 export interface RefreshDeps {
   /** Injected clock — an ISO-8601 timestamp for "now". Never Date.now() internally. */
@@ -93,6 +94,8 @@ export interface ProviderAdapters {
     reset_at: string | null;
     reason: string | null;
     error_code?: ErrorCode | null;
+    /** PANT-2109: reset_at is the no-reset fallback, not a provider value; the pipeline swaps in the lane's escalating window. */
+    reset_at_fallback?: boolean;
     /** heimdall#142: limits the probe observed; recorded as-is, never corroborated away. */
     limits?: LimitObservation[];
   }>;
@@ -210,7 +213,7 @@ export class LanePipeline {
     if (pending) {
       attempt.source = "passive";
       this.recordLimits(lane.lane_id, pending.limits, "passive", now);
-      return this.persistResolved(lane.lane_id, resolveStatus(pending), "passive", now);
+      return this.persistResolved(lane.lane_id, resolveStatus(pending), "passive", now, pending.reset_at_fallback === true);
     }
 
     const decision = decideSignalSource({
@@ -273,7 +276,7 @@ export class LanePipeline {
     attempt.source = "active_probe";
     const probe = await this.adapters.probe(lane.credential, this.deps.fetchImpl);
     this.recordLimits(lane.lane_id, probe.limits, "active_probe", now);
-    return this.persistResolved(lane.lane_id, resolveStatus(probe), "active_probe", now);
+    return this.persistResolved(lane.lane_id, resolveStatus(probe), "active_probe", now, probe.reset_at_fallback === true);
   }
 
   /** heimdall#142: a limit is a provider statement, not a lane verdict, so
@@ -313,7 +316,19 @@ export class LanePipeline {
     },
     source: SignalSource,
     now: string,
+    resetAtFallback = false,
   ): SenseOutcome {
+    // PANT-2109: a probe or routed request that came back `up` clears the
+    // no-reset escalation; a fallback reset_at becomes the lane's escalating
+    // window (1 h, 2 h, 4 h ... up to the cap). A public status page says
+    // nothing about this account, so it does neither.
+    if (source !== "public_status") {
+      if (resolved.status === "up") {
+        clearNoResetFallback(this.store, laneId);
+      } else if (resetAtFallback && resolved.reset_at !== null) {
+        resolved = { ...resolved, reset_at: resolveNoResetFallback(this.store, laneId, new Date(now)) };
+      }
+    }
     const priorRawVerdict = this.lastRawVerdictByLane.get(laneId) ?? null;
     const corroboration = resolveWithCorroboration({
       latestVerdict: resolved.status,

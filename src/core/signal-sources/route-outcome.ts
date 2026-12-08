@@ -54,6 +54,7 @@ export function routeOutcomeToPassiveResponse(report: RouteOutcomeReport, now: D
     errorCode,
     // A model-scoped limit does not cap the lane, so it sets no lane timer.
     resetAt: status === "up" ? null : cap.reset_at,
+    ...(status !== "up" && cap.reset_at_fallback ? { resetAtFallback: true } : {}),
     message: `route outcome: ${cap.reason}`,
     ...(limit ? { limits: [limit] } : {}),
   };
