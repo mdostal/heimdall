@@ -32,7 +32,7 @@ MY_TOKEN=sk-ant-...
 You can also add a lane through the API (restart Heimdall after creation) via the API:
 
 ```bash
-curl -X POST http://localhost:4870/lanes \
+curl -X POST -H "X-Pantheon-Operator-Token: $PANTHEON_OPERATOR_TOKEN" http://localhost:4870/lanes \
   -H 'Content-Type: application/json' \
   -d '{"lane_id":"gemini@new","provider":"gemini","model":"gemini-2-pro","token":"AIza..."}'
 ```
@@ -110,12 +110,12 @@ You can force a lane into a specific state, bypassing the sensed health:
 
 ```bash
 # Force a lane down (e.g. during maintenance)
-curl -X POST http://localhost:4870/lanes/claude@primary/override \
+curl -X POST -H "X-Pantheon-Operator-Token: $PANTHEON_OPERATOR_TOKEN" http://localhost:4870/lanes/claude@primary/override \
   -H 'Content-Type: application/json' \
   -d '{"state":"down","reason":"Scheduled maintenance"}'
 
 # Return to automatic sensing
-curl -X POST http://localhost:4870/lanes/claude@primary/override \
+curl -X POST -H "X-Pantheon-Operator-Token: $PANTHEON_OPERATOR_TOKEN" http://localhost:4870/lanes/claude@primary/override \
   -H 'Content-Type: application/json' \
   -d '{"state":"auto"}'
 ```
@@ -127,12 +127,12 @@ curl -X POST http://localhost:4870/lanes/claude@primary/override \
 When a lane goes `out_of_credit`, Heimdall can schedule an automatic recovery check at a known reset time. Set `reset_at` to let the router know when to re-probe:
 
 ```bash
-curl -X POST http://localhost:4870/lanes/claude@primary/reset-at \
+curl -X POST -H "X-Pantheon-Operator-Token: $PANTHEON_OPERATOR_TOKEN" http://localhost:4870/lanes/claude@primary/reset-at \
   -H 'Content-Type: application/json' \
   -d '{"reset_at":"2026-09-28T00:00:00.000Z"}'
 
 # Clear a previously-set reset_at
-curl -X POST http://localhost:4870/lanes/claude@primary/reset-at \
+curl -X POST -H "X-Pantheon-Operator-Token: $PANTHEON_OPERATOR_TOKEN" http://localhost:4870/lanes/claude@primary/reset-at \
   -H 'Content-Type: application/json' \
   -d '{"reset_at":null}'
 ```
@@ -143,12 +143,12 @@ Override the scoring inputs for a lane without editing `.env`:
 
 ```bash
 # Adjust headroom (the lane's remaining token budget)
-curl -X POST http://localhost:4870/lanes/claude@primary/headroom \
+curl -X POST -H "X-Pantheon-Operator-Token: $PANTHEON_OPERATOR_TOKEN" http://localhost:4870/lanes/claude@primary/headroom \
   -H 'Content-Type: application/json' \
   -d '{"headroom":5000}'
 
 # Adjust cost tier
-curl -X POST http://localhost:4870/lanes/claude@primary/cost-tier \
+curl -X POST -H "X-Pantheon-Operator-Token: $PANTHEON_OPERATOR_TOKEN" http://localhost:4870/lanes/claude@primary/cost-tier \
   -H 'Content-Type: application/json' \
   -d '{"cost_tier":"low"}'
 ```
@@ -165,7 +165,7 @@ limit. The manual value is in effect only when no live limit reports usage.
 Force an immediate health re-probe for a lane:
 
 ```bash
-curl -X POST http://localhost:4870/lanes/claude@primary/refresh
+curl -X POST -H "X-Pantheon-Operator-Token: $PANTHEON_OPERATOR_TOKEN" http://localhost:4870/lanes/claude@primary/refresh
 ```
 
 ## Account rotation
@@ -177,7 +177,7 @@ curl http://localhost:4870/rotation/claude
 # {"ok":true,"active_lane_id":"claude@secondary"}
 
 # Manually trigger rotation
-curl -X POST http://localhost:4870/rotation/claude/rotate
+curl -X POST -H "X-Pantheon-Operator-Token: $PANTHEON_OPERATOR_TOKEN" http://localhost:4870/rotation/claude/rotate
 ```
 
 ## MCP surface

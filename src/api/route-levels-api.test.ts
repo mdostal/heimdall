@@ -11,6 +11,10 @@ import { LaneRegistry } from "../core/lane-registry.js";
 import { StateStore } from "../core/state-store.js";
 import { useRouteLedgerPath, useRoutePolicyPath } from "../core/route-selector.js";
 import { DEFAULT_POLICY_PATH } from "../core/routing/policy-loader.js";
+import { useTestOperatorToken } from "../../test/helpers/operator-token.js";
+
+// PANT-2108: write routes need the operator token; these tests send a valid one.
+useTestOperatorToken();
 
 useRouteLedgerPath(":memory:");
 

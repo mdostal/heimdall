@@ -320,3 +320,67 @@ test("PANT-1948: the worker fleet panel shows each machine and worker with runni
   assert.match(html, /<strong>hive<\/strong> \(dostal@hive\): running 2, level 8\/8, run: quiet/);
   assert.match(html, /<td>hive-claude<\/td>.*<td>2 \/ 4 \/ 4<\/td><td><\/td><td>available<\/td>/);
 });
+
+// PANT-2108: the dashboard's writes carry the operator token.
+test("PANT-2108: dashboard writes send the operator token, ask for it once on 401, and leave reads alone", async () => {
+  const wrapper = inlineScripts(renderDashboardHtml()).find((s) => s.includes("heimdallOperatorToken"));
+  assert.ok(wrapper, "expected the operator-token fetch wrapper script");
+
+  const storage = new Map<string, string>();
+  const calls: { url: string; init?: any }[] = [];
+  let expected = "right-token";
+  let prompts: string[] = [];
+  let answer = "right-token";
+  const context = vm.createContext({
+    localStorage: {
+      getItem: (k: string) => storage.get(k) ?? null,
+      setItem: (k: string, v: string) => void storage.set(k, v),
+      removeItem: (k: string) => void storage.delete(k),
+    },
+    prompt: (message: string) => {
+      prompts.push(message);
+      return answer;
+    },
+    fetch: (url: string, init?: any) => {
+      calls.push({ url, init });
+      const write = init?.method && init.method !== "GET";
+      const ok = !write || init.headers?.["x-pantheon-operator-token"] === expected;
+      return Promise.resolve({ status: ok ? 200 : 401 });
+    },
+  });
+  vm.runInContext("var window = this;", context);
+  new vm.Script(wrapper).runInContext(context);
+  const fetch = (url: string, init?: any) => vm.runInContext("fetch", context)(url, init);
+
+  // Reads: untouched, no prompt.
+  assert.equal((await fetch("/lanes")).status, 200);
+  assert.equal(calls.at(-1)!.init, undefined);
+
+  // First write without a stored token: 401 -> prompt -> retry with the token, stored.
+  const init = { method: "POST", headers: { "content-type": "application/json" }, body: "{}" };
+  assert.equal((await fetch("/lanes/x/override", init)).status, 200);
+  assert.equal(prompts.length, 1);
+  assert.deepEqual(JSON.parse(JSON.stringify(calls.at(-1)!.init.headers)), { "content-type": "application/json", "x-pantheon-operator-token": "right-token" });
+  assert.equal(storage.get("heimdall.operatorToken"), "right-token");
+  assert.deepEqual(init.headers, { "content-type": "application/json" }, "the caller's init is not mutated");
+
+  // Next write uses the stored token straight away.
+  const before = calls.length;
+  assert.equal((await fetch("/theme", { method: "POST", body: "{}" })).status, 200);
+  assert.equal(calls.length, before + 1);
+  assert.equal(prompts.length, 1);
+
+  // Token rotated and the operator types a wrong one: the 401 comes back and the stored token is dropped.
+  expected = "rotated";
+  answer = "still-wrong";
+  assert.equal((await fetch("/theme", { method: "POST", body: "{}" })).status, 401);
+  assert.equal(storage.has("heimdall.operatorToken"), false);
+
+  // Operator cancels the prompt: the 401 is returned, nothing retried.
+  prompts = [];
+  answer = "";
+  const count = calls.length;
+  assert.equal((await fetch("/theme", { method: "DELETE" })).status, 401);
+  assert.equal(calls.length, count + 1);
+  assert.equal(prompts.length, 1);
+});

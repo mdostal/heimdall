@@ -196,23 +196,25 @@ Routing still applies lane model controls and work-class policy.
 
 ## Query lane status — CLI, HTTP, MCP, and the dashboard
 
+Writes (`POST`/`PATCH`/`PUT`/`DELETE`) need the Pantheon operator token in `X-Pantheon-Operator-Token` (or `Authorization: Bearer`); reads are open. Set `PANTHEON_OPERATOR_TOKEN` (or run with `HEIMDALL_CREDENTIAL_SOURCE=pantheon`). With no token configured every write answers 503, unless `HEIMDALL_ALLOW_UNAUTHENTICATED_WRITES=1` for local development. See [docs/security.md](docs/security.md).
+
 ```bash
 # HTTP
 curl http://localhost:4870/lanes
-curl -X POST http://localhost:4870/lanes/<laneId>/refresh   # force a refresh
+curl -X POST -H "X-Pantheon-Operator-Token: $PANTHEON_OPERATOR_TOKEN" http://localhost:4870/lanes/<laneId>/refresh   # force a refresh
 curl http://localhost:4870/healthz                          # liveness only, no lane data
 curl http://localhost:4870/readyz                           # readiness: 503 + reasons if lanes aren't being sensed
-curl -X POST http://localhost:4870/lanes/<laneId>/override \
+curl -X POST -H "X-Pantheon-Operator-Token: $PANTHEON_OPERATOR_TOKEN" http://localhost:4870/lanes/<laneId>/override \
   -H "content-type: application/json" -d '{"state":"disabled"}'   # manual override: enabled | disabled | auto
-curl -X POST http://localhost:4870/lanes/<laneId>/reset-at \
+curl -X POST -H "X-Pantheon-Operator-Token: $PANTHEON_OPERATOR_TOKEN" http://localhost:4870/lanes/<laneId>/reset-at \
   -H "content-type: application/json" -d '{"reset_at":"2026-08-13T18:00:00.000Z"}'   # or {"reset_at":null} to clear
-curl -X POST http://localhost:4870/lanes \
+curl -X POST -H "X-Pantheon-Operator-Token: $PANTHEON_OPERATOR_TOKEN" http://localhost:4870/lanes \
   -H "content-type: application/json" \
   -d '{"lane_id":"gemini@ops","provider":"gemini","model":"gemini-3-pro","token":"..."}'   # add a lane
 curl http://localhost:4870/routing-strategy
-curl -X POST http://localhost:4870/routing-strategy \
+curl -X POST -H "X-Pantheon-Operator-Token: $PANTHEON_OPERATOR_TOKEN" http://localhost:4870/routing-strategy \
   -H "content-type: application/json" -d '{"strategy":"round-robin"}'   # priority | round-robin | scored | off
-curl -X POST http://localhost:4870/route -H "Content-Type: application/json" \
+curl -X POST -H "X-Pantheon-Operator-Token: $PANTHEON_OPERATOR_TOKEN" http://localhost:4870/route -H "Content-Type: application/json" \
   -d '{"task_id":"abc","task_type":"build"}'   # always scored — Auriga/Minerva's dispatch contract
 
 # CLI

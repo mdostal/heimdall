@@ -146,7 +146,7 @@ Default policy: **progressive** (increases probe interval up to a configurable l
 curl http://localhost:4870/backoff-policy
 
 # Set exponential ceiling to 5 minutes
-curl -X POST http://localhost:4870/backoff-policy/exponential-ceiling-ms \
+curl -X POST -H "X-Pantheon-Operator-Token: $PANTHEON_OPERATOR_TOKEN" http://localhost:4870/backoff-policy/exponential-ceiling-ms \
   -H 'Content-Type: application/json' \
   -d '{"value":300000}'
 ```

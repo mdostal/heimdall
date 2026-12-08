@@ -625,6 +625,66 @@ export function renderDashboardHtml(activeTheme: string = "mission-control", age
   <div id="root">Loading…</div>
 
 <script>
+// PANT-2108: every Heimdall write needs the Pantheon operator token. This
+// wraps fetch so the dashboard's POST/PATCH/PUT/DELETE calls carry it in the
+// X-Pantheon-Operator-Token header. The token lives in this browser's
+// localStorage; when a write comes back 401 the operator is asked for it once,
+// it is stored, and the write is retried. A second 401 forgets the stored
+// token. Reads are untouched.
+(function () {
+  var KEY = "heimdall.operatorToken";
+  var w = window;
+  var original = w.fetch;
+  if (typeof original !== "function" || original.heimdallOperatorToken) return;
+
+  function readToken() {
+    try { return w.localStorage.getItem(KEY) || ""; } catch (e) { return ""; }
+  }
+  function saveToken(value) {
+    try {
+      if (value) w.localStorage.setItem(KEY, value);
+      else w.localStorage.removeItem(KEY);
+    } catch (e) {}
+  }
+  function isWrite(init) {
+    var method = String((init && init.method) || "GET").toUpperCase();
+    return method !== "GET" && method !== "HEAD" && method !== "OPTIONS";
+  }
+  function withToken(init, token) {
+    var next = {};
+    var key;
+    for (key in init) next[key] = init[key];
+    var headers = {};
+    var given = init.headers || {};
+    for (key in given) headers[key] = given[key];
+    headers["x-pantheon-operator-token"] = token;
+    next.headers = headers;
+    return next;
+  }
+  function ask() {
+    var value = w.prompt("Heimdall needs the Pantheon operator token to make changes. Paste it here (it is kept in this browser only):", "");
+    return value ? String(value).trim() : "";
+  }
+
+  var wrapped = function (input, init) {
+    if (!isWrite(init)) return original.apply(w, arguments);
+    var token = readToken();
+    var first = token ? withToken(init, token) : init;
+    return original.call(w, input, first).then(function (response) {
+      if (response.status !== 401) return response;
+      var fresh = ask();
+      if (!fresh) return response;
+      return original.call(w, input, withToken(init, fresh)).then(function (retry) {
+        saveToken(retry.status === 401 ? "" : fresh);
+        return retry;
+      });
+    });
+  };
+  wrapped.heimdallOperatorToken = true;
+  w.fetch = wrapped;
+})();
+</script>
+<script>
 (function () {
   var BADGE_LABEL = {
     up: "up",

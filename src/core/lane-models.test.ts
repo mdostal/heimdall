@@ -12,6 +12,10 @@ import { buildLaneModels, getLaneModels, listLaneModels, setLaneModelEnabled } f
 import { clearLaneLimit, createHttpServer, getLaneStatuses, pushLaneStatus } from "../api/http-server.js";
 import { buildToolDispatch, dispatchToolCall, LANES_MODELS_LIST_TOOL_NAME, LANES_MODELS_SET_ENABLED_TOOL_NAME } from "../api/mcp-server.js";
 import { renderDashboardHtml } from "../api/ui/dashboard.js";
+import { useTestOperatorToken } from "../../test/helpers/operator-token.js";
+
+// PANT-2108: write routes need the operator token; these tests send a valid one.
+useTestOperatorToken();
 
 const FABLE = "claude-fable-5-2";
 const OPUS = "claude-opus-5-5";

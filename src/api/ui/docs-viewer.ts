@@ -32,6 +32,7 @@ export const DOC_ENTRIES: readonly DocEntry[] = [
   { slug: "north-star", title: "North Star", path: "docs/north-star.md" },
   { slug: "heimdall-role-and-actuation", title: "Role & Actuation", path: "docs/heimdall-role-and-actuation.md" },
   { slug: "scheduler-constraints", title: "Scheduler Constraints", path: "docs/scheduler-constraints.md" },
+  { slug: "security", title: "Security", path: "docs/security.md" },
   { slug: "token-rotation-setup", title: "Token Rotation Setup", path: "docs/ops/token-rotation-setup.md" },
   { slug: "dec-429-corroboration", title: "DEC: 429 Corroboration", path: "docs/decisions/DEC-hdl-429-corroboration.md" },
   { slug: "dec-local-build-verification", title: "DEC: Local Build Verification", path: "docs/decisions/DEC-hdl-local-build-verification.md" },

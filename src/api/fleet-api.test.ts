@@ -6,6 +6,10 @@ import { createHttpServer } from "./http-server.js";
 import { Fleet, parseFleetConfig } from "../core/fleet.js";
 import { LaneRegistry } from "../core/lane-registry.js";
 import { StateStore } from "../core/state-store.js";
+import { useTestOperatorToken } from "../../test/helpers/operator-token.js";
+
+// PANT-2108: write routes need the operator token; these tests send a valid one.
+useTestOperatorToken();
 
 const FLEET = {
   machines: [

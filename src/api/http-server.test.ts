@@ -32,6 +32,10 @@ import type { Lane } from "../core/lane-registry.js";
 import type { ArgusEmitter } from "../core/telemetry/argus-client.js";
 import type { LaneAgentResolver } from "../core/actuation/lane-agent-resolver.js";
 import { useRouteLedgerPath, useRoutePolicyPath } from "../core/route-selector.js";
+import { useTestOperatorToken } from "../../test/helpers/operator-token.js";
+
+// PANT-2108: write routes need the operator token; these tests send a valid one.
+useTestOperatorToken();
 
 // heimdall#96: the route ledger defaults to the per-machine DB file; keep this
 // file's routing decisions in memory instead.

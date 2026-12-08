@@ -94,6 +94,18 @@ OLLAMA_DUMMY=local
 | `HEIMDALL_FLEET_FILE` | _(unset)_ | YAML or JSON file declaring the worker fleet: machines (with an optional spin policy) and workers (runtime on a machine, bound to a lane). No secrets. See [Worker Fleet](fleet.md). |
 | `HEIMDALL_FLEET_JSON` | _(unset)_ | The same structure as JSON in one variable; its entries replace the file's entries with the same id. |
 
+## Write authentication (PANT-2108)
+
+Every write endpoint (any `POST`, `PATCH`, `PUT` or `DELETE`) needs the Pantheon operator token. Reads stay open. See [Security](security.md).
+
+| Variable | Default | Description |
+|---|---|---|
+| `PANTHEON_OPERATOR_TOKEN` | _(unset)_ | The operator token, given directly. Wins over every other source. Standalone installs and the desktop app set it here (or in `.env`). Never logged. |
+| `HEIMDALL_CREDENTIAL_SOURCE` | _(unset)_ | With `pantheon` and no `PANTHEON_OPERATOR_TOKEN`, Heimdall reads the token through core-api (`POST /api/secrets/inject`, tags `provider=pantheon,kind=operator-token`, file target on the shared secrets volume), the same way Janus, Hermes and pantheon-app do. It is re-read at most once a minute after a miss or a mismatch, so a rotation needs no restart. |
+| `PANTHEON_API_URL` | `http://core-api:3012` | core-api base URL for that read. |
+| `PANTHEON_SECRETS_SHARED_DIR` | `/pantheon-secrets` | The shared secrets volume core-api writes the token file to. Heimdall deletes the file after reading it. |
+| `HEIMDALL_ALLOW_UNAUTHENTICATED_WRITES` | _(unset)_ | Local development only. With `1` / `true` / `yes` / `on` **and no token configured**, writes are accepted without a token, and Heimdall warns at startup. Ignored when a token source is set. Without a token and without this flag, every write answers `503 {"error":"operator token not configured"}` (fail closed). |
+
 ## Argus / OTEL telemetry
 
 | Variable | Default | Description |
@@ -137,6 +149,7 @@ The `codex` CLI must be on `PATH` (`npm install -g @openai/codex`).
 
 ## Credential security
 
+- Writes need the Pantheon operator token; see [Write authentication](#write-authentication-pant-2108) and [Security](security.md).
 - Env lanes resolve credentials through the configured credential backend. API-created lane tokens are stored in the state DB, never returned by any Heimdall API. Restrict access to the DB and its backups.
 - The `credential_ref` indirection means lane IDs (logged, reported) never contain the secret itself.
 - `HEIMDALL_TOKEN_REGISTRY_PATH` is chmod 600 by `scripts/setup-token-registry.sh`.
