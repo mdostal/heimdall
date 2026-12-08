@@ -295,6 +295,12 @@ export function renderDashboardHtml(activeTheme: string = "mission-control", age
     border: 1px solid var(--hd-border-strong);
     border-radius: var(--hd-radius);
   }
+  /* PANT-2107: inferred / manual headroom detail line under the effective value. */
+  .headroom-detail {
+    font-size: 0.72rem;
+    color: var(--hd-text-muted, var(--hd-text));
+    opacity: 0.8;
+  }
   .reset-at-controls select {
     font-size: 0.78rem;
     padding: 0.1rem 0.3rem;
@@ -785,11 +791,29 @@ export function renderDashboardHtml(activeTheme: string = "mission-control", age
   // an inline input+Save, with a Clear button appearing only once a manual
   // value exists). Wired to POST /lanes/:laneId/headroom {headroom} from
   // hdl-bp-01 (null clears back to the env-var/registry default).
+  // PANT-2107: the top line is the effective value scoring uses, badged with
+  // its source (inferred / manual / default); the line under it shows the
+  // inferred value (with the limit it came from) and the manual one, so the
+  // operator sees both and which is in effect.
+  function headroomNumber(value) {
+    return escapeHtml(String(Math.round(Number(value))));
+  }
   function headroomCell(lane) {
     var hasManual = lane.manual_headroom !== null && lane.manual_headroom !== undefined;
-    var manualBadge = hasManual ? "<span class=\\"override-badge\\">manual</span>" : "";
+    var source = lane.headroom_source || (hasManual ? "manual" : "default");
+    var sourceBadge = source === "default" ? "" : "<span class=\\"override-badge\\">" + escapeHtml(source) + "</span>";
     var laneAttr = escapeHtml(lane.lane_id);
-    var display = hasManual ? escapeHtml(String(lane.manual_headroom)) : "auto";
+    var effective = lane.effective_headroom !== undefined && lane.effective_headroom !== null
+      ? headroomNumber(lane.effective_headroom)
+      : (hasManual ? headroomNumber(lane.manual_headroom) : "auto");
+    var from = lane.headroom_inferred_from;
+    var inferredText = lane.inferred_headroom === null || lane.inferred_headroom === undefined || !from
+      ? "none reported"
+      : headroomNumber(lane.inferred_headroom) + " (" + escapeHtml(from.kind) + " " + escapeHtml(String(from.used_percent)) + "% used)";
+    var detail = "<div class=\\"headroom-detail\\">inferred: " + inferredText +
+      " &middot; manual: " + (hasManual ? headroomNumber(lane.manual_headroom) : "unset") + "</div>";
+    var display = effective;
+    var manualBadge = sourceBadge + detail;
     var inputValue = hasManual ? String(lane.manual_headroom) : "";
     var clearBtn = hasManual
       ? "<button type=\\"button\\" data-lane=\\"" + laneAttr + "\\" data-headroom-clear=\\"1\\">Clear</button>"

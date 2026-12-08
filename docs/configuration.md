@@ -25,7 +25,7 @@ Lanes are declared as **contiguous numbered triples** starting at 1. Loading sto
 | `HEIMDALL_LANE_<N>_PROVIDER` | Yes | Provider name: `claude`, `codex`, `gemini`, `kimi`, `openrouter`, `ollama`. |
 | `HEIMDALL_LANE_<N>_MODEL` | Yes | Model identifier (e.g. `claude-sonnet`, `gpt-codex`, `gemini-2-pro`). |
 | `HEIMDALL_LANE_<N>_CREDENTIAL_REF` | Yes | Name of *another* env var that holds the actual secret. The indirection keeps secrets out of lane declarations. |
-| `HEIMDALL_LANE_<N>_HEADROOM` | No | Scoring input — estimated remaining token budget. Default: `10000`. |
+| `HEIMDALL_LANE_<N>_HEADROOM` | No | Scoring input — the lane's token budget. Default: `10000`. When the provider reports usage on an account-wide limit, routing scales this by the share left (see `docs/routing.md#headroom-inferred-manual-default`). |
 | `HEIMDALL_LANE_<N>_COST_TIER` | No | `low` \| `medium` \| `high`. Used by the scored strategy. Default: `medium`. |
 | `HEIMDALL_LANE_<N>_PRIORITY` | No | Integer rank for the priority strategy. Lower = higher priority. Unset = treated as last. |
 | `HEIMDALL_LANE_<N>_MODELS` | No | The models this lane can serve, as comma-separated `id[=tier]` entries, e.g. `claude-fable-5-2=premium,claude-opus-5-5=premium`. `tier` is passed through as reported, nothing in Heimdall acts on it yet. Each model gets an operator toggle and a limit-derived `available` (see `docs/api-reference.md#lane-models-heimdall142`). Unset: the lane lists its `MODEL` plus the provider's enabled catalog models. |
@@ -105,12 +105,6 @@ Every write endpoint (any `POST`, `PATCH`, `PUT` or `DELETE`) needs the Pantheon
 | `PANTHEON_API_URL` | `http://core-api:3012` | core-api base URL for that read. |
 | `PANTHEON_SECRETS_SHARED_DIR` | `/pantheon-secrets` | The shared secrets volume core-api writes the token file to. Heimdall deletes the file after reading it. |
 | `HEIMDALL_ALLOW_UNAUTHENTICATED_WRITES` | _(unset)_ | Local development only. With `1` / `true` / `yes` / `on` **and no token configured**, writes are accepted without a token, and Heimdall warns at startup. Ignored when a token source is set. Without a token and without this flag, every write answers `503 {"error":"operator token not configured"}` (fail closed). |
-
-## Multica integration
-
-| Variable | Required | Description |
-|---|---|---|
-| `MULTICA_AUTOPILOT_AGENT` | No (opt-in) | Enables Multica-autopilot scheduling: the agent ID dispatched when a lane's coarse-cron autopilot fires. Each trigger dispatches a full agent (LLM) session and spends quota — leave unset to rely on in-process probing only (the default). |
 
 ## Argus / OTEL telemetry
 

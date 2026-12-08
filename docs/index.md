@@ -16,7 +16,7 @@ nav_order: 1
 | [Lane Management](lane-management.md) | Declare lanes, health states, overrides |
 | [Routing Strategies](routing.md) | Pluggable strategies, A/B testing |
 | [API Reference](api-reference.md) | HTTP, MCP, and CLI surfaces |
-| [Operations Guide](operations.md) | Production, logging, metrics, autopilot |
+| [Operations Guide](operations.md) | Production, logging, metrics, probe scheduling |
 | [Worker Fleet](fleet.md) | Machines, workers, guard reports, spin-up and spin-down |
 | [Troubleshooting](troubleshooting.md) | Common failures, diagnostics |
 | [Security](security.md) | Operator token on write endpoints, who sends it |

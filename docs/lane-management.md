@@ -142,7 +142,7 @@ curl -X POST -H "X-Pantheon-Operator-Token: $PANTHEON_OPERATOR_TOKEN" http://loc
 Override the scoring inputs for a lane without editing `.env`:
 
 ```bash
-# Adjust headroom (remaining token budget estimate)
+# Adjust headroom (the lane's remaining token budget)
 curl -X POST -H "X-Pantheon-Operator-Token: $PANTHEON_OPERATOR_TOKEN" http://localhost:4870/lanes/claude@primary/headroom \
   -H 'Content-Type: application/json' \
   -d '{"headroom":5000}'
@@ -152,6 +152,13 @@ curl -X POST -H "X-Pantheon-Operator-Token: $PANTHEON_OPERATOR_TOKEN" http://loc
   -H 'Content-Type: application/json' \
   -d '{"cost_tier":"low"}'
 ```
+
+When the provider reports usage on an account-wide limit, Heimdall infers the
+headroom from it and uses that instead: the manual value (or the default) is
+treated as the full budget and scaled by the share left on the tightest live
+limit. The manual value is in effect only when no live limit reports usage.
+`GET /lanes` shows `effective_headroom` and `headroom_source`. See
+[routing.md](routing.md#headroom-inferred-manual-default).
 
 ## Triggering a manual refresh
 

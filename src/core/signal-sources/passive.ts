@@ -17,6 +17,8 @@ export interface ResponseLike {
   errorType?: string;
   /** An absolute ISO-8601 reset timestamp, if the response exposed one. */
   resetAt?: string | null;
+  /** PANT-2109: resetAt is the no-reset fallback window, not a provider value. */
+  resetAtFallback?: boolean;
   message?: string;
   /** A verdict the caller already classified (e.g. a reported route outcome
    * run through error-parser). When set it wins over the errorType /
@@ -34,6 +36,8 @@ export interface PassiveSignal {
   reset_at: string | null;
   reason: string | null;
   error_code?: ErrorCode | null;
+  /** PANT-2109: reset_at is the no-reset fallback window, not a provider value. */
+  reset_at_fallback?: boolean;
   limits?: LimitObservation[];
 }
 
@@ -51,6 +55,7 @@ export function observePassiveSignal(response: ResponseLike | null): PassiveSign
       reset_at: response.resetAt ?? null,
       reason: response.message ?? null,
       error_code: response.errorCode ?? null,
+      ...(response.resetAtFallback ? { reset_at_fallback: true } : {}),
       ...(response.limits ? { limits: response.limits } : {}),
     };
   }
