@@ -13,6 +13,10 @@ import path from "node:path";
 import type { CommandRunner } from "./core/scheduler/command-runner.js";
 import { resolveDefaultDbPath } from "./core/state-store.js";
 import { RouteLedger } from "./core/routing/route-ledger.js";
+import { TEST_OPERATOR_TOKEN, useTestOperatorToken } from "../test/helpers/operator-token.js";
+
+// PANT-2108: write routes need the operator token; these tests send a valid one.
+useTestOperatorToken();
 
 function testEnv(): NodeJS.ProcessEnv {
   return {
@@ -26,6 +30,7 @@ function testEnv(): NodeJS.ProcessEnv {
     CODEX_TOKEN: "sk-fake",
     MULTICA_AUTOPILOT_AGENT: "dostal-dev",
     HEIMDALL_DB_PATH: ":memory:",
+    PANTHEON_OPERATOR_TOKEN: TEST_OPERATOR_TOKEN,
   };
 }
 
@@ -750,6 +755,7 @@ function singleClaudeLaneEnv(dbPath?: string): NodeJS.ProcessEnv {
     HEIMDALL_LANE_1_PROVIDER: "claude",
     HEIMDALL_LANE_1_CREDENTIAL_REF: "CLAUDE_TOKEN",
     CLAUDE_TOKEN: "sk-ant-fake",
+    PANTHEON_OPERATOR_TOKEN: TEST_OPERATOR_TOKEN,
     ...(dbPath ? { HEIMDALL_DB_PATH: dbPath } : {}),
   };
 }
