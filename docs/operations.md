@@ -155,6 +155,36 @@ curl -X POST http://localhost:4870/backoff-policy/exponential-ceiling-ms \
 
 Per-provider overrides are also supported (`/backoff-policy/override/:provider`).
 
+### No-reset fallback
+
+When a limit error (429, quota, weekly limit) carries no reset time Heimdall can parse, the lane goes `out_of_credit` for a fallback window instead of a provider-stated reset:
+
+| Consecutive fallback hit | Window (defaults) |
+|---|---|
+| 1st | 1 h (base) |
+| 2nd | 2 h |
+| 3rd | 4 h |
+| 4th | 8 h |
+| 5th | 16 h |
+| 6th and later | 24 h (cap) |
+
+- A hit escalates only after the previous window has run out. Signals inside an active window reuse it.
+- Each window ends in a re-probe, not an automatic flip back to `up`. The scheduler probes the lane when the window ends, and the rotation controller does not restore a fallback window on its own.
+- A successful probe or routed request clears the escalation, so the next fallback starts at the base again.
+- A parsed reset time (body `reset_at`, `anthropic-ratelimit-*-reset`, `retry-after`, Claude limit text such as "resets 7pm") always wins over the fallback and leaves the escalation alone. A session limit with no reset keeps its 5 h window.
+- The level is stored per lane in SQLite (`no_reset_fallback_level:<lane>`, `no_reset_fallback_until:<lane>`) and survives restarts.
+
+Base and cap are backoff-policy settings:
+
+```bash
+curl http://localhost:4870/backoff-policy/no-reset-base-ms   # {"value":3600000}
+curl -X POST http://localhost:4870/backoff-policy/no-reset-cap-ms \
+  -H 'Content-Type: application/json' \
+  -d '{"value":43200000}'
+```
+
+The base must be a positive integer number of ms no larger than the cap. The cap must be at least the base.
+
 ## Health and readiness endpoints
 
 ```bash
