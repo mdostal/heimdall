@@ -108,7 +108,7 @@ curl http://localhost:4870/lanes
 
 ```bash
 # Get a route for a task
-curl -X POST http://localhost:4870/route \
+curl -X POST -H "X-Pantheon-Operator-Token: $PANTHEON_OPERATOR_TOKEN" http://localhost:4870/route \
   -H 'Content-Type: application/json' \
   -d '{"task_id":"smoke-01","task_type":"code"}'
 ```

@@ -62,7 +62,7 @@ Heimdall polls provider status pages. A provider outage will show up here before
 ### Force a manual probe
 
 ```bash
-curl -X POST http://localhost:4870/lanes/my-lane/refresh
+curl -X POST -H "X-Pantheon-Operator-Token: $PANTHEON_OPERATOR_TOKEN" http://localhost:4870/lanes/my-lane/refresh
 ```
 
 The response will include the updated status and, if it's still down, the reason and error code.
@@ -74,14 +74,14 @@ The lane's usage cap was hit. Options:
 1. **Wait for the natural reset** — the cap resets on the provider's billing cycle.
 2. **Set a `reset_at` time** so Heimdall knows when to re-probe:
    ```bash
-   curl -X POST http://localhost:4870/lanes/claude@primary/reset-at \
+   curl -X POST -H "X-Pantheon-Operator-Token: $PANTHEON_OPERATOR_TOKEN" http://localhost:4870/lanes/claude@primary/reset-at \
      -H 'Content-Type: application/json' \
      -d '{"reset_at":"2026-09-28T00:00:00.000Z"}'
    ```
 3. **Add another lane** with a fresh account — Heimdall's rotation controller will pick it up automatically.
 4. **Force override** while you wait:
    ```bash
-   curl -X POST http://localhost:4870/lanes/claude@primary/override \
+   curl -X POST -H "X-Pantheon-Operator-Token: $PANTHEON_OPERATOR_TOKEN" http://localhost:4870/lanes/claude@primary/override \
      -H 'Content-Type: application/json' \
      -d '{"state":"up","reason":"Cap reset confirmed manually"}'
    ```

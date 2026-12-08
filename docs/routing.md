@@ -50,7 +50,7 @@ curl http://localhost:4870/routing-strategy
 # {"strategy":"scored","available":["scored","priority","round-robin","off"]}
 
 # Switch strategy
-curl -X POST http://localhost:4870/routing-strategy \
+curl -X POST -H "X-Pantheon-Operator-Token: $PANTHEON_OPERATOR_TOKEN" http://localhost:4870/routing-strategy \
   -H 'Content-Type: application/json' \
   -d '{"strategy":"priority"}'
 ```
@@ -316,7 +316,7 @@ When no healthy lane is available:
 Feed outcome data back to improve future scoring:
 
 ```bash
-curl -X POST http://localhost:4870/route/dec-abc123/outcome \
+curl -X POST -H "X-Pantheon-Operator-Token: $PANTHEON_OPERATOR_TOKEN" http://localhost:4870/route/dec-abc123/outcome \
   -H 'Content-Type: application/json' \
   -d '{"outcome":"success","actual_cost":1243}'
 ```

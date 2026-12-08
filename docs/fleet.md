@@ -91,7 +91,7 @@ machine at once, and each of them shows the lane's reset time (`reset_at`, or th
 ## The guard's report
 
 ```bash
-curl -X POST http://localhost:4870/fleet/machines/hive/report \
+curl -X POST -H "X-Pantheon-Operator-Token: $PANTHEON_OPERATOR_TOKEN" http://localhost:4870/fleet/machines/hive/report \
   -H 'Content-Type: application/json' \
   -d '{"signals":{"free_mem_pct":41,"mem_pressure":1,"priority_cpu_pct":120,"load1":3.2},
        "workers":{"hive-claude":{"running":2,"online":true}},"reporter":"hive-guard"}'
@@ -135,9 +135,9 @@ keep the declared order. `routing` reports the verdict and lane order that were 
 ## Switching things off
 
 ```bash
-curl -X POST http://localhost:4870/fleet/machines/hive/override \
+curl -X POST -H "X-Pantheon-Operator-Token: $PANTHEON_OPERATOR_TOKEN" http://localhost:4870/fleet/machines/hive/override \
   -H 'Content-Type: application/json' -d '{"state":"off","reason":"hive is rendering all week"}'
-curl -X POST http://localhost:4870/fleet/workers/hive-grok/override \
+curl -X POST -H "X-Pantheon-Operator-Token: $PANTHEON_OPERATOR_TOKEN" http://localhost:4870/fleet/workers/hive-grok/override \
   -H 'Content-Type: application/json' -d '{"state":"auto"}'
 ```
 

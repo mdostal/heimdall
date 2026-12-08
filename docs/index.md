@@ -19,6 +19,7 @@ nav_order: 1
 | [Operations Guide](operations.md) | Production, logging, metrics, autopilot |
 | [Worker Fleet](fleet.md) | Machines, workers, guard reports, spin-up and spin-down |
 | [Troubleshooting](troubleshooting.md) | Common failures, diagnostics |
+| [Security](security.md) | Operator token on write endpoints, who sends it |
 | [Model roles and bake-off](model-roles.md) | Which model runs each role, and the weekly re-evaluation |
 
 ## Background reading

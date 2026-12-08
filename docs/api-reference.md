@@ -21,6 +21,24 @@ Base URL: `http://localhost:4870` (override with `PORT`).
 
 All request/response bodies are JSON. Errors return `{"error":"<message>"}` with an appropriate HTTP status code.
 
+### Authentication
+
+Every write (any `POST`, `PATCH`, `PUT` or `DELETE` below) needs the Pantheon operator token (PANT-2108). Send it as `X-Pantheon-Operator-Token: <token>` or `Authorization: Bearer <token>`. Every `GET` is open.
+
+| Answer | When |
+|---|---|
+| `401 {"error":"operator token required"}` | No token sent. |
+| `401 {"error":"invalid operator token"}` | Wrong token. |
+| `503 {"error":"operator token not configured"}` | Heimdall has no token to compare against (fail closed; see `HEIMDALL_ALLOW_UNAUTHENTICATED_WRITES` for local development). |
+
+```bash
+curl -X POST -H "X-Pantheon-Operator-Token: $PANTHEON_OPERATOR_TOKEN" \
+  -H "Content-Type: application/json" -d '{"strategy":"priority"}' \
+  http://localhost:4870/routing-strategy
+```
+
+Where Heimdall reads the token from, and who sends it: [Security](security.md). The MCP server and the CLI work in-process on the database and need no token.
+
 ### Health
 
 | Method | Path | Description |
