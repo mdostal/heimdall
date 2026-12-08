@@ -12,6 +12,7 @@
 
 import { randomUUID } from "node:crypto";
 import type { Lane } from "../lane-registry.js";
+import { getLaneHeadroom } from "../headroom.js";
 import { resolveDefaultDbPath, type StateStore } from "../state-store.js";
 import { assignExperimentArm } from "../routing/experiment-assigner.js";
 import { PolicyLoader, type CostPreference, type Policy } from "../routing/policy-loader.js";
@@ -50,11 +51,14 @@ export interface ScoredStrategyOptions {
 // precedence manual_override already establishes elsewhere in this
 // codebase. null (unset) falls through to lane.headroom/lane.cost_tier,
 // byte-identical to pre-hdl-bp-01 behavior.
-function toLaneHealth(lane: Lane, store: StateStore): LaneHealth {
+// PANT-2107: headroom is now the effective value from getLaneHeadroom() —
+// inferred from provider-reported limits when any live limit reports usage,
+// else the manual-or-default value above.
+function toLaneHealth(lane: Lane, store: StateStore, now: Date): LaneHealth {
   return {
     lane_id: lane.lane_id,
     provider: lane.provider,
-    headroom: store.getManualHeadroom(lane.lane_id) ?? lane.headroom,
+    headroom: getLaneHeadroom(lane, store, now).effective_headroom,
     cost_tier: store.getManualCostTier(lane.lane_id) ?? lane.cost_tier,
   };
 }
@@ -145,7 +149,8 @@ export class ScoredStrategy implements RoutingStrategy {
     };
 
     const lanesById = new Map(candidates.map((lane) => [lane.lane_id, lane]));
-    const laneHealth = candidates.map((lane) => toLaneHealth(lane, store));
+    const scoredAt = now();
+    const laneHealth = candidates.map((lane) => toLaneHealth(lane, store, scoredAt));
     // hdl-bp-01: the headroom_floor gate below reads laneHealthById (the
     // resolved manual-or-default value), not the raw candidate Lane's
     // env-var-only headroom — otherwise a live manual_headroom edit would

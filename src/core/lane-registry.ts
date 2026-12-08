@@ -101,7 +101,7 @@ export interface Lane extends LaneDeclaration {
 export const CREDENTIAL_RETRY_BASE_MS = 1_000;
 export const CREDENTIAL_RETRY_MAX_MS = 30_000;
 
-const DEFAULT_HEADROOM = 10000;
+export const DEFAULT_HEADROOM = 10000;
 const DEFAULT_COST_TIER: LaneCostTier = "medium";
 const COST_TIERS: readonly LaneCostTier[] = ["low", "medium", "high"];
 
