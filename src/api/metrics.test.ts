@@ -23,7 +23,7 @@ test("hdl-ot-03: renderMetrics output is well-formed Prometheus text exposition 
   const sensing = new SensingMetrics();
   sensing.recordProbe({ lane: "claude@x", provider: "claude", source: "active_probe", result: "up", errorCode: "none", durationSeconds: 0.0000001 });
   sensing.recordStatusTransition("claude@x", "none", "up");
-  sensing.recordSchedulerStartFailure("claude@x", "multica_autopilot", new Error("bad cron"));
+  sensing.recordSchedulerStartFailure("claude@x", "in_process", new Error("no adapters"));
   store.recordStatus({ lane_id: "claude@x", status: "up", reset_at: null, reason: null, signal_source: "active_probe", observed_at: new Date().toISOString() });
 
   const body = renderMetrics(registry, store, sensing);

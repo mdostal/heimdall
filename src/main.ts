@@ -2,9 +2,7 @@
 // lane-health-status, hdl-scheduler, and hdl-actuation epics into one
 // running Heimdall: lane registry + state store + Argus telemetry + per-lane
 // InProcessScheduler (probes never-probed lanes at startup, fine ~5s while suspect, periodic
-// while healthy) + an opt-in per-lane MulticaAutopilotScheduler (only when
-// MULTICA_AUTOPILOT_AGENT is set — PANT-753) + a lane.status_changed
-// subscription (PANT-827) that calls ControlAdapter.reconcile() once per
+// while healthy) + a lane.status_changed subscription (PANT-827) that calls ControlAdapter.reconcile() once per
 // real transition — StubControlAdapter for every lane, unconditionally.
 //
 // hdl-msh-01: Heimdall no longer actuates Multica directly (heimdall#83 —
@@ -13,8 +11,11 @@
 // report lane health (GET /lanes) so a downstream actuator (Pantheon's own
 // facade) can build the real lever against Multica's real constraints.
 //
+// Lanes are probed in-process only (PANT-2106; see docs/decisions/
+// DEC-hdl-scheduler-backend.md).
+//
 // Composition is factored into composeService() specifically so tests can
-// inject a mock CommandRunner/fetchImpl and inspect every piece without
+// inject a mock fetchImpl and inspect every piece without
 // touching a real Argus connection or binding a real port.
 
 import { buildLaneRegistry, createHttpServer, endEventStreams, type RefreshLaneFn } from "./api/http-server.js";
@@ -37,9 +38,7 @@ import {
 import { ArgusClient, startArgusSdk, type ArgusEmitter } from "./core/telemetry/argus-client.js";
 import { LocalTelemetryRecorder } from "./core/telemetry/local-recorder.js";
 import { CompositeTelemetryEmitter } from "./core/telemetry/composite-emitter.js";
-import { MulticaAutopilotScheduler } from "./core/scheduler/multica-autopilot-scheduler.js";
 import { InProcessScheduler } from "./core/scheduler/in-process-scheduler.js";
-import type { CommandRunner } from "./core/scheduler/command-runner.js";
 import { StaticLaneAgentResolver, type LaneAgentResolver } from "./core/actuation/lane-agent-resolver.js";
 import { StubControlAdapter, type ControlAdapter } from "./core/actuation/control-adapter.js";
 import { RotationController, ProviderScopedLaneRegistry } from "./core/rotation-controller.js";
@@ -65,13 +64,11 @@ const PROVIDER_ADAPTERS: Record<string, () => ProviderAdapters> = {
   ollama: ollamaAdapters,
 };
 
-const DEFAULT_AUTOPILOT_CRON = "*/1 * * * *";
 const SHUTDOWN_GRACE_MS = 10_000;
 
 export interface ComposeServiceOptions {
   port?: number;
   env?: NodeJS.ProcessEnv;
-  commandRunner?: CommandRunner;
   fetchImpl?: typeof fetch;
   argus?: ArgusEmitter;
   /** Test-only: skip actually binding the HTTP server to a port. */
@@ -84,7 +81,6 @@ export interface ComposedService {
   httpServer: Server;
   store: StateStore;
   pipelines: Map<string, LanePipeline>;
-  multicaSchedulers: MulticaAutopilotScheduler[];
   inProcessSchedulers: InProcessScheduler[];
   controlAdapters: Map<string, ControlAdapter>;
   /** hdl-rr-04 — keyed by provider, only present for providers with 2+ credentialed lanes (nothing to rotate between otherwise). */
@@ -155,16 +151,8 @@ export function composeService(options: ComposeServiceOptions = {}): ComposedSer
   const sharedStubControlAdapter = new StubControlAdapter();
   const controlAdapters = new Map<string, ControlAdapter>();
 
-  const autopilotAgent = env.MULTICA_AUTOPILOT_AGENT || undefined;
-  if (!autopilotAgent) {
-    console.log(
-      "[main] MULTICA_AUTOPILOT_AGENT not set — Multica-autopilot scheduling disabled; lanes are probed in-process only.",
-    );
-  }
-
   const sensing = new SensingMetrics();
   const pipelines = new Map<string, LanePipeline>();
-  const multicaSchedulers: MulticaAutopilotScheduler[] = [];
   const inProcessSchedulers: InProcessScheduler[] = [];
 
   for (const lane of registry.list()) {
@@ -203,35 +191,6 @@ export function composeService(options: ComposeServiceOptions = {}): ComposedSer
     );
     pipelines.set(lane.lane_id, pipeline);
 
-    // PANT-753 (heimdall#103): Multica-autopilot scheduling is OPT-IN, enabled
-    // only when MULTICA_AUTOPILOT_AGENT is configured. An autopilot trigger
-    // dispatches a full agent (LLM) session, so scheduling health probes that
-    // way spends subscription quota on health checks. Without it, every lane
-    // is still probed by its InProcessScheduler below (first probe at startup)
-    // — a missing autopilot config never leaves a lane unprobed/"down".
-    if (autopilotAgent) {
-      const multicaScheduler = new MulticaAutopilotScheduler({
-        lane,
-        cron: env.HEIMDALL_AUTOPILOT_CRON ?? DEFAULT_AUTOPILOT_CRON,
-        description:
-          `Trigger a Heimdall lane refresh by sending: ` +
-          `POST http://localhost:${port}/lanes/${encodeURIComponent(lane.lane_id)}/refresh`,
-        agent: autopilotAgent,
-        commandRunner: options.commandRunner,
-        argus,
-      });
-      try {
-        multicaScheduler.start();
-      } catch (err) {
-        // Per-lane failure isolation (REQ-07 precedent): one lane's bad config
-        // (e.g. an invalid HEIMDALL_AUTOPILOT_CRON) must not prevent every
-        // other lane's scheduling from starting.
-        console.error(`[main] failed to start MulticaAutopilotScheduler for lane ${lane.lane_id}:`, err);
-        sensing.recordSchedulerStartFailure(lane.lane_id, "multica_autopilot", err);
-      }
-      multicaSchedulers.push(multicaScheduler);
-    }
-
     // A lane with no recorded status reads as the StateStore's "down"
     // fallback until probed — probe it right away rather than a full
     // interval later, so a fresh start never reports every lane down.
@@ -245,7 +204,8 @@ export function composeService(options: ComposeServiceOptions = {}): ComposedSer
     try {
       inProcessScheduler.start();
     } catch (err) {
-      // Same per-lane isolation as the autopilot scheduler above.
+      // Per-lane failure isolation (REQ-07 precedent): one lane's bad config
+      // must not prevent every other lane's scheduling from starting.
       console.error(`[main] failed to start InProcessScheduler for lane ${lane.lane_id}:`, err);
       sensing.recordSchedulerStartFailure(lane.lane_id, "in_process", err);
     }
@@ -340,7 +300,6 @@ export function composeService(options: ComposeServiceOptions = {}): ComposedSer
     httpServer,
     store,
     pipelines,
-    multicaSchedulers,
     inProcessSchedulers,
     controlAdapters,
     rotationControllers,
@@ -379,7 +338,6 @@ export function composeService(options: ComposeServiceOptions = {}): ComposedSer
 
   function stopBackgroundWork(): void {
     stopReconcileSubscription();
-    for (const s of multicaSchedulers) s.stop();
     for (const s of inProcessSchedulers) s.stop();
     for (const job of backgroundJobs) job.stop();
     stopPremiumAlerts();

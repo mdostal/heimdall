@@ -55,7 +55,7 @@ export const BAKEOFF_TRIGGER_WINDOW_MS = 24 * 60 * 60 * 1000;
  *
  * One provider/lane's fetch failure never aborts the rest of the refresh —
  * per-lane failure isolation, same posture as LanePipeline/
- * MulticaAutopilotScheduler elsewhere in this codebase.
+ * InProcessScheduler elsewhere in this codebase.
  */
 export async function refreshModelCatalog(
   store: StateStore,
