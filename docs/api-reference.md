@@ -240,6 +240,11 @@ Heimdall only decides and reports; the guard and the dispatcher apply it. See [W
 }
 ```
 
+The answer names the decision (`decision_id`, `chosen_lane`, `verdict`, `rationale`, ...) and
+what to dispatch with: `model`, `provider` (the chosen lane's declared provider) and `cli` (the
+agent CLI for that provider: `claude`, `codex`, or `opencode` for gemini, grok, openrouter and
+opencode; `null` for an unknown provider). All three are `null` when no lane was chosen.
+
 #### `POST /route/:id/outcome` request body
 
 ```json

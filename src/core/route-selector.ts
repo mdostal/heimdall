@@ -534,6 +534,12 @@ export interface RouteResult {
   preferred_model: string | null;
   /** Non-null when `model` is a swap away from `preferred_model`: the limit or toggle that caused it. */
   model_swap: ModelSwap | null;
+  /** PANT-2064 — the chosen lane's declared provider. null with no lane. */
+  provider: string | null;
+  /** PANT-2064 — the agent CLI that drives the chosen lane's provider (PROVIDER_CLI); null with
+   * no lane or a provider no CLI is known for, so a caller falls back explicitly instead of
+   * spawning a guessed binary. */
+  cli: string | null;
   /** heimdall#142 slice 5 — lanes in max-usage mode right now ([] when none). */
   max_usage_lanes: readonly string[];
   /** heimdall#142 slice 5 — true when candidates were narrowed to the max-usage lanes. */
@@ -672,6 +678,7 @@ export function getScoredRoute(
     chosen_level: lane ? (candidateLevels.get(lane.lane_id) ?? null) : null,
     level_withheld: levelWithheld,
     ...routedModel(lane, routing, store, options.now),
+    ...routedCli(lane),
     max_usage_lanes: routing.maxUsageLanes,
     max_usage_preferred: routing.maxUsagePreferred,
   };
@@ -695,6 +702,31 @@ function requestDispatchProbes(registry: LaneRegistry, store: StateStore): void 
     const status = store.getCurrentStatus(lane.lane_id)?.status;
     if (status && DISPATCH_PROBE_STATUSES.includes(status)) requestProbe(lane.lane_id, "dispatch_suspect");
   }
+}
+
+/**
+ * PANT-2064: lane `provider` -> the agent CLI that drives it, so POST /route's answer is
+ * dispatchable on its own. Moved here from Pantheon core's retired route facade
+ * (pantheon-v2 core/api/route.ts), which added it from GET /lanes; the same table Minerva's
+ * src/driver.ts RUNTIME_CLI holds: gemini, grok and openrouter run through opencode.
+ */
+export const PROVIDER_CLI: Readonly<Record<string, string>> = {
+  claude: "claude",
+  codex: "codex",
+  gemini: "opencode",
+  grok: "opencode",
+  openrouter: "opencode",
+  opencode: "opencode",
+};
+
+/** The CLI for a lane provider, or null when none is known (case-insensitive). */
+export function cliForProvider(provider: string): string | null {
+  return PROVIDER_CLI[provider.trim().toLowerCase()] ?? null;
+}
+
+function routedCli(lane: Lane | null): Pick<RouteResult, "provider" | "cli"> {
+  const provider = lane?.provider.trim() || null;
+  return { provider, cli: provider ? cliForProvider(provider) : null };
 }
 
 function routedModel(
