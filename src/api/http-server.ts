@@ -9,7 +9,8 @@ import { createServer, type IncomingMessage, type Server, type ServerResponse } 
 import { EnvCredentialSource, resolveCredential, type CredentialSource } from "../core/credential-source.js";
 import { createMulticaHealthRefresh, MULTICA_HEALTH_INTERVAL_MS } from "../core/multica-runtime-health.js";
 import { PantheonSecretCredentialSource } from "../core/pantheon-secret-credential-source.js";
-import { loadLaneDeclarations, LaneRegistry, type CredentialState, type LaneCostTier, type LaneDeclaration } from "../core/lane-registry.js";
+import { DEFAULT_HEADROOM, loadLaneDeclarations, LaneRegistry, type CredentialState, type LaneCostTier, type LaneDeclaration } from "../core/lane-registry.js";
+import { getLaneHeadroom, type HeadroomSource, type LaneHeadroom } from "../core/headroom.js";
 import {
   getModelSwapsReport,
   getRouteVerdict,
@@ -214,6 +215,16 @@ export interface LaneStatusWithOverride extends LaneStatus {
   /** hdl-bp-01 — live-editable per-lane scoring inputs, same "null means
    * unset, env-var default decides" shape as manual_reset_at above. */
   manual_headroom: number | null;
+  /** PANT-2107 — the headroom route scoring uses, and where it came from:
+   * `inferred` from provider-reported limits (configured budget scaled by the
+   * share left on the tightest live limit), else `manual`, else `default`
+   * (HEIMDALL_LANE_<N>_HEADROOM or 10000). `inferred_headroom` is null when
+   * no live limit reports usage; nothing is ever estimated. */
+  effective_headroom: number;
+  headroom_source: HeadroomSource;
+  inferred_headroom: number | null;
+  configured_headroom: number;
+  headroom_inferred_from: LaneHeadroom["inferred_from"];
   manual_cost_tier: LaneCostTier | null;
   /** hdl-msh-02 — which Multica agent(s) this lane's status corresponds to
    * (HEIMDALL_LANE_<N>_MULTICA_AGENT_IDS), so a downstream actuator (e.g.
@@ -761,6 +772,16 @@ export function getLaneStatuses(
   return store.getAllCurrentStatuses().map((status) => {
     const declared = registry.get(status.lane_id);
     const override = store.getManualOverride(status.lane_id);
+    const limits = limitsByLane.get(status.lane_id) ?? [];
+    const headroom = getLaneHeadroom(
+      {
+        lane_id: status.lane_id,
+        headroom: declared?.headroom ?? DEFAULT_HEADROOM,
+      },
+      store,
+      now,
+      limits,
+    );
     return {
       ...status,
       manual_override: override,
@@ -773,7 +794,12 @@ export function getLaneStatuses(
       model: declared?.model ?? status.provider,
       credential_ref: declared?.credential_ref ?? "",
       priority: declared?.priority ?? null,
-      manual_headroom: store.getManualHeadroom(status.lane_id),
+      manual_headroom: headroom.manual_headroom,
+      effective_headroom: headroom.effective_headroom,
+      headroom_source: headroom.headroom_source,
+      inferred_headroom: headroom.inferred_headroom,
+      configured_headroom: headroom.configured_headroom,
+      headroom_inferred_from: headroom.inferred_from,
       manual_cost_tier: store.getManualCostTier(status.lane_id),
       multica_agent_ids: declared?.multica_agent_ids ?? resolver?.resolve(status.lane_id) ?? [],
       ...(declared?.source === "multica" ? {
@@ -781,7 +807,7 @@ export function getLaneStatuses(
         multica_runtime_id: declared.multica_runtime_id,
       } : {}),
       ...getLaneSignal(store, status.lane_id, { now }),
-      limits: limitsByLane.get(status.lane_id) ?? [],
+      limits,
       models: declared ? getLaneModels(declared, store, now) : [],
       max_usage: getMaxUsageStatus(store, status.lane_id, now),
     };

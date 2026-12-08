@@ -10,6 +10,7 @@
 // No estimates: every number is either observed or the string "unknown".
 
 import { Fleet, getFleetLanes, renderFleetText, type FleetView } from "./fleet.js";
+import { getLaneHeadroom, type LaneHeadroom } from "./headroom.js";
 import type { LaneRegistry } from "./lane-registry.js";
 import { getLaneModels } from "./lane-models.js";
 import { getMaxUsageStatus } from "./max-usage.js";
@@ -53,6 +54,8 @@ export interface StatusAccount {
   status: string;
   manual_override: string | null;
   limits: StatusLimit[];
+  /** PANT-2107 — inferred, manual and effective headroom, and which one scoring uses. */
+  headroom: LaneHeadroom;
   models: StatusModel[];
   mode: {
     max_usage: boolean;
@@ -91,13 +94,14 @@ export function getStatusView(registry: LaneRegistry, store: StateStore, options
 
   const accounts = registry.list().map((lane): StatusAccount => {
     const mode = getMaxUsageStatus(store, lane.lane_id, now);
+    const limits = store.getLimits(lane.lane_id, now);
     return {
       lane_id: lane.lane_id,
       provider: lane.provider,
       model: lane.model,
       status: store.getCurrentStatus(lane.lane_id)?.status ?? UNKNOWN,
       manual_override: store.getManualOverride(lane.lane_id),
-      limits: store.getLimits(lane.lane_id, now).map((limit) => ({
+      limits: limits.map((limit) => ({
         kind: limit.kind,
         scope: limit.scope,
         model: limit.model,
@@ -108,6 +112,7 @@ export function getStatusView(registry: LaneRegistry, store: StateStore, options
         source: limit.source,
         observed_at: limit.observed_at,
       })),
+      headroom: getLaneHeadroom(lane, store, now, limits),
       models: getLaneModels(lane, store, now).map((model) => {
         const { level, source } = resolveLevel(policy, lane, model.model_id);
         return {
@@ -160,6 +165,7 @@ export function renderStatusText(view: StatusView): string {
     lines.push("", `${account.lane_id} (${account.provider}) status ${account.status}${account.manual_override ? `, forced ${account.manual_override}` : ""}`);
     lines.push(`  mode: max usage ${account.mode.max_usage ? `on until ${account.mode.until}${account.mode.effective ? "" : ` (not effective: ${account.mode.ineffective_reason})`}` : "off"}`);
     if (account.current_swap) lines.push(`  swapped: ${account.current_swap.preferred_model} -> ${account.current_swap.model} since ${account.current_swap.swapped_at}`);
+    lines.push(`  headroom: ${describeHeadroom(account.headroom)}`);
     lines.push("  limits:");
     if (account.limits.length === 0) lines.push("    none reported");
     for (const limit of account.limits) {
@@ -177,4 +183,14 @@ export function renderStatusText(view: StatusView): string {
   for (const swap of view.last_swaps) lines.push(`  ${swap.recordedAt} ${swap.laneId}: ${swap.event} ${swap.fromModel} -> ${swap.toModel}`);
   lines.push("", renderFleetText(view.fleet));
   return lines.join("\n");
+}
+
+/** One line: the value in effect, its source, and the other value alongside. */
+export function describeHeadroom(headroom: LaneHeadroom): string {
+  const manual = headroom.manual_headroom === null ? "unset" : String(headroom.manual_headroom);
+  const inferred =
+    headroom.inferred_headroom === null || headroom.inferred_from === null
+      ? "none reported"
+      : `${headroom.inferred_headroom} (${headroom.inferred_from.kind} ${headroom.inferred_from.used_percent}% used)`;
+  return `${headroom.effective_headroom} from ${headroom.headroom_source} (inferred ${inferred}; manual ${manual}; configured ${headroom.configured_headroom})`;
 }

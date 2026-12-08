@@ -1866,6 +1866,50 @@ test("hdl-bp-01: POST /lanes/:laneId/headroom sets it and GET /lanes reflects it
   }
 });
 
+test("PANT-2107: GET /lanes shows inferred, manual and effective headroom and which one is in effect", async () => {
+  const registry = registryWithOneConfiguredLane();
+  const store = new StateStore(":memory:");
+  const server = createHttpServer(registry, store);
+  await new Promise<void>((resolve) => server.listen(0, resolve));
+  const { port } = server.address() as AddressInfo;
+
+  try {
+    let lanes = await (await fetch(`http://localhost:${port}/lanes`)).json();
+    assert.equal(lanes[0].headroom_source, "default");
+    assert.equal(lanes[0].effective_headroom, 10000);
+    assert.equal(lanes[0].inferred_headroom, null);
+
+    store.setManualHeadroom("claude@mathew.dostal", 4000);
+    lanes = await (await fetch(`http://localhost:${port}/lanes`)).json();
+    assert.equal(lanes[0].headroom_source, "manual");
+    assert.equal(lanes[0].effective_headroom, 4000);
+
+    const resetsAt = new Date(Date.now() + 3_600_000).toISOString();
+    store.recordLimit(
+      "claude@mathew.dostal",
+      { kind: "weekly_all_models", scope: "account", model: null, state: "available", used_percent: 25, resets_at: resetsAt, reason: null },
+      "active_probe",
+      new Date().toISOString(),
+    );
+    lanes = await (await fetch(`http://localhost:${port}/lanes`)).json();
+    assert.equal(lanes[0].headroom_source, "inferred");
+    assert.equal(lanes[0].manual_headroom, 4000);
+    assert.equal(lanes[0].configured_headroom, 4000);
+    assert.equal(lanes[0].inferred_headroom, 3000);
+    assert.equal(lanes[0].effective_headroom, 3000);
+    assert.deepEqual(lanes[0].headroom_inferred_from, { kind: "weekly_all_models", used_percent: 25, resets_at: resetsAt });
+
+    const status = await (await fetch(`http://localhost:${port}/status`)).json();
+    const account = status.accounts.find((entry: { lane_id: string }) => entry.lane_id === "claude@mathew.dostal");
+    assert.equal(account.headroom.headroom_source, "inferred");
+    assert.equal(account.headroom.effective_headroom, 3000);
+    assert.equal(account.headroom.manual_headroom, 4000);
+  } finally {
+    server.close();
+    store.close();
+  }
+});
+
 test("hdl-bp-01: POST /lanes/:laneId/headroom with headroom: null clears a previously-set value", async () => {
   const registry = registryWithOneConfiguredLane();
   const store = new StateStore(":memory:");
