@@ -10,7 +10,7 @@ import { fileURLToPath } from "node:url";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { resolveDefaultDbPath } from "./core/state-store.js";
+import { resolveDefaultDbPath, StateStore } from "./core/state-store.js";
 import { RouteLedger } from "./core/routing/route-ledger.js";
 
 function testEnv(): NodeJS.ProcessEnv {
@@ -977,5 +977,88 @@ test("PANT-932: started with core-api unreachable, lanes report credential_unava
     service.stopAll();
     coreApi?.kill();
     fs.rmSync(sharedDir, { recursive: true, force: true });
+  }
+});
+
+// --- PANT-2105: event-triggered probes first, timers as the backstop -------
+
+/** A temp DB whose lane already has a recorded status, so composeService() schedules no startup probe and the first tick is a full 5s away. */
+function seededDb(status: "up" | "down", errorCode: "rate_limit" | null): { dbPath: string; cleanup: () => void } {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "heimdall-pant2105-"));
+  const dbPath = path.join(dir, "heimdall.db");
+  const seed = new StateStore(dbPath);
+  seed.upsertLane({ lane_id: "claude@mathew.dostal", provider: "claude", credential_ref: "CLAUDE_TOKEN" });
+  seed.recordStatus({
+    lane_id: "claude@mathew.dostal",
+    status,
+    reset_at: null,
+    reason: "seeded",
+    error_code: errorCode,
+    signal_source: "active_probe",
+    observed_at: new Date().toISOString(),
+  });
+  seed.close();
+  return { dbPath, cleanup: () => fs.rmSync(dir, { recursive: true, force: true }) };
+}
+
+function countingFetch(): { fetchImpl: typeof fetch; probes: () => number } {
+  let probes = 0;
+  const inner = mockFetch();
+  const fetchImpl = (async (url: unknown, init?: unknown) => {
+    if (typeof url === "string" && url.startsWith("https://api.anthropic.com/")) probes += 1;
+    return inner(url as string, init as RequestInit);
+  }) as typeof fetch;
+  return { fetchImpl, probes: () => probes };
+}
+
+test("PANT-2105: a pushed lane status (PATCH /lanes/:id, PANT-185's quota-failure watcher) probes the lane at once, not at the next tick", async () => {
+  const laneId = "claude@mathew.dostal";
+  const db = seededDb("up", null);
+  const { fetchImpl, probes } = countingFetch();
+  const service = composeService({ env: singleClaudeLaneEnv(db.dbPath), fetchImpl, skipHttpListen: true, port: 0 });
+  await new Promise<void>((resolve) => service.httpServer.listen(0, resolve));
+  const { port } = service.httpServer.address() as AddressInfo;
+  try {
+    await new Promise((r) => setTimeout(r, 50));
+    assert.equal(probes(), 0, "recorded status: no startup probe, first tick is 5s away");
+
+    const res = await fetch(`http://localhost:${port}/lanes/${encodeURIComponent(laneId)}`, {
+      method: "PATCH",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ status: "out_of_credit" }),
+    });
+    assert.equal(res.status, 200);
+    // Well inside the 5s tick: only the event can have caused this probe.
+    await waitFor(() => probes() === 1, "event-triggered probe after the status push", 1_500);
+  } finally {
+    service.stopAll();
+    db.cleanup();
+  }
+});
+
+test("PANT-2105: a dispatch (POST /route) while a lane is suspect probes that lane at once, throttled to one probe per base interval", async () => {
+  const laneId = "claude@mathew.dostal";
+  const db = seededDb("down", "rate_limit");
+  const { fetchImpl, probes } = countingFetch();
+  const service = composeService({ env: singleClaudeLaneEnv(db.dbPath), fetchImpl, skipHttpListen: true, port: 0 });
+  await new Promise<void>((resolve) => service.httpServer.listen(0, resolve));
+  const { port } = service.httpServer.address() as AddressInfo;
+  try {
+    await new Promise((r) => setTimeout(r, 50));
+    assert.equal(probes(), 0, "recorded status: no startup probe, first tick is 5s away");
+
+    const first = await routeDecision(port, "task-dispatch-1");
+    assert.equal(first.chosen_lane, null, "the down lane is not routable yet");
+    await waitFor(() => probes() === 1, "dispatch-triggered probe", 1_500);
+    // mockFetch answers 200; corroboration needs a second agreeing probe before the lane flips back.
+    await waitFor(() => service.store.getCurrentStatus(laneId)?.signal_source === "active_probe" && service.store.getCurrentStatus(laneId)?.reason !== "seeded", "probe result recorded", 1_500);
+
+    // A second dispatch inside the base interval is throttled: no extra probe.
+    await routeDecision(port, "task-dispatch-2");
+    await new Promise((r) => setTimeout(r, 100));
+    assert.equal(probes(), 1, "dispatch probes are throttled to one per base interval");
+  } finally {
+    service.stopAll();
+    db.cleanup();
   }
 });

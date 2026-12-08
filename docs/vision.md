@@ -68,6 +68,17 @@ harness's own finding is that a scheduler ticking slower than ~5s risks missing
 the 2-tick corroboration window. Backing this off further trades away a shipped,
 tested guarantee and isn't a routine tuning pass (see "Goals" below).
 
+**Event-triggered probes first; timers are the declared backstop.** Heimdall
+doesn't poll for status changes ("nothing polls", PANT-827). The probe timers
+above are the one sanctioned exception, because providers can't push their own
+health. Even so, events come first. A reported route outcome, a pushed lane
+status (`PATCH /lanes/:id`, e.g. the Multica quota-failure watcher), or a
+dispatch that hits a suspect lane probes that lane at once, without waiting
+for a timer tick. The timers stay as the backstop that keeps the 10-second SLA
+when no event arrives. Dispatch probes are throttled to one per ~5s and respect
+the auth_failed and reset_at deferrals. See
+`docs/decisions/DEC-hdl-event-triggered-probes.md` (PANT-828 Q1, PANT-2105).
+
 **Actuation — status-only, by design.** Heimdall senses and reports; it no
 longer actuates Multica directly. Multica's real API has no lever that can
 stop new dispatch to an agent without cancelling its in-flight work (see

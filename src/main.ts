@@ -53,6 +53,7 @@ import { resolveReadinessStalenessMs } from "./api/readiness.js";
 import { closeRouteLedgers, onRouteOutcome, useRouteLedgerPath } from "./core/route-selector.js";
 import { installPremiumAlerts } from "./core/premium-alerts.js";
 import { RouteOutcomeTracker, routeOutcomeToPassiveResponse } from "./core/signal-sources/route-outcome.js";
+import { onProbeTrigger, requestProbe } from "./core/probe-triggers.js";
 
 const PROVIDER_ADAPTERS: Record<string, () => ProviderAdapters> = {
   claude: claudeAdapters,
@@ -154,6 +155,7 @@ export function composeService(options: ComposeServiceOptions = {}): ComposedSer
   const sensing = new SensingMetrics();
   const pipelines = new Map<string, LanePipeline>();
   const inProcessSchedulers: InProcessScheduler[] = [];
+  const schedulersByLane = new Map<string, InProcessScheduler>();
 
   for (const lane of registry.list()) {
     store.upsertLane({
@@ -210,6 +212,7 @@ export function composeService(options: ComposeServiceOptions = {}): ComposedSer
       sensing.recordSchedulerStartFailure(lane.lane_id, "in_process", err);
     }
     inProcessSchedulers.push(inProcessScheduler);
+    schedulersByLane.set(lane.lane_id, inProcessScheduler);
 
     controlAdapters.set(lane.lane_id, sharedStubControlAdapter);
   }
@@ -241,9 +244,22 @@ export function composeService(options: ComposeServiceOptions = {}): ComposedSer
     await pipeline.refresh(lane);
   };
 
+  // PANT-2105 (PANT-828 Q1 option C): event triggers come first. Every event
+  // signal — a route outcome, a pushed status (PANT-185's quota-failure
+  // watcher), a dispatch against a suspect lane — probes the affected lane now
+  // through its InProcessScheduler, whose timers stay on only as the declared
+  // backstop (docs/decisions/DEC-hdl-event-triggered-probes.md).
+  const unsubscribeProbeTriggers = onProbeTrigger(({ laneId, reason }) => {
+    const scheduler = schedulersByLane.get(laneId);
+    if (!scheduler) return;
+    scheduler.probeNow(reason).catch((err) => {
+      console.error(`[main] event-triggered probe (${reason}) failed for lane ${laneId}:`, err);
+    });
+  });
+
   // heimdall#96: close the routing loop. A reported outcome becomes a
   // passive observation of the lane that served the decision, and the lane
-  // is refreshed right away so the outcome decides its status now rather
+  // is probed right away so the outcome decides its status now rather
   // than at the scheduler's next (possibly minutes-away) tick. Corroboration
   // still applies: a single failure outcome only shows `degraded`.
   const unsubscribeRouteOutcomes = onRouteOutcome((event) => {
@@ -251,9 +267,7 @@ export function composeService(options: ComposeServiceOptions = {}): ComposedSer
     const response = routeOutcomeToPassiveResponse(event, new Date());
     if (!response) return;
     routeOutcomes.record(event.laneId, response);
-    refreshLane(event.laneId).catch((err) => {
-      console.error(`[main] refresh after route outcome failed for lane ${event.laneId}:`, err);
-    });
+    requestProbe(event.laneId, "route_outcome");
   });
 
   // hdl-rr-04: rotation is a credential-selection concern orthogonal to
@@ -342,6 +356,7 @@ export function composeService(options: ComposeServiceOptions = {}): ComposedSer
     for (const job of backgroundJobs) job.stop();
     stopPremiumAlerts();
     unsubscribeRouteOutcomes();
+    unsubscribeProbeTriggers();
   }
 }
 
