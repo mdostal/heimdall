@@ -55,6 +55,7 @@ import { refreshModelCatalog, getModelCatalog, getModelFreshness, MODEL_REFRESH_
 import { getModelRole, getModelRoles } from "../core/model-roles.js";
 import { NoHealthyAccountsAvailableError, type RotationController } from "../core/rotation-controller.js";
 import { renderMetrics } from "./metrics.js";
+import { createOperatorTokenGuard, requiresOperatorToken, type OperatorTokenGuard } from "./operator-token.js";
 import { evaluateReadiness, resolveReadinessStalenessMs } from "./readiness.js";
 import type { SensingMetrics } from "../core/telemetry/sensing-metrics.js";
 import type { JsonValue } from "../core/routing/route-ledger.js";
@@ -914,6 +915,8 @@ export function createHttpServer(
   scheduleModelRefresh = false,
   // PANT-1948: the worker fleet (machines, workers, guard reports).
   fleet: Fleet = new Fleet(store),
+  // PANT-2108: the Pantheon operator token on every write (operator-token.ts).
+  operatorToken: OperatorTokenGuard = createOperatorTokenGuard(process.env),
 ): Server {
   const eventStreams = new Set<ServerResponse>();
   const multicaHealthLifetime = new AbortController();
@@ -2040,12 +2043,34 @@ export function createHttpServer(
 
   // heimdall#95: a synchronous throw in any route answers that one request
   // with an error; it never reaches the process as an uncaught exception.
-  const server = createServer((req, res) => {
+  const dispatch = (req: IncomingMessage, res: ServerResponse): void => {
     try {
       handleRequest(req, res);
     } catch (err) {
       sendHandlerError(res, err);
     }
+  };
+  const server = createServer((req, res) => {
+    // PANT-2108: every write (any method but GET/HEAD/OPTIONS) needs the
+    // Pantheon operator token, checked before any route sees the request.
+    if (!requiresOperatorToken(req.method)) {
+      dispatch(req, res);
+      return;
+    }
+    operatorToken.check(req).then(
+      (verdict) => {
+        if (verdict.ok) {
+          dispatch(req, res);
+          return;
+        }
+        const route = `${req.method} ${(req.url ?? "").split("?")[0]}`;
+        console.warn(verdict.problem === "unconfigured"
+          ? `[operator-token] operator token unavailable; rejecting ${route} (503)`
+          : `[operator-token] operator token ${verdict.problem} on ${route} (refused 401)`);
+        json(res, verdict.status, { error: verdict.error });
+      },
+      (err) => sendHandlerError(res, err),
+    );
   });
   server.once("listening", () => {
     checkMulticaHealth();
