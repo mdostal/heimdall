@@ -25,7 +25,7 @@ Lanes are declared as **contiguous numbered triples** starting at 1. Loading sto
 | `HEIMDALL_LANE_<N>_PROVIDER` | Yes | Provider name: `claude`, `codex`, `gemini`, `kimi`, `openrouter`, `ollama`. |
 | `HEIMDALL_LANE_<N>_MODEL` | Yes | Model identifier (e.g. `claude-sonnet`, `gpt-codex`, `gemini-2-pro`). |
 | `HEIMDALL_LANE_<N>_CREDENTIAL_REF` | Yes | Name of *another* env var that holds the actual secret. The indirection keeps secrets out of lane declarations. |
-| `HEIMDALL_LANE_<N>_HEADROOM` | No | Scoring input — estimated remaining token budget. Default: `10000`. |
+| `HEIMDALL_LANE_<N>_HEADROOM` | No | Scoring input — the lane's token budget. Default: `10000`. When the provider reports usage on an account-wide limit, routing scales this by the share left (see `docs/routing.md#headroom-inferred-manual-default`). |
 | `HEIMDALL_LANE_<N>_COST_TIER` | No | `low` \| `medium` \| `high`. Used by the scored strategy. Default: `medium`. |
 | `HEIMDALL_LANE_<N>_PRIORITY` | No | Integer rank for the priority strategy. Lower = higher priority. Unset = treated as last. |
 | `HEIMDALL_LANE_<N>_MODELS` | No | The models this lane can serve, as comma-separated `id[=tier]` entries, e.g. `claude-fable-5-2=premium,claude-opus-5-5=premium`. `tier` is passed through as reported, nothing in Heimdall acts on it yet. Each model gets an operator toggle and a limit-derived `available` (see `docs/api-reference.md#lane-models-heimdall142`). Unset: the lane lists its `MODEL` plus the provider's enabled catalog models. |

@@ -174,13 +174,12 @@ defaults) are done — closed by the `hdl-backoff-policies` epic: a pluggable
 per-provider overridable) replaces the flat cadence, and headroom/cost-tier
 are now live-editable per-lane settings instead of env-var-only.
 
-- **Automatic headroom inference**, explicitly deferred by that same epic as
-  its natural follow-on: whether a cheap, automatic headroom signal (e.g.
-  inferred from recent `out_of_credit` frequency) should feed the
-  now-existing live-editable headroom setting, rather than requiring an
-  operator to set it by hand. Needs an operator call on the actual inference
-  approach, not a routine pass — manual tunability (already shipped) is the
-  real prerequisite for this, not a blocker to it.
+- **Automatic headroom inference: done (PANT-2107).** The operator chose to
+  infer headroom from the limits providers report (PANT-828 Q4, option A,
+  2026-12-08). The configured budget is scaled by the share left on the
+  tightest live account-wide limit, usage from a window whose `resets_at`
+  has passed is ignored, and the manual (or default) value applies wherever
+  the provider reports nothing. See `docs/routing.md#headroom-inferred-manual-default`.
 
 ---
 
