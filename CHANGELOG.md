@@ -24,6 +24,9 @@
 
 ### Removed
 
+- **Orphaned bot handlers and god adapters (PANT-828).** `src/bot/handlers/{plan,stats}.ts` and `src/adapters/{argus,minerva}.ts` (a direct fetch to Argus and a shell-out to the `minerva` CLI) had no importer and went around Pantheon Core. Deleted with their tests.
+- **`scripts/hive-verify.sh` (PANT-828).** Pantheon no longer builds on the hive box. The repo is public, so the `pull_request` trigger in `.github/workflows/ci.yml` is back and GitHub Actions is the merge gate again; `DEC-hdl-local-build-verification` is marked superseded.
+
 - **`heimdall_actuation_results_total`** could never be non-zero. Every lane has used `StubControlAdapter` since hdl-msh-01, and nothing calls `emitActuationResult()`.
 
 ### Changed
