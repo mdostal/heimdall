@@ -2952,6 +2952,36 @@ test("hdl-rof-01: POST /route/:decisionId/outcome closes the loop for a real dec
   }
 });
 
+test("PANT-2064: POST /route names the chosen lane's provider, CLI and model", async () => {
+  const env = { CLAUDE_TOKEN: "secret" };
+  const registry = new LaneRegistry(
+    [{ lane_id: "claude@mathew.dostal", provider: "claude", model: "claude-sonnet", credential_ref: "CLAUDE_TOKEN" }],
+    new EnvCredentialSource(env),
+  );
+  const store = new StateStore(":memory:");
+  store.recordStatus({ lane_id: "claude@mathew.dostal", status: "up", reset_at: null, reason: null, signal_source: "active_probe", observed_at: new Date().toISOString() });
+  const server = createHttpServer(registry, store);
+  await new Promise<void>((resolve) => server.listen(0, resolve));
+  const { port } = server.address() as AddressInfo;
+
+  try {
+    const res = await fetch(`http://localhost:${port}/route`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ task_id: "pant-2064-cli", task_type: "build" }),
+    });
+    assert.equal(res.status, 200);
+    const body = await res.json();
+    assert.equal(body.chosen_lane, "claude@mathew.dostal");
+    assert.equal(body.provider, "claude");
+    assert.equal(body.cli, "claude");
+    assert.equal(body.model, "claude-sonnet");
+  } finally {
+    server.close();
+    store.close();
+  }
+});
+
 test("hdl-rof-01: POST /route/:decisionId/outcome for an unknown decision_id returns 404, never a crash", async () => {
   const registry = registryWithOneConfiguredLane();
   const store = new StateStore(":memory:");
