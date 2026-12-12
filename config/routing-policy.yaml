@@ -110,3 +110,37 @@ experiments:
 # max_usage:
 #   max_hours: 168        # longest expiry the operator may set
 #   prefer_account: true  # false = per-lane swap only, no preference
+#
+# complexity_routing (PANT-2324, per the 2026-12-12 ops decision on PANT-1881,
+# reversible): picks Fable or Opus by work class and request `complexity`
+# (standard | complex, default standard) on POST /route, MCP route_selection
+# and GET /available-route?complexity=. Fable runs planning, review and
+# complex build while its weekly allowance holds; Opus runs standard build
+# and is the fallback when Fable is exhausted, turned off, or ahead of pace.
+# Never below Opus: with neither usable the verdict is `queue` with
+# resets_at. Subscription lanes go ahead of `paid_lanes`. Work classes not
+# listed are routed as before. The response reports `complexity`, `model`,
+# `preferred_model`, `model_swap` (cause limit | model_disabled | pacing |
+# not_served) and `model_selection` (reason and Fable's pace).
+#
+# Pacing: with weekly_model:<fable_model> reporting used_percent and
+# resets_at, Fable is over pace while used_percent exceeds
+# 100 * elapsed^curve_exponent + slack_percent, where elapsed is the share of
+# the window_hours window ending at resets_at that has passed. With either
+# unknown, only an exhausted limit stops Fable.
+#
+# Off until PANT-2327 enables it for Pantheon and Firefly Events.
+complexity_routing:
+  enabled: false
+  fable_model: claude-fable-5-2
+  opus_model: claude-opus-5-5
+  work_classes:
+    planning: { standard: fable, complex: fable }
+    review: { standard: fable, complex: fable }
+    build: { standard: opus, complex: fable }
+  paid_lanes: []
+  pacing:
+    enabled: true
+    window_hours: 168
+    curve_exponent: 1
+    slack_percent: 5

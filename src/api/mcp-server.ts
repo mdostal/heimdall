@@ -43,6 +43,7 @@ import {
   type AddLaneInput,
 } from "./http-server.js";
 import { getActiveRoutingStrategyName, getModelSwapsReport, getRoutingStrategyNames, getScoredRoute, reportRouteOutcome, parseTaskType } from "../core/route-selector.js";
+import { COMPLEXITIES, parseComplexity } from "../core/routing/complexity.js";
 import { refreshModelCatalog, getModelCatalog, setModelEnabled } from "../core/model-catalog.js";
 import { getModelRole, getModelRoles, installModelRoles } from "../core/model-roles.js";
 import { listLaneModels, setLaneModelEnabled } from "../core/lane-models.js";
@@ -248,6 +249,12 @@ export function listLaneToolsDescriptor() {
             description:
               "Work class to judge levels under (e.g. release, code); defaults to task_type. Build, review, release and code work never route below premium; with no premium model available the verdict is queue with resets_at.",
           },
+          complexity: {
+            type: "string" as const,
+            enum: ["standard", "complex"],
+            description:
+              "Task complexity (default standard). Under the policy's complexity_routing, planning, review and complex build prefer Fable while its weekly allowance holds and is within pace; standard build routes Opus; Fable falls back to Opus, never lower.",
+          },
         },
         required: ["task_id", "task_type"],
       },
@@ -402,7 +409,7 @@ export function callModelsSetEnabledTool(store: StateStore, args: unknown) {
 }
 
 export function callRouteSelectionTool(registry: LaneRegistry, store: StateStore, args: unknown) {
-  const input = (args ?? {}) as { task_id?: unknown; task_type?: unknown; estimated_cost?: unknown; work_class?: unknown };
+  const input = (args ?? {}) as { task_id?: unknown; task_type?: unknown; estimated_cost?: unknown; work_class?: unknown; complexity?: unknown };
   const taskId = typeof input.task_id === "string" ? input.task_id : "";
   const taskType = parseTaskType(typeof input.task_type === "string" ? input.task_type : null);
   if (!taskId || !taskType) {
@@ -410,7 +417,9 @@ export function callRouteSelectionTool(registry: LaneRegistry, store: StateStore
   }
   const estimatedCost = typeof input.estimated_cost === "number" ? input.estimated_cost : undefined;
   const workClass = typeof input.work_class === "string" && input.work_class.trim() !== "" ? input.work_class.trim() : undefined;
-  return textResult(getScoredRoute({ task_id: taskId, task_type: taskType, estimated_cost: estimatedCost, work_class: workClass }, registry, store));
+  const complexity = parseComplexity(input.complexity);
+  if (complexity === null) return textResult({ ok: false, error: "invalid_complexity", allowed_complexities: COMPLEXITIES });
+  return textResult(getScoredRoute({ task_id: taskId, task_type: taskType, estimated_cost: estimatedCost, work_class: workClass, complexity }, registry, store));
 }
 
 export function callRouteModelSwapsTool(store: StateStore, args: unknown) {
