@@ -38,3 +38,6 @@ meta_team:
 
 execution:
   default_methodology: classic
+
+task_tracking:
+  adapter: multica
