@@ -29,6 +29,7 @@ import type { LaneLimit } from "./limits.js";
 import { blockingLimits, getLaneModels } from "./lane-models.js";
 import { LEVELS, resolveLevel, type Level, type LevelPolicy } from "./routing/levels.js";
 import type { JsonValue, ModelSwapEventInput } from "./routing/route-ledger.js";
+import type { FablePace } from "./routing/complexity.js";
 
 /** One limit that blocked the preferred model, as reported with a swap. */
 export interface ModelSwapLimit {
@@ -43,8 +44,12 @@ export interface ModelSwapLimit {
 }
 
 export interface ModelSwapCause {
-  /** `limit`: an exhausted limit blocks the preferred model. `model_disabled`: the operator turned it off. */
-  type: "limit" | "model_disabled";
+  /**
+   * `limit`: an exhausted limit blocks the preferred model. `model_disabled`: the operator turned it off.
+   * PANT-2324 (complexity routing only): `pacing`: Fable is ahead of its weekly pace;
+   * `not_served`: the lane doesn't serve the preferred model.
+   */
+  type: "limit" | "model_disabled" | "pacing" | "not_served";
   /** The exhausted limits blocking the preferred model ([] for model_disabled with no limit). */
   limits: ModelSwapLimit[];
   /** For model_disabled: the operator's reason and expiry, when given. */
@@ -52,6 +57,8 @@ export interface ModelSwapCause {
   toggle_until: string | null;
   /** When the preferred model is expected back (every blocking limit reported a reset); else null. */
   preferred_available_at: string | null;
+  /** PANT-2324 — for `pacing`: Fable's allowance against the pace curve. */
+  pace?: FablePace;
 }
 
 export interface ModelSwap {
@@ -138,7 +145,7 @@ export function planLaneModel(
 
 /** The limit kinds (or "model_disabled") a cause names, for one-line text and telemetry labels. */
 export function describeCause(cause: ModelSwapCause): string {
-  if (cause.type === "model_disabled") return "model_disabled";
+  if (cause.type === "model_disabled" || cause.type === "pacing" || cause.type === "not_served") return cause.type;
   return cause.limits.length > 0 ? cause.limits.map((limit) => limit.kind).join(",") : "limit";
 }
 
