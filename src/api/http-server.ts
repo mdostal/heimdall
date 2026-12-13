@@ -11,7 +11,9 @@ import { createMulticaHealthRefresh, MULTICA_HEALTH_INTERVAL_MS } from "../core/
 import { PantheonSecretCredentialSource } from "../core/pantheon-secret-credential-source.js";
 import { DEFAULT_HEADROOM, loadLaneDeclarations, LaneRegistry, type CredentialState, type LaneCostTier, type LaneDeclaration } from "../core/lane-registry.js";
 import { getLaneHeadroom, type HeadroomSource, type LaneHeadroom } from "../core/headroom.js";
+import { MAX_REPORT_DAYS, parseReportDays } from "../core/routing/model-mix-report.js";
 import {
+  getModelMixReport,
   getModelSwapsReport,
   getRouteVerdict,
   getScoredRoute,
@@ -1408,6 +1410,20 @@ export function createHttpServer(
       return;
     }
 
+    // PANT-2325: weekly Fable vs Opus model mix and limit hits from the route ledger.
+    if (req.method === "GET" && (req.url === "/reports/model-mix" || req.url?.startsWith("/reports/model-mix?"))) {
+      const url = new URL(req.url, "http://localhost");
+      const days = parseReportDays(url.searchParams.get("days"));
+      if (days === null) {
+        res.writeHead(400, { "content-type": "application/json" });
+        res.end(JSON.stringify({ error: "invalid_days", message: `days must be an integer from 1 to ${MAX_REPORT_DAYS}` }));
+        return;
+      }
+      res.writeHead(200, { "content-type": "application/json" });
+      res.end(JSON.stringify(getModelMixReport(days)));
+      return;
+    }
+
     if (req.method === "GET" && req.url === "/routing-strategy") {
       res.writeHead(200, { "content-type": "application/json" });
       res.end(
@@ -1733,7 +1749,7 @@ export function createHttpServer(
           writeBodyError(res, body);
           return;
         }
-        const data = body.data as { task_id?: unknown; task_type?: unknown; estimated_cost?: unknown; work_class?: unknown; complexity?: unknown };
+        const data = body.data as { task_id?: unknown; task_type?: unknown; estimated_cost?: unknown; work_class?: unknown; complexity?: unknown; workspace?: unknown };
         const taskId = typeof data.task_id === "string" ? data.task_id : null;
         const taskType = parseTaskType(typeof data.task_type === "string" ? data.task_type : null);
         if (!taskId || !taskType) {
@@ -1756,7 +1772,9 @@ export function createHttpServer(
           res.end(JSON.stringify({ error: "invalid_complexity", allowed_complexities: COMPLEXITIES }));
           return;
         }
-        const result = getScoredRoute({ task_id: taskId, task_type: taskType, estimated_cost: estimatedCost, work_class: workClass, complexity }, registry, store);
+        // PANT-2325: optional workspace label, recorded for the model-mix report.
+        const workspace = typeof data.workspace === "string" ? data.workspace : undefined;
+        const result = getScoredRoute({ task_id: taskId, task_type: taskType, estimated_cost: estimatedCost, work_class: workClass, complexity, workspace }, registry, store);
         res.writeHead(200, { "content-type": "application/json" });
         res.end(JSON.stringify(result));
       });

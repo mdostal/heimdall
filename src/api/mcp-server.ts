@@ -255,6 +255,10 @@ export function listLaneToolsDescriptor() {
             description:
               "Task complexity (default standard). Under the policy's complexity_routing, planning, review and complex build prefer Fable while its weekly allowance holds and is within pace; standard build routes Opus; Fable falls back to Opus, never lower.",
           },
+          workspace: {
+            type: "string" as const,
+            description: "Workspace/board the task belongs to (e.g. pantheon, firefly-events); recorded for the weekly model-mix report (GET /reports/model-mix).",
+          },
         },
         required: ["task_id", "task_type"],
       },
@@ -409,7 +413,7 @@ export function callModelsSetEnabledTool(store: StateStore, args: unknown) {
 }
 
 export function callRouteSelectionTool(registry: LaneRegistry, store: StateStore, args: unknown) {
-  const input = (args ?? {}) as { task_id?: unknown; task_type?: unknown; estimated_cost?: unknown; work_class?: unknown; complexity?: unknown };
+  const input = (args ?? {}) as { task_id?: unknown; task_type?: unknown; estimated_cost?: unknown; work_class?: unknown; complexity?: unknown; workspace?: unknown };
   const taskId = typeof input.task_id === "string" ? input.task_id : "";
   const taskType = parseTaskType(typeof input.task_type === "string" ? input.task_type : null);
   if (!taskId || !taskType) {
@@ -419,7 +423,8 @@ export function callRouteSelectionTool(registry: LaneRegistry, store: StateStore
   const workClass = typeof input.work_class === "string" && input.work_class.trim() !== "" ? input.work_class.trim() : undefined;
   const complexity = parseComplexity(input.complexity);
   if (complexity === null) return textResult({ ok: false, error: "invalid_complexity", allowed_complexities: COMPLEXITIES });
-  return textResult(getScoredRoute({ task_id: taskId, task_type: taskType, estimated_cost: estimatedCost, work_class: workClass, complexity }, registry, store));
+  const workspace = typeof input.workspace === "string" ? input.workspace : undefined;
+  return textResult(getScoredRoute({ task_id: taskId, task_type: taskType, estimated_cost: estimatedCost, work_class: workClass, complexity, workspace }, registry, store));
 }
 
 export function callRouteModelSwapsTool(store: StateStore, args: unknown) {

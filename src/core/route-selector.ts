@@ -27,6 +27,7 @@ import {
   type ComplexityRoutingPolicy,
   type FablePace,
 } from "./routing/complexity.js";
+import { buildModelMixReport, DEFAULT_REPORT_DAYS, reportWindow, type ModelMixReport } from "./routing/model-mix-report.js";
 
 export { TASK_TYPES, type TaskType, parseTaskType };
 
@@ -1063,6 +1064,27 @@ function routedModel(
   const preferred = resolveLaneModel(lane, store, now).model;
   const swap = routing.swaps.get(lane.lane_id) ?? null;
   return { model: swap ? swap.model : preferred, preferred_model: preferred, model_swap: swap };
+}
+
+/**
+ * PANT-2325 — the Fable vs Opus model-mix and limit-hit report over the
+ * `days` before `now`, from the shared route ledger. Models are classified by
+ * the routing policy's complexity_routing ids when the section is present
+ * (enabled or not), else by their names.
+ */
+export function getModelMixReport(days: number = DEFAULT_REPORT_DAYS, now: Date = new Date()): ModelMixReport {
+  const { since, until } = reportWindow(now, days);
+  const rows = scoredStrategyForRouteEndpoint.listModelMixRows(since, until);
+  const policy = loadComplexityModels();
+  return buildModelMixReport(rows, { now, days, fableModel: policy?.fable_model ?? null, opusModel: policy?.opus_model ?? null });
+}
+
+function loadComplexityModels(): { fable_model: string; opus_model: string } | null {
+  try {
+    return PolicyLoader.load(routePolicyPath).complexity_routing ?? null;
+  } catch {
+    return null;
+  }
 }
 
 /** heimdall#142 slice 4 — the most recent swaps and swap-backs from the route ledger, newest first. */
