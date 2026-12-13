@@ -8,7 +8,8 @@ import { buildLaneRegistry, getLaneStatuses } from "./http-server.js";
 import { StateStore, resolveDefaultDbPath } from "../core/state-store.js";
 import type { LaneStatus } from "../core/status-model.js";
 import type { SignalState } from "../core/signal-state.js";
-import { runRouteCommand, runRouteOutcomeCommand } from "../cli/route-command.js";
+import { runReportCommand, runRouteCommand, runRouteOutcomeCommand } from "../cli/route-command.js";
+import { useRouteLedgerPath } from "../core/route-selector.js";
 import { runAgentCommand } from "../cli/agent-command.js";
 import { runBakeoffCommand } from "../cli/bakeoff-command.js";
 import { getStatusView, renderStatusText } from "../core/status-view.js";
@@ -79,6 +80,10 @@ if (isMainModule) {
   try {
     if (command === "route") {
       runRouteCommand(args.slice(1), registry, store);
+    } else if (command === "report") {
+      // PANT-2325: reads the same ledger file the service writes.
+      useRouteLedgerPath(resolveDefaultDbPath());
+      process.exitCode = runReportCommand(args.slice(1));
     } else if (command === "route-outcome") {
       runRouteOutcomeCommand(args.slice(1));
     } else if (command === "agent") {

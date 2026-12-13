@@ -36,6 +36,20 @@ CREATE INDEX IF NOT EXISTS idx_model_swap_events_recorded_at
   ON model_swap_events(recorded_at DESC);
 `;
 
+// PANT-2325: model-selection columns on routing_decisions, added to existing
+// ledgers by migrate(). All nullable: rows recorded before PANT-2325 (or by a
+// surface that doesn't annotate) carry none of them and report as "unknown".
+const MODEL_SELECTION_COLUMNS = [
+  "verdict",
+  "complexity",
+  "work_class",
+  "model",
+  "desired_model",
+  "model_reason",
+  "fallback_type",
+  "workspace",
+] as const;
+
 export type JsonPrimitive = string | number | boolean | null;
 export type JsonValue = JsonPrimitive | JsonValue[] | { [key: string]: JsonValue };
 type JsonObject = { [key: string]: JsonValue };
@@ -91,6 +105,46 @@ export interface RouteDecisionEntry {
   experimentArm: string | null;
   recordedAt: string;
   outcome: RouteOutcomeEntry | null;
+}
+
+/**
+ * PANT-2325: what a decision dispatched and why, written onto its ledger row
+ * after the route is resolved (the scored strategy records the row before
+ * the routed model is known).
+ */
+export interface RouteModelSelectionInput {
+  decisionId: string;
+  /** route | queue | no_route */
+  verdict: string;
+  /** The request's complexity (standard | complex). */
+  complexity: string | null;
+  work_class: string | null;
+  /** The model dispatched; null with no lane. */
+  model: string | null;
+  /** The model the work class preferred at this complexity (or the lane's preferred model). */
+  desired_model: string | null;
+  /** Complexity routing's ModelSelectionReason; null when complexity routing didn't judge the decision. */
+  model_reason: string | null;
+  /** The cause type when `model` is a fallback away from `desired_model` (pacing | limit | model_disabled | not_served); else null. */
+  fallback_type: string | null;
+  /** The workspace/board the caller routed for (e.g. pantheon, firefly-events); null when not given. */
+  workspace: string | null;
+}
+
+/** PANT-2325: one decision as the model-mix report reads it. */
+export interface ModelMixRow {
+  decision_id: string;
+  recorded_at: string;
+  result: RouteDecisionResult;
+  chosen_lane: string | null;
+  verdict: string | null;
+  complexity: string | null;
+  work_class: string | null;
+  model: string | null;
+  desired_model: string | null;
+  model_reason: string | null;
+  fallback_type: string | null;
+  workspace: string | null;
 }
 
 export interface RouteOutcomeEntry {
@@ -238,6 +292,54 @@ export class RouteLedger {
     // heimdall#96 also relies on this: the ledger now shares StateStore's DB file.
     this.now = normalized.now ?? (() => new Date());
     this.db.exec(SCHEMA);
+    this.migrate();
+  }
+
+  /** PANT-2325: adds the model-selection columns to a ledger created before them. */
+  private migrate(): void {
+    const existing = new Set(
+      (this.db.prepare(`PRAGMA table_info(routing_decisions)`).all() as Array<{ name: string }>).map((column) => column.name),
+    );
+    for (const column of MODEL_SELECTION_COLUMNS) {
+      if (!existing.has(column)) this.db.exec(`ALTER TABLE routing_decisions ADD COLUMN ${column} TEXT`);
+    }
+  }
+
+  /** PANT-2325: annotates a recorded decision with what it dispatched and why. False for an unknown decision id. */
+  recordModelSelection(input: RouteModelSelectionInput): boolean {
+    const result = this.db
+      .prepare(
+        `UPDATE routing_decisions
+            SET verdict = ?, complexity = ?, work_class = ?, model = ?, desired_model = ?,
+                model_reason = ?, fallback_type = ?, workspace = ?
+          WHERE decision_id = ?`,
+      )
+      .run(
+        input.verdict,
+        input.complexity,
+        input.work_class,
+        input.model,
+        input.desired_model,
+        input.model_reason,
+        input.fallback_type,
+        input.workspace,
+        input.decisionId,
+      );
+    return Number(result.changes) > 0;
+  }
+
+  /** PANT-2325: every decision in [sinceIso, untilIso), oldest first, with its model-selection columns. */
+  listModelMixRows(sinceIso: string, untilIso: string, limit: number = 500_000): ModelMixRow[] {
+    return this.db
+      .prepare(
+        `SELECT decision_id, recorded_at, result, chosen_lane, verdict, complexity, work_class, model,
+                desired_model, model_reason, fallback_type, workspace
+           FROM routing_decisions
+          WHERE recorded_at >= ? AND recorded_at < ?
+          ORDER BY recorded_at ASC
+          LIMIT ?`,
+      )
+      .all(sinceIso, untilIso, limit) as unknown as ModelMixRow[];
   }
 
   recordDecision(decision: RecordRouteDecisionInput): void {

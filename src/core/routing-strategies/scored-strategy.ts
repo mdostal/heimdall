@@ -127,6 +127,16 @@ export class ScoredStrategy implements RoutingStrategy {
     this.getLedger().recordModelSwapEvent(input);
   }
 
+  /** PANT-2325: annotates a decision with its routed model, complexity and fallback reason. */
+  recordModelSelection(input: Parameters<RouteLedger["recordModelSelection"]>[0]): boolean {
+    return this.getLedger().recordModelSelection(input);
+  }
+
+  /** PANT-2325: the decisions the weekly model-mix report aggregates. */
+  listModelMixRows(sinceIso: string, untilIso: string): ReturnType<RouteLedger["listModelMixRows"]> {
+    return this.getLedger().listModelMixRows(sinceIso, untilIso);
+  }
+
   /** heimdall#142 slice 4: the most recent swaps and swap-backs, newest first. */
   listModelSwapEvents(limit?: number): ReturnType<RouteLedger["listModelSwapEvents"]> {
     return this.getLedger().listModelSwapEvents(limit);
