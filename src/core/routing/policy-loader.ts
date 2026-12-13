@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { parseDocument } from "yaml";
 import { TASK_TYPES, type TaskType } from "../task-type.js";
 import { LevelConfigError, validateLevelPolicy, type LevelPolicy } from "./levels.js";
+import { ComplexityConfigError, validateComplexityPolicy, type ComplexityRoutingPolicy } from "./complexity.js";
 
 // HEIMDALL_REPO_ROOT (introduced for the docs viewer, see http-server.ts's
 // docsRepoRoot) takes precedence over cwd for the same reason here: the
@@ -84,6 +85,11 @@ export interface Policy {
    * has a usable premium model.
    */
   max_usage: MaxUsagePolicy;
+  /**
+   * PANT-2324: complexity-aware Fable/Opus selection and Fable pacing, from
+   * the optional `complexity_routing` section. null when absent: off.
+   */
+  complexity_routing: ComplexityRoutingPolicy | null;
 }
 
 export interface MaxUsagePolicy {
@@ -137,7 +143,17 @@ function validatePolicy(value: unknown): Policy {
     levels: validateLevels(policy.levels, policy.work_classes),
     model_swap: validateModelSwap(policy.model_swap),
     max_usage: validateMaxUsage(policy.max_usage),
+    complexity_routing: validateComplexityRouting(policy.complexity_routing),
   };
+}
+
+function validateComplexityRouting(value: unknown): ComplexityRoutingPolicy | null {
+  try {
+    return validateComplexityPolicy(value);
+  } catch (error) {
+    if (error instanceof ComplexityConfigError) throw new PolicyValidationError(error.message);
+    throw error;
+  }
 }
 
 function validateMaxUsage(value: unknown): MaxUsagePolicy {

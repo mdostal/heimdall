@@ -17,8 +17,16 @@ import {
   type Level,
   type LevelPolicy,
 } from "./routing/levels.js";
-import { getModelUsability } from "./lane-models.js";
-import { describeCause, planLaneModel, recordSwapState, type ModelSwap } from "./model-swap.js";
+import { blockingLimits, getLaneModels, getModelUsability } from "./lane-models.js";
+import { describeCause, planLaneModel, recordSwapState, type ModelSwap, type ModelSwapCause } from "./model-swap.js";
+import {
+  DEFAULT_COMPLEXITY,
+  desiredModel,
+  judgeFablePace,
+  type Complexity,
+  type ComplexityRoutingPolicy,
+  type FablePace,
+} from "./routing/complexity.js";
 
 export { TASK_TYPES, type TaskType, parseTaskType };
 
@@ -62,6 +70,33 @@ export interface AvailableRoute {
   max_usage?: true;
   /** heimdall#142 slice 5 — present only when work was steered to max-usage lanes ahead of others. */
   max_usage_preferred?: true;
+  /** PANT-2324 — present only when complexity routing judged this decision. */
+  complexity?: Complexity;
+  model_selection?: ModelSelection;
+}
+
+/**
+ * PANT-2324 — why a complexity-routed decision dispatches the model it does.
+ * - `preferred`: the work class's model for this complexity was usable.
+ * - `fable_over_pace`: Fable was usable but ahead of its weekly pace on every lane serving it.
+ * - `fable_exhausted`: an exhausted limit blocked Fable on every lane serving it.
+ * - `fable_disabled`: the operator turned Fable off on every lane serving it.
+ * - `fable_not_served`: no candidate lane serves Fable.
+ */
+export type ModelSelectionReason = "preferred" | "fable_over_pace" | "fable_exhausted" | "fable_disabled" | "fable_not_served";
+
+export interface ModelSelection {
+  work_class: string;
+  complexity: Complexity;
+  /** The model the work class prefers at this complexity. */
+  desired_model: string;
+  /** The model to dispatch with; null on a queue. */
+  model: string | null;
+  reason: ModelSelectionReason;
+  /** Fable's allowance against the pace curve on the chosen lane (or, with no lane, the first lane serving Fable); null when Fable wasn't considered. */
+  fable_pace: FablePace | null;
+  /** True when the candidates were narrowed to subscription lanes ahead of paid ones. */
+  subscriptions_preferred: boolean;
 }
 
 /** heimdall#142 slice 3 — why the level gate withheld a lane. */
@@ -73,7 +108,9 @@ export type LevelWithheldReason =
   /** The operator turned the routed model off (slice 2 toggle). */
   | "model_disabled"
   /** An exhausted limit blocks the routed model (slice 1 limits). */
-  | "model_unavailable";
+  | "model_unavailable"
+  /** PANT-2324: the lane serves neither the Fable nor the Opus model complexity routing needs. */
+  | "model_not_served";
 
 export interface LevelWithheldLane {
   lane_id: string;
@@ -130,6 +167,8 @@ interface RoutePolicyFilters {
   swap: boolean;
   /** heimdall#142 slice 5 — the policy's max_usage section (defaults when absent). */
   maxUsage: MaxUsagePolicy;
+  /** PANT-2324 — the policy's complexity_routing section when present and enabled. */
+  complexity: ComplexityRoutingPolicy | null;
 }
 let cachedFilters: RoutePolicyFilters | null = null;
 
@@ -144,13 +183,14 @@ let cachedFilters: RoutePolicyFilters | null = null;
 function getRoutePolicyFilters(): RoutePolicyFilters {
   if (cachedFilters) return cachedFilters;
   const path = routePolicyPath ?? DEFAULT_POLICY_PATH;
-  if (!existsSync(path)) return { excluded: new Set(), levels: null, swap: false, maxUsage: { ...DEFAULT_MAX_USAGE_POLICY } };
+  if (!existsSync(path)) return { excluded: new Set(), levels: null, swap: false, maxUsage: { ...DEFAULT_MAX_USAGE_POLICY }, complexity: null };
   const policy = PolicyLoader.load(path);
   cachedFilters = {
     excluded: new Set(policy.excluded_lanes),
     levels: policy.levels,
     swap: policy.model_swap.enabled,
     maxUsage: policy.max_usage,
+    complexity: policy.complexity_routing?.enabled ? policy.complexity_routing : null,
   };
   return cachedFilters;
 }
@@ -204,11 +244,30 @@ interface RoutingCandidates {
   maxUsageLanes: string[];
   /** heimdall#142 slice 5 — true when candidates were narrowed to max-usage lanes (prefer_account). */
   maxUsagePreferred: boolean;
+  /** PANT-2324 — set when complexity routing judged the decision. */
+  complexity: ComplexityOutcome | null;
+}
+
+/** PANT-2324 — what complexity routing decided for one request. */
+interface ComplexityOutcome {
+  complexity: Complexity;
+  work_class: string;
+  desired_model: string;
+  /** The model the remaining candidates dispatch with; null when none can (a queue). */
+  model: string | null;
+  reason: ModelSelectionReason;
+  /** Fable's pace per lane that serves it (candidates only). */
+  fablePace: Map<string, FablePace>;
+  /** Per candidate: the cause to report when `model` isn't `desired_model`. */
+  fallbackCauses: Map<string, ModelSwapCause>;
+  subscriptionsPreferred: boolean;
 }
 
 export interface RouteOptions {
   /** heimdall#142 slice 3 — the work class to judge levels under; defaults to the task type. */
   workClass?: string;
+  /** PANT-2324 — the request's complexity; defaults to standard. */
+  complexity?: Complexity;
   now?: Date;
 }
 
@@ -249,16 +308,18 @@ function getRoutingCandidates(
   // override too — an excluded lane is never a candidate, and a decision
   // with no other candidate is "no route", never a fallback to the excluded
   // lane.
-  const { excluded, levels, swap: swapEnabled, maxUsage: maxUsagePolicy } = getRoutePolicyFilters();
+  const { excluded, levels, swap: swapEnabled, maxUsage: maxUsagePolicy, complexity: complexityPolicy } = getRoutePolicyFilters();
   const notExcluded = eligible.filter((lane) => !excluded.has(lane.lane_id));
   const excludedLanes = eligible.filter((lane) => excluded.has(lane.lane_id)).map((lane) => lane.lane_id);
   if (!levels) {
     // heimdall#142 slice 5: max usage needs levels, like swap; without them
     // routing is exactly as before.
-    return {
+    const routing: RoutingCandidates = {
       candidates: notExcluded, excludedLanes, levelGate: null, levelWithheld: [], candidateLevels: new Map(),
-      queueResetsAt: null, swaps: new Map(), maxUsageLanes: [], maxUsagePreferred: false,
+      queueResetsAt: null, swaps: new Map(), maxUsageLanes: [], maxUsagePreferred: false, complexity: null,
     };
+    if (complexityPolicy) applyComplexityRouting(routing, complexityPolicy, null, null, store, taskType, options, options.now ?? new Date());
+    return routing;
   }
 
   // heimdall#142 slice 3: the level gate, applied last, so like
@@ -338,13 +399,8 @@ function getRoutingCandidates(
     if (swap) swaps.set(lane.lane_id, swap);
   }
 
-  // heimdall#142 slice 5: with prefer_account, work goes to the max-usage
-  // accounts first while any of them has a usable model at an allowed level.
-  // When none does, the other lanes route as if max usage were off.
-  const preferred = maxUsagePolicy.prefer_account ? candidates.filter((lane) => maxUsageLanes.has(lane.lane_id)) : [];
-  const maxUsagePreferred = preferred.length > 0 && preferred.length < candidates.length;
-  return {
-    candidates: maxUsagePreferred ? preferred : candidates,
+  const routing: RoutingCandidates = {
+    candidates,
     excludedLanes,
     levelGate,
     levelWithheld,
@@ -352,8 +408,200 @@ function getRoutingCandidates(
     queueResetsAt,
     swaps,
     maxUsageLanes: [...maxUsageLanes].filter((laneId) => registry.get(laneId) !== undefined).sort(),
-    maxUsagePreferred,
+    maxUsagePreferred: false,
+    complexity: null,
   };
+  // PANT-2324: complexity routing narrows the candidates to the lanes that
+  // can run the chosen model before max usage picks among them.
+  if (complexityPolicy) applyComplexityRouting(routing, complexityPolicy, levels, gate.levels, store, taskType, options, now);
+
+  // heimdall#142 slice 5: with prefer_account, work goes to the max-usage
+  // accounts first while any of them has a usable model at an allowed level.
+  // When none does, the other lanes route as if max usage were off.
+  const preferred = maxUsagePolicy.prefer_account ? routing.candidates.filter((lane) => maxUsageLanes.has(lane.lane_id)) : [];
+  routing.maxUsagePreferred = preferred.length > 0 && preferred.length < routing.candidates.length;
+  if (routing.maxUsagePreferred) routing.candidates = preferred;
+  return routing;
+}
+
+interface LaneModelState {
+  served: boolean;
+  enabled: boolean;
+  available: boolean;
+  available_at: string | null;
+  /** False when levels are configured and the model's level isn't one the work class allows. */
+  levelAllowed: boolean;
+}
+
+/**
+ * PANT-2324 — complexity-aware Fable/Opus selection, applied to the
+ * candidates every other gate already passed. The work class (default: the
+ * task type) and complexity name the desired model. Fable routes only where
+ * it is served, usable, and within its weekly pace; otherwise every lane
+ * that can run Opus is the candidate set, so a spent Fable allowance falls
+ * back to Opus and never below. Subscription lanes go ahead of the policy's
+ * paid_lanes at each step. With neither model runnable the candidates are
+ * empty and the verdict is a queue with the earliest known reset.
+ * A work class the policy doesn't list is left untouched.
+ */
+function applyComplexityRouting(
+  routing: RoutingCandidates,
+  policy: ComplexityRoutingPolicy,
+  levels: LevelPolicy | null,
+  allowed: readonly Level[] | null,
+  store: StateStore,
+  taskType: TaskType,
+  options: RouteOptions,
+  now: Date,
+): void {
+  const workClass = routing.levelGate?.work_class ?? options.workClass ?? taskType;
+  const complexity = options.complexity ?? DEFAULT_COMPLEXITY;
+  const desired = desiredModel(policy, workClass, complexity);
+  if (!desired) return;
+
+  const stateOf = (lane: Lane, model: string): LaneModelState => {
+    const served = getLaneModels(lane, store, now).some((entry) => entry.model_id === model) || resolveLaneModel(lane, store, now).model === model;
+    const usability = getModelUsability(lane, model, store, now);
+    const level = levels ? resolveLevel(levels, lane, model).level : null;
+    return {
+      served,
+      enabled: usability.enabled,
+      available: usability.available,
+      available_at: usability.available_at,
+      levelAllowed: !levels || (level !== null && (allowed ?? []).includes(level)),
+    };
+  };
+  const runnable = (state: LaneModelState): boolean => state.served && state.levelAllowed && state.enabled && state.available;
+  const subscriptionFirst = (lanes: Lane[]): { lanes: Lane[]; preferred: boolean } => {
+    const subscriptions = lanes.filter((lane) => !policy.paid_lanes.includes(lane.lane_id));
+    return subscriptions.length > 0 && subscriptions.length < lanes.length ? { lanes: subscriptions, preferred: true } : { lanes, preferred: false };
+  };
+
+  const fableLanes: Lane[] = [];
+  const opusLanes: Lane[] = [];
+  const fablePace = new Map<string, FablePace>();
+  const fableStates = new Map<string, LaneModelState>();
+  const opusStates = new Map<string, LaneModelState>();
+  for (const lane of routing.candidates) {
+    const opus = stateOf(lane, policy.opus_model);
+    opusStates.set(lane.lane_id, opus);
+    if (runnable(opus)) opusLanes.push(lane);
+    if (desired.choice !== "fable") continue;
+    const fable = stateOf(lane, policy.fable_model);
+    fableStates.set(lane.lane_id, fable);
+    if (!fable.served || !fable.levelAllowed) continue;
+    const limit = store.getLimits(lane.lane_id, now).find((entry) => entry.model === policy.fable_model);
+    const pace = judgeFablePace(limit, policy.pacing, now);
+    fablePace.set(lane.lane_id, pace);
+    if (runnable(fable) && !pace.over_pace) fableLanes.push(lane);
+  }
+
+  let chosen: Lane[];
+  let model: string | null;
+  let reason: ModelSelectionReason;
+  if (desired.choice === "fable" && fableLanes.length > 0) {
+    chosen = fableLanes;
+    model = policy.fable_model;
+    reason = "preferred";
+  } else {
+    chosen = opusLanes;
+    model = opusLanes.length > 0 ? policy.opus_model : null;
+    reason = desired.choice === "opus" ? "preferred" : fableFallbackReason(fableStates, fablePace);
+  }
+
+  const fallbackCauses = new Map<string, ModelSwapCause>();
+  if (model !== null && model !== desired.model) {
+    for (const lane of chosen) fallbackCauses.set(lane.lane_id, fableFallbackCause(lane, fableStates.get(lane.lane_id), fablePace.get(lane.lane_id), policy, store, now));
+  }
+
+  // Lanes that can run neither the chosen model nor any fallback are
+  // reported, like the level gate's withheld lanes, so a queue says why.
+  const chosenIds = new Set(chosen.map((lane) => lane.lane_id));
+  for (const lane of routing.candidates) {
+    if (chosenIds.has(lane.lane_id)) continue;
+    const opus = opusStates.get(lane.lane_id)!;
+    const fable = fableStates.get(lane.lane_id);
+    if (runnable(opus) || (fable && runnable(fable))) continue;
+    const blocked = [opus, ...(fable ? [fable] : [])].filter((state) => state.served && state.levelAllowed);
+    for (const state of blocked) {
+      if (state.enabled && !state.available) noteQueueReset(routing, state.available_at, now);
+    }
+    const reason: LevelWithheldReason = blocked.length === 0 ? "model_not_served" : blocked.some((state) => state.enabled) ? "model_unavailable" : "model_disabled";
+    const availableAt = reason === "model_unavailable" ? (blocked.find((state) => state.enabled && !state.available)?.available_at ?? null) : null;
+    routing.levelWithheld.push({
+      lane_id: lane.lane_id,
+      model: desired.model,
+      level: levels ? resolveLevel(levels, lane, desired.model).level : null,
+      reason,
+      available_at: availableAt,
+    });
+  }
+
+  const ordered = subscriptionFirst(chosen);
+  routing.candidates = ordered.lanes;
+  if (model !== null && levels) {
+    for (const lane of ordered.lanes) {
+      const level = resolveLevel(levels, lane, model).level;
+      if (level !== null) routing.candidateLevels.set(lane.lane_id, level);
+    }
+  }
+  routing.complexity = {
+    complexity,
+    work_class: workClass,
+    desired_model: desired.model,
+    model,
+    reason,
+    fablePace,
+    fallbackCauses,
+    subscriptionsPreferred: ordered.preferred,
+  };
+}
+
+function noteQueueReset(routing: RoutingCandidates, at: string | null, now: Date): void {
+  if (at === null || Date.parse(at) <= now.getTime()) return;
+  if (routing.queueResetsAt === null || Date.parse(at) < Date.parse(routing.queueResetsAt)) routing.queueResetsAt = at;
+}
+
+/** Why no lane routes Fable, most actionable first: pace, then exhausted, then turned off, then not served. */
+function fableFallbackReason(states: Map<string, LaneModelState>, paces: Map<string, FablePace>): ModelSelectionReason {
+  const serving = [...states.entries()].filter(([, state]) => state.served && state.levelAllowed);
+  if (serving.length === 0) return "fable_not_served";
+  if (serving.some(([laneId, state]) => state.enabled && state.available && paces.get(laneId)?.over_pace)) return "fable_over_pace";
+  if (serving.some(([, state]) => state.enabled && !state.available)) return "fable_exhausted";
+  return "fable_disabled";
+}
+
+function fableFallbackCause(
+  lane: Lane,
+  state: LaneModelState | undefined,
+  pace: FablePace | undefined,
+  policy: ComplexityRoutingPolicy,
+  store: StateStore,
+  now: Date,
+): ModelSwapCause {
+  const limits = store.getLimits(lane.lane_id, now);
+  const toSwapLimit = (limit: (typeof limits)[number]) => ({
+    kind: limit.kind,
+    state: limit.state,
+    used_percent: limit.used_percent,
+    resets_at: limit.resets_at,
+    source: limit.source,
+    observed_at: limit.observed_at,
+    reason: limit.reason,
+  });
+  const base = { toggle_reason: null, toggle_until: null };
+  if (!state || !state.served || !state.levelAllowed) {
+    return { type: "not_served", limits: [], ...base, preferred_available_at: null };
+  }
+  if (!state.enabled) {
+    const toggle = store.getLaneModelToggles(lane.lane_id, now).find((entry) => entry.model_id === policy.fable_model);
+    return { type: "model_disabled", limits: [], toggle_reason: toggle?.reason ?? null, toggle_until: toggle?.until ?? null, preferred_available_at: toggle?.until ?? null };
+  }
+  if (!state.available) {
+    return { type: "limit", limits: blockingLimits(policy.fable_model, limits).map(toSwapLimit), ...base, preferred_available_at: state.available_at };
+  }
+  const paced = limits.filter((limit) => limit.model === policy.fable_model).map(toSwapLimit);
+  return { type: "pacing", limits: paced, ...base, preferred_available_at: null, ...(pace ? { pace } : {}) };
 }
 
 function levelContext(routing: RoutingCandidates) {
@@ -396,11 +644,14 @@ export type RouteVerdict =
       excluded_lanes: readonly string[];
       /** heimdall#142 slice 5 — lanes in max-usage mode; present only when any is on. */
       max_usage_lanes?: readonly string[];
+      /** PANT-2324 — present only when complexity routing judged the decision. */
+      complexity?: Complexity;
+      model_selection?: ModelSelection;
     }
   | { verdict: "no_route"; task_type: TaskType };
 
 function isQueue(routing: RoutingCandidates): boolean {
-  return routing.levelGate !== null && routing.candidates.length === 0;
+  return (routing.levelGate !== null || routing.complexity !== null) && routing.candidates.length === 0;
 }
 
 export function getRouteVerdict(
@@ -417,12 +668,13 @@ export function getRouteVerdict(
     return {
       verdict: "queue",
       task_type: taskType,
-      work_class: levelGate!.work_class,
-      allowed_levels: levelGate!.allowed_levels,
+      work_class: levelGate?.work_class ?? routing.complexity!.work_class,
+      allowed_levels: levelGate?.allowed_levels ?? [],
       resets_at: routing.queueResetsAt,
       level_withheld: levelWithheld,
       excluded_lanes: excludedLanes,
       ...(routing.maxUsageLanes.length > 0 ? { max_usage_lanes: routing.maxUsageLanes } : {}),
+      ...(routing.complexity ? { complexity: routing.complexity.complexity, model_selection: modelSelection(routing.complexity, null) } : {}),
     };
   }
 
@@ -453,8 +705,9 @@ function toAvailableRoute(
 ): AvailableRoute {
   const { excludedLanes, levelGate, levelWithheld, candidateLevels } = routing;
   const { model: preferredModel, substituted } = resolveLaneModel(lane, store, now);
-  const swap = routing.swaps.get(lane.lane_id) ?? null;
-  const model = swap ? swap.model : preferredModel;
+  const routed = routedModel(lane, routing, store, now);
+  const swap = routed.model_swap;
+  const model = routed.model!;
   if (substituted) {
     // hdl-ot-02: Heimdall's own local record — this fact previously existed
     // only as the response's model_substituted:true field for whoever
@@ -489,9 +742,10 @@ function toAvailableRoute(
           ...(levelWithheld.length > 0 ? { level_withheld: levelWithheld } : {}),
         }
       : {}),
-    ...(swap ? { preferred_model: swap.preferred_model, model_swap: swap } : {}),
+    ...(swap ? { preferred_model: swap.preferred_model, model_swap: swap } : routing.complexity ? { preferred_model: routed.preferred_model! } : {}),
     ...(routing.maxUsageLanes.includes(lane.lane_id) ? { max_usage: true as const } : {}),
     ...(routing.maxUsagePreferred ? { max_usage_preferred: true as const } : {}),
+    ...(routing.complexity ? { complexity: routing.complexity.complexity, model_selection: modelSelection(routing.complexity, lane.lane_id) } : {}),
   };
 }
 
@@ -505,6 +759,8 @@ export interface RouteRequest {
   estimated_cost?: number;
   /** heimdall#142 slice 3 — the work class to judge levels under; defaults to task_type. */
   work_class?: string;
+  /** PANT-2324 — standard (default) or complex; picks Fable vs Opus under complexity_routing. */
+  complexity?: Complexity;
 }
 
 export interface RouteResult {
@@ -544,6 +800,10 @@ export interface RouteResult {
   max_usage_lanes: readonly string[];
   /** heimdall#142 slice 5 — true when candidates were narrowed to the max-usage lanes. */
   max_usage_preferred: boolean;
+  /** PANT-2324 — the request's complexity (standard when omitted). */
+  complexity: Complexity;
+  /** PANT-2324 — how complexity routing picked `model`; null when the policy doesn't enable it or doesn't cover the work class. */
+  model_selection: ModelSelection | null;
 }
 
 // hdl-rr-03: one module-level ScoredStrategy instance — mirrors
@@ -646,9 +906,10 @@ export function getScoredRoute(
   request: RouteRequest,
   registry: LaneRegistry,
   store: StateStore,
-  options: Omit<RouteOptions, "workClass"> = {},
+  options: Omit<RouteOptions, "workClass" | "complexity"> = {},
 ): RouteResult {
-  const routing = getRoutingCandidates(registry, store, request.task_type, { ...options, workClass: request.work_class });
+  const complexity = request.complexity ?? DEFAULT_COMPLEXITY;
+  const routing = getRoutingCandidates(registry, store, request.task_type, { ...options, workClass: request.work_class, complexity });
   requestDispatchProbes(registry, store);
   const { candidates, excludedLanes, levelGate, levelWithheld, candidateLevels } = routing;
   // The scored strategy still runs on a queue, so the decision (and why no
@@ -673,7 +934,7 @@ export function getScoredRoute(
     excluded_lanes: excludedLanes,
     verdict: lane ? "route" : queued ? "queue" : "no_route",
     resets_at: queued ? routing.queueResetsAt : null,
-    work_class: levelGate?.work_class ?? null,
+    work_class: levelGate?.work_class ?? routing.complexity?.work_class ?? null,
     allowed_levels: levelGate?.allowed_levels ?? null,
     chosen_level: lane ? (candidateLevels.get(lane.lane_id) ?? null) : null,
     level_withheld: levelWithheld,
@@ -681,6 +942,21 @@ export function getScoredRoute(
     ...routedCli(lane),
     max_usage_lanes: routing.maxUsageLanes,
     max_usage_preferred: routing.maxUsagePreferred,
+    complexity,
+    model_selection: routing.complexity ? modelSelection(routing.complexity, lane?.lane_id ?? null) : null,
+  };
+}
+
+function modelSelection(outcome: ComplexityOutcome, laneId: string | null): ModelSelection {
+  const pace = laneId !== null ? outcome.fablePace.get(laneId) : outcome.fablePace.values().next().value;
+  return {
+    work_class: outcome.work_class,
+    complexity: outcome.complexity,
+    desired_model: outcome.desired_model,
+    model: laneId !== null ? outcome.model : null,
+    reason: outcome.reason,
+    fable_pace: pace ?? null,
+    subscriptions_preferred: outcome.subscriptionsPreferred,
   };
 }
 
@@ -736,6 +1012,18 @@ function routedModel(
   now?: Date,
 ): Pick<RouteResult, "model" | "preferred_model" | "model_swap"> {
   if (!lane) return { model: null, preferred_model: null, model_swap: null };
+  const complexity = routing.complexity;
+  if (complexity && complexity.model !== null) {
+    // PANT-2324: the preference is the work class's model for this
+    // complexity, not the lane's configured one; a fallback names its cause.
+    const cause = complexity.fallbackCauses.get(lane.lane_id) ?? null;
+    const level = routing.candidateLevels.get(lane.lane_id) ?? "premium";
+    return {
+      model: complexity.model,
+      preferred_model: complexity.desired_model,
+      model_swap: cause ? { lane_id: lane.lane_id, preferred_model: complexity.desired_model, model: complexity.model, level, cause } : null,
+    };
+  }
   const preferred = resolveLaneModel(lane, store, now).model;
   const swap = routing.swaps.get(lane.lane_id) ?? null;
   return { model: swap ? swap.model : preferred, preferred_model: preferred, model_swap: swap };

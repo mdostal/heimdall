@@ -276,6 +276,63 @@ lane is one account), always time-boxed and off by default.
     prefer_account: true  # false = per-lane swap only, no account preference
   ```
 
+### Complexity routing: Fable and Opus (PANT-2324)
+
+Requests may name a `complexity`: `standard` (the default) or `complex`. With
+the `complexity_routing` section enabled, the work class and complexity pick
+the model:
+
+| Work class | `standard` | `complex` |
+|---|---|---|
+| `planning` | Fable | Fable |
+| `review` | Fable | Fable |
+| `build` | Opus | Fable |
+
+Work classes the section doesn't list route exactly as before.
+
+- **Fable while it's in budget.** Fable is chosen on any lane that serves it,
+  has it enabled, isn't at an exhausted limit and is within weekly pace.
+  Another account's Fable is used before falling back to Opus.
+- **Opus fallback, subscriptions first.** When no lane can run Fable (spent,
+  over pace, disabled or not served), the route uses Opus, preferring lanes
+  not listed in `paid_lanes`. The route carries `preferred_model: <fable>`,
+  `model: <opus>` and a `model_swap` whose `cause.type` is `limit`, `pacing`
+  (with `cause.pace`), `model_disabled` or `not_served`.
+- **Never below Opus.** Lanes that serve neither model are withheld as
+  `model_not_served`. When Opus is spent as well the verdict is `queue` with
+  `resets_at`.
+- **Weekly pacing.** Fable's `weekly_model:<fable>` limit is judged against a
+  curve: `allowed = 100 * elapsed^curve_exponent + slack_percent`, where
+  `elapsed` is the share of the `window_hours` window ending at `resets_at`.
+  Fable is over pace while `used_percent` is above `allowed`. When
+  `used_percent` or `resets_at` is unknown, pacing can't be judged and only an
+  exhausted limit stops Fable.
+- **The answer.** `POST /route`, `GET /available-route` and MCP
+  `heimdall.route_selection` return `complexity`, `model`, `preferred_model`,
+  `model_swap` and `model_selection` (`work_class`, `complexity`,
+  `desired_model`, `model`, `reason`: `preferred` | `fable_over_pace` |
+  `fable_exhausted` | `fable_disabled` | `fable_not_served`, `fable_pace`,
+  `subscriptions_preferred`). An unknown complexity is `400 invalid_complexity`.
+- **Not persisted.** These choices are per request; they don't enter the
+  slice-4 lane swap state, so the next request is judged afresh.
+
+  ```yaml
+  complexity_routing:
+    enabled: false              # shipped off; PANT-2327 turns it on
+    fable_model: claude-fable-5-2
+    opus_model: claude-opus-5-5
+    work_classes:
+      planning: { standard: fable, complex: fable }
+      review:   { standard: fable, complex: fable }
+      build:    { standard: opus,  complex: fable }
+    paid_lanes: []              # lanes billed per use, tried after subscriptions
+    pacing:
+      enabled: true
+      window_hours: 168
+      curve_exponent: 1         # <1 front-loads the week, >1 back-loads it
+      slack_percent: 5
+  ```
+
 ## Requesting a route
 
 ```bash

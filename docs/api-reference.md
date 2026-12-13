@@ -229,6 +229,7 @@ Heimdall only decides and reports; the guard and the dispatcher apply it. See [W
 | `task-type` | Yes | `code` \| `chat` \| `analysis` \| `creative` \| `other` |
 | `task-id` | Yes | Caller-supplied identifier (used for A/B experiment arm assignment). |
 | `estimated-cost` | No | Estimated token cost — informs scored strategy. |
+| `complexity` | No | `standard` (default) \| `complex`. Picks Fable or Opus when `complexity_routing` is on (PANT-2324). |
 
 #### `POST /route` request body
 
@@ -244,6 +245,11 @@ The answer names the decision (`decision_id`, `chosen_lane`, `verdict`, `rationa
 what to dispatch with: `model`, `provider` (the chosen lane's declared provider) and `cli` (the
 agent CLI for that provider: `claude`, `codex`, or `opencode` for gemini, grok, openrouter and
 opencode; `null` for an unknown provider). All three are `null` when no lane was chosen.
+
+Optional `complexity` (`standard` default, or `complex`) feeds complexity routing (PANT-2324,
+see `docs/routing.md#complexity-routing-fable-and-opus-pant-2324`). The answer then also carries
+`complexity`, `preferred_model`, `model_swap` (why Fable was passed over) and `model_selection`.
+An unknown value is `400 { "error": "invalid_complexity", "allowed_complexities": [...] }`.
 
 #### `POST /route/:id/outcome` request body
 
