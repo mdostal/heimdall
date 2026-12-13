@@ -761,6 +761,8 @@ export interface RouteRequest {
   work_class?: string;
   /** PANT-2324 — standard (default) or complex; picks Fable vs Opus under complexity_routing. */
   complexity?: Complexity;
+  /** PANT-2325 — the workspace/board this task belongs to (e.g. pantheon, firefly-events); recorded for the model-mix report. */
+  workspace?: string;
 }
 
 export interface RouteResult {
@@ -924,7 +926,7 @@ export function getScoredRoute(
   });
   const queued = isQueue(routing);
 
-  return {
+  const result: RouteResult = {
     decision_id: detail?.decisionId ?? null,
     chosen_lane: lane?.lane_id ?? null,
     ranked_candidates: detail?.rankedCandidates ?? [],
@@ -945,6 +947,40 @@ export function getScoredRoute(
     complexity,
     model_selection: routing.complexity ? modelSelection(routing.complexity, lane?.lane_id ?? null) : null,
   };
+  if (result.decision_id !== null) recordDecisionModel(result, request.workspace);
+  return result;
+}
+
+/** PANT-2325: workspace labels are free text from callers; keep them short and plain. */
+export function normalizeWorkspace(value: unknown): string | null {
+  if (typeof value !== "string") return null;
+  const trimmed = value.trim().toLowerCase();
+  return trimmed === "" ? null : trimmed.slice(0, 64);
+}
+
+/**
+ * PANT-2325: writes what the decision dispatched (model, complexity, work
+ * class, and the fallback cause when the model isn't the preferred one) onto
+ * its ledger row, for GET /reports/model-mix. Routing is critical-path: a
+ * failed write is logged, never thrown.
+ */
+function recordDecisionModel(result: RouteResult, workspace: string | undefined): void {
+  const selection = result.model_selection;
+  try {
+    scoredStrategyForRouteEndpoint.recordModelSelection({
+      decisionId: result.decision_id!,
+      verdict: result.verdict,
+      complexity: result.complexity,
+      work_class: result.work_class ?? selection?.work_class ?? null,
+      model: result.model,
+      desired_model: selection?.desired_model ?? result.preferred_model,
+      model_reason: selection?.reason ?? null,
+      fallback_type: result.model_swap?.cause.type ?? null,
+      workspace: normalizeWorkspace(workspace),
+    });
+  } catch (error) {
+    console.error(`route: failed to record the model selection for decision ${result.decision_id} in the ledger`, error);
+  }
 }
 
 function modelSelection(outcome: ComplexityOutcome, laneId: string | null): ModelSelection {
