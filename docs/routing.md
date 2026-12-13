@@ -333,6 +333,19 @@ Work classes the section doesn't list route exactly as before.
       slack_percent: 5
   ```
 
+### Weekly model-mix report (PANT-2325)
+
+Every routed, queued or unroutable decision now records in the ledger (`routing_decisions`) its `verdict`, `complexity`, `work_class`, the routed `model`, the `desired_model`, `model_reason` (`preferred`, `fable_over_pace`, `fable_exhausted`, `fable_disabled`, `fable_not_served`), `fallback_type` (`limit`, `pacing`, `model_disabled`, `not_served`) and the caller's `workspace` (optional on `POST /route`, MCP `heimdall.route_selection` and `heimdall route --workspace`). Older ledgers gain the columns on open; their rows count as `unknown`.
+
+`GET /reports/model-mix?days=7` (1 to 90, default 7; anything else is `400 invalid_days`) and `heimdall report model-mix [--days N] [--format table|json]` aggregate the window ending now:
+
+- `totals`, `by_work_class`, `by_complexity`, `by_work_class_complexity`, `by_lane` and `by_workspace`, each with `total`, `fable`, `opus`, `other`, `unknown`, `queued`, `no_route`, `fable_share` and `opus_share` (shares of routed decisions with a known model; `null` when none).
+- `limit_hits`: routed work sent to Opus because Fable's limit was hit (`by_kind.fallback`) plus decisions queued because the wanted model was exhausted (`by_kind.queue`), with `by_model` and timestamped `events`.
+- `pacing_fallbacks`: routed work sent to Opus because Fable was over pace, with timestamped `events`.
+- `fallback_reasons`: counts per `model_reason`.
+
+Counts always cover the whole window; `events` lists are newest first and capped at `event_limit` (200). Model families come from `complexity_routing.fable_model` / `opus_model`, else from the model name.
+
 ## Requesting a route
 
 ```bash
@@ -421,6 +434,9 @@ heimdall route --task-type=code --task-id=my-task-001 [--estimated-cost=1500] [-
 
 # Report an outcome
 heimdall route-outcome --decision-id=dec-abc123 --outcome=success [--actual-cost=1243]
+
+# Weekly Fable vs Opus mix, limit hits and pacing fallbacks
+heimdall report model-mix [--days=7] [--format=table|json]
 ```
 
 ## Writing a custom strategy
