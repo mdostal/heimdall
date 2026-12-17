@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { InProcessScheduler } from "./in-process-scheduler.js";
+import { BILLING_ERROR_BACKOFF_MS } from "./in-process-scheduler.js";
 import { StateStore } from "../state-store.js";
 import type { Lane } from "../lane-registry.js";
 import type { ArgusEmitter } from "../telemetry/argus-client.js";
@@ -903,4 +904,49 @@ test("PANT-2105: a failing event probe is reported through onError and never wed
   assert.equal(await scheduler.probeNow("status_push"), "probed");
   assert.equal(calls, 2);
   store.close();
+});
+
+test("billing_error without reset_at backs off to daily 24h recheck and recovers immediately when probe returns up", async () => {
+  const store = seedStore("out_of_credit", null, "billing_error");
+  let creditsReturned = false;
+  const pipeline = {
+    refresh: async () => {
+      if (creditsReturned) {
+        store.recordStatus({
+          lane_id: LANE.lane_id,
+          provider: LANE.provider,
+          status: "up",
+          reset_at: null,
+          reason: null,
+          error_code: null,
+          signal_source: "active_probe",
+          observed_at: "2026-12-17T00:00:00.000Z",
+        });
+      }
+    },
+  } as unknown as LanePipeline;
+  const scheduled: number[] = [];
+  const scheduler = new InProcessScheduler({
+    lane: LANE,
+    pipeline,
+    store,
+    argus: fakeArgus(),
+    intervalMs: 5_000,
+    setTimeoutImpl: ((_fn: () => void, ms: number) => {
+      scheduled.push(ms);
+      return 1 as unknown as ReturnType<typeof setTimeout>;
+    }) as unknown as typeof setTimeout,
+    clearTimeoutImpl: (() => {}) as unknown as typeof clearTimeout,
+    nowImpl: () => "2026-12-16T00:00:00.000Z",
+  });
+  (scheduler as unknown as { stopped: boolean }).stopped = false;
+  await scheduler.poll();
+  assert.equal(scheduled.at(-1), BILLING_ERROR_BACKOFF_MS);
+  // dispatch_suspect must not spam probes while waiting for the 24h billing recheck
+  assert.equal(await scheduler.probeNow("dispatch_suspect"), "skipped");
+  // Next day: monthly credits renew -> probe flips lane back to up -> cadence returns to normal interval
+  creditsReturned = true;
+  await scheduler.poll();
+  assert.equal(store.getCurrentStatus(LANE.lane_id)?.status, "up");
+  assert.equal(scheduled.at(-1), 5_000);
 });

@@ -290,3 +290,29 @@ test("heimdall#142: an account-wide session limit carries a five_hour limit alon
   assert.equal(result.limits?.[0]?.kind, "five_hour");
   assert.equal(result.limits?.[0]?.scope, "account");
 });
+
+test("Anthropic 400 with credit balance exhausted resolves to out_of_credit / billing_error", async () => {
+  const result = await probeClaudeLane(
+    "sk-ant-fake",
+    fakeFetch(400, {}, {
+      type: "error",
+      error: {
+        type: "invalid_request_error",
+        message: "Your credit balance is too low to access the Anthropic API. Please go to Plans & Billing to upgrade or purchase credits.",
+      },
+    }),
+  );
+  assert.equal(result.status, "out_of_credit");
+  assert.equal(result.error_code, "billing_error");
+  assert.equal(result.reset_at, null);
+  assert.match(result.reason ?? "", /credit balance is too low/i);
+});
+
+test("Anthropic 400 unrelated invalid_request_error stays degraded", async () => {
+  const result = await probeClaudeLane(
+    "sk-ant-fake",
+    fakeFetch(400, {}, { type: "error", error: { type: "invalid_request_error", message: "invalid model" } }),
+  );
+  assert.equal(result.status, "degraded");
+  assert.equal(result.error_code, "unknown");
+});

@@ -194,6 +194,17 @@ async function probeClaudeApiKeyLane(
     return { status: "out_of_credit", reset_at: null, reason: "billing error (402)", error_code: "billing_error" };
   }
 
+  // Anthropic reports zero-credit API keys as HTTP 400 invalid_request_error with
+  // "Your credit balance is too low to access the Anthropic API...". Classify that
+  // as out_of_credit / billing_error so the 24h daily recheck engages instead of
+  // marking the lane degraded/unknown.
+  if (response.status === 400) {
+    const billingReason = await extractAnthropicBillingReason(response);
+    if (billingReason !== null) {
+      return { status: "out_of_credit", reset_at: null, reason: billingReason, error_code: "billing_error" };
+    }
+  }
+
   if (response.status === 429) {
     return await interpretRateLimitResponse(response);
   }
@@ -254,4 +265,17 @@ async function interpretRateLimitResponse(response: Response): Promise<ProbeResu
     error_code: isQuotaCap(signal) ? "quota_exceeded" : "rate_limit",
     limits: signal ? limitsOf(signal) : [],
   };
+}
+
+const ANTHROPIC_BILLING_RE = /credit balance|out of credit|insufficient[_ ]quota|billing/i;
+
+async function extractAnthropicBillingReason(response: Response): Promise<string | null> {
+  try {
+    const body = (await response.json()) as { error?: { message?: unknown } } | null;
+    const msg = typeof body?.error?.message === "string" ? body.error.message.trim() : "";
+    if (msg && ANTHROPIC_BILLING_RE.test(msg)) return msg;
+  } catch {
+    // Non-JSON or empty 400 body — fall through to generic degraded handling.
+  }
+  return null;
 }

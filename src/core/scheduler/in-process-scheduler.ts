@@ -56,6 +56,17 @@ export const HEALTHY_PROBE_INTERVAL_MS = 5 * 60_000;
 // against "notice reasonably soon once an operator does fix it".
 export const AUTH_FAILED_BACKOFF_MS = 5 * 60_000;
 
+// Credit-exhausted API keys (e.g. monthly $200 org Anthropic credit keys) do not
+// include a provider reset_at timestamp. Rather than disabling them permanently
+// or hammering the API every 5 seconds, recheck once every 24 hours and
+// automatically re-enable the lane as soon as monthly credits refresh.
+export const BILLING_ERROR_BACKOFF_MS = 24 * 60 * 60_000;
+
+export function resolveBillingErrorBackoffMs(env: NodeJS.ProcessEnv = process.env): number {
+  const parsed = Number(env.HEIMDALL_BILLING_RECHECK_INTERVAL_MS);
+  return Number.isFinite(parsed) && parsed > 0 ? parsed : BILLING_ERROR_BACKOFF_MS;
+}
+
 // hdl-bp-04: the active BackoffPolicy is resolved fresh from the settings
 // table on every tick (see computeDelayMs below) — per-lane-provider
 // override falling through to the global choice, both settings-driven, so a
@@ -72,6 +83,8 @@ export interface InProcessSchedulerOptions {
   store: StateStore;
   argus: ArgusEmitter;
   intervalMs?: number;
+  /** Daily recheck backoff for billing_error with no reset_at. Defaults to BILLING_ERROR_BACKOFF_MS (24h). */
+  billingErrorBackoffMs?: number;
   /** Delay before the first poll after start(). Defaults to intervalMs.
    * main.ts passes 0 so every lane is probed right at startup instead of
    * sitting on StateStore's "no status recorded yet" (down) fallback. */
@@ -105,6 +118,7 @@ export type ProbeNowResult = "probed" | "queued" | "throttled" | "skipped";
 
 export class InProcessScheduler implements Scheduler {
   private readonly intervalMs: number;
+  private readonly billingErrorBackoffMs: number;
   private readonly setTimeoutImpl: typeof setTimeout;
   private readonly clearTimeoutImpl: typeof clearTimeout;
   private readonly onError: (err: unknown, lane: Lane) => void;
@@ -140,6 +154,7 @@ export class InProcessScheduler implements Scheduler {
 
   constructor(private readonly opts: InProcessSchedulerOptions) {
     this.intervalMs = opts.intervalMs ?? DEFAULT_INTERVAL_MS;
+    this.billingErrorBackoffMs = opts.billingErrorBackoffMs ?? resolveBillingErrorBackoffMs();
     this.setTimeoutImpl = opts.setTimeoutImpl ?? setTimeout;
     this.clearTimeoutImpl = opts.clearTimeoutImpl ?? clearTimeout;
     this.onError = opts.onError ?? ((err) => console.error("[in-process-scheduler] tick failed:", err));
@@ -193,6 +208,7 @@ export class InProcessScheduler implements Scheduler {
         return Math.max(this.intervalMs, resetAtMs - nowMs);
       }
     }
+    if (errorCode === "billing_error") return Math.max(this.intervalMs, this.billingErrorBackoffMs);
     const policies = createBackoffPolicyRegistry();
     const policyName = getBackoffPolicyNameForProvider(this.opts.store, this.opts.lane.provider);
     const policy = policies[policyName] ?? policies[DEFAULT_BACKOFF_POLICY_NAME];
@@ -319,7 +335,7 @@ export class InProcessScheduler implements Scheduler {
     const current = this.opts.store.getCurrentStatus(this.opts.lane.lane_id);
     if (!current || !SUSPECT_STATUSES.includes(current.status)) return false;
     const manualResetAt = this.opts.store.getManualResetAt(this.opts.lane.lane_id);
-    if (manualResetAt === null && current.error_code === "auth_failed") return false;
+    if (manualResetAt === null && (current.error_code === "auth_failed" || current.error_code === "billing_error")) return false;
     const resetAtMs = Date.parse(manualResetAt ?? current.reset_at ?? "");
     if (!Number.isNaN(resetAtMs) && resetAtMs > Date.parse(this.nowImpl())) return false;
     return true;
