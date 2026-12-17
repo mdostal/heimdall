@@ -86,3 +86,33 @@ test("PANT-823: expectedProbeIntervalMs follows the provider's backoff ceiling w
   assert.equal(expectedProbeIntervalMs(store, "claude"), 20 * 60_000);
   store.close();
 });
+
+test("billing_error with no reset_at stays fresh across the 24h daily recheck window", () => {
+  const now = new Date("2026-12-17T00:00:00.000Z");
+  const probed23hAgo = new Date(now.getTime() - 23 * 60 * 60_000).toISOString();
+  assert.equal(
+    computeSignalState({
+      lastProbedAt: probed23hAgo,
+      status: "out_of_credit",
+      resetAt: null,
+      errorCode: "billing_error",
+      expectedIntervalMs: 5 * 60_000,
+      multiplier: 3,
+      now,
+    }),
+    "fresh",
+  );
+  const probed80hAgo = new Date(now.getTime() - 80 * 60 * 60_000).toISOString();
+  assert.equal(
+    computeSignalState({
+      lastProbedAt: probed80hAgo,
+      status: "out_of_credit",
+      resetAt: null,
+      errorCode: "billing_error",
+      expectedIntervalMs: 5 * 60_000,
+      multiplier: 3,
+      now,
+    }),
+    "stale",
+  );
+});

@@ -14,7 +14,7 @@
 
 import type { StateStore } from "./state-store.js";
 import type { LaneStatusValue } from "./status-model.js";
-import { AUTH_FAILED_BACKOFF_MS, DEFAULT_INTERVAL_MS, HEALTHY_PROBE_INTERVAL_MS } from "./scheduler/in-process-scheduler.js";
+import { AUTH_FAILED_BACKOFF_MS, BILLING_ERROR_BACKOFF_MS, DEFAULT_INTERVAL_MS, HEALTHY_PROBE_INTERVAL_MS } from "./scheduler/in-process-scheduler.js";
 import {
   createBackoffPolicyRegistry,
   DEFAULT_BACKOFF_POLICY_NAME,
@@ -74,6 +74,7 @@ export function computeSignalState(input: {
   lastProbedAt: string | null;
   status: LaneStatusValue;
   resetAt: string | null;
+  errorCode?: string | null;
   expectedIntervalMs: number;
   multiplier: number;
   now: Date;
@@ -84,7 +85,11 @@ export function computeSignalState(input: {
   if (!Number.isFinite(lastProbedMs)) return "stale";
   const resetAtMs = input.resetAt !== null && SUSPECT_STATUSES.includes(input.status) ? Date.parse(input.resetAt) : NaN;
   const windowStartMs = Number.isFinite(resetAtMs) ? Math.max(lastProbedMs, resetAtMs) : lastProbedMs;
-  return input.now.getTime() - windowStartMs > input.multiplier * input.expectedIntervalMs ? "stale" : "fresh";
+  const effectiveIntervalMs =
+    input.status === "out_of_credit" && input.errorCode === "billing_error" && !Number.isFinite(resetAtMs)
+      ? Math.max(input.expectedIntervalMs, BILLING_ERROR_BACKOFF_MS)
+      : input.expectedIntervalMs;
+  return input.now.getTime() - windowStartMs > input.multiplier * effectiveIntervalMs ? "stale" : "fresh";
 }
 
 export interface LaneSignal {
@@ -105,6 +110,7 @@ export function getLaneSignal(
       lastProbedAt: current.last_updated,
       status: current.status,
       resetAt: store.getManualResetAt(laneId) ?? current.reset_at,
+      errorCode: current.error_code,
       expectedIntervalMs: expectedProbeIntervalMs(store, current.provider),
       multiplier: opts.multiplier ?? resolveSignalStaleMultiplier(),
       now: opts.now ?? new Date(),
