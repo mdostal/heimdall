@@ -418,10 +418,13 @@ ${FAVICON_LINK}
     .lanes-table td[data-label="Override"]::before { top: 14px; }
     .shell .btn, .shell .panel button, .dialog button, .shell details.manage > summary, .shell .override-controls button, .shell .theme-option { min-height: 44px; }
     .lanes-table td:first-child { font-size: var(--hd-fs-base); }
-    /* Manage sits beside the lane name, so each card's actions start at its top;
-       an open panel takes the full width right under the name. */
+    /* Manage sits beside the lane name and Override right under the status, so
+       each card's actions start at its top; an open Manage panel takes the full
+       width right under the name. */
     .lanes-table tbody tr:not(:has(td[colspan])) { display: flex; flex-wrap: wrap; align-items: center; column-gap: var(--hd-space-3); }
-    .lanes-table tbody tr:not(:has(td[colspan])) > td { order: 2; flex: 1 1 100%; }
+    .lanes-table tbody tr:not(:has(td[colspan])) > td { order: 4; flex: 1 1 100%; }
+    .lanes-table tbody tr:not(:has(td[colspan])) > td[data-label="Status"] { order: 2; }
+    .lanes-table tbody tr:not(:has(td[colspan])) > td[data-label="Override"] { order: 3; }
     .lanes-table tbody tr:not(:has(td[colspan])) > td:first-child { order: 0; flex: 1 1 auto; width: auto; }
     .lanes-table tbody tr:not(:has(td[colspan])) > td:last-child { order: 1; flex: 0 0 auto; width: auto; }
     .lanes-table tbody tr:not(:has(td[colspan])) > td:last-child:has(details[open]) { flex-basis: 100%; }
