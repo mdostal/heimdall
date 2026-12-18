@@ -1,4 +1,4 @@
-# Heimdall
+<p><img src="docs/assets/brand/heimdall-lockup.svg" alt="Heimdall" height="48"></p>
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
 
@@ -230,7 +230,18 @@ npm run mcp
 **Dashboard** — `GET /` (open `http://localhost:4870/` in a browser) serves a
 self-contained live lane-status view: no build step, no framework, no
 external network calls — it's a pure consumer of Heimdall's own HTTP
-endpoints, polled every 5s.
+endpoints, kept current by the `GET /events` stream (with a 5s poll as the
+fallback; the top-bar pill says which is in use).
+
+It has five views, each with its own URL, so reload and deep links work:
+**Lanes** (`/`), **Fleet** (`/dashboard/fleet`), **Models**
+(`/dashboard/models`), **Routing** (`/dashboard/routing`) and **Settings**
+(`/dashboard/settings`). Press <kbd>g</kbd> then the view's first letter to
+switch from the keyboard. The status tiles above the lanes table filter it.
+Themes: Mission Control (default), Match system (follows the OS light/dark
+setting), Harbor Watch and Terminal. All of them meet WCAG AA contrast, and
+the colours come from the design tokens in `src/api/ui/design-tokens.ts`
+(exported to `.pHive/brand/tokens.json`).
 
 - **Routing strategy** — a settings panel to pick the active strategy.
   Selecting `off` is clearly flagged — it means `/available-route` will stop

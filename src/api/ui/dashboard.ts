@@ -79,6 +79,9 @@ ${FAVICON_LINK}
   h2 { font-family: var(--hd-font-display); font-size: var(--hd-fs-base); line-height: 1.3; margin: 0; }
   h3 { font-size: var(--hd-fs-md); margin: var(--hd-space-4) 0 var(--hd-space-2); color: var(--hd-text-muted); font-weight: 600; }
   .page-sub { color: var(--hd-text-muted); margin: var(--hd-space-1) 0 0; max-width: 62ch; }
+  kbd { font-family: var(--hd-font-mono); font-size: 0.85em; padding: 1px 5px; border: 1px solid var(--hd-border-strong); border-bottom-width: 2px; border-radius: 4px; color: var(--hd-text); background: var(--hd-surface-2); }
+  .kbd-hint { font-size: var(--hd-fs-sm); }
+  @media (pointer: coarse) { .kbd-hint { display: none; } }
   .panel {
     background: var(--hd-surface);
     border: 1px solid var(--hd-border);
@@ -150,6 +153,7 @@ ${FAVICON_LINK}
 
   .summary { display: flex; gap: var(--hd-space-3); flex-wrap: wrap; margin-bottom: var(--hd-space-5); }
   .summary-tile {
+    font: inherit; color: var(--hd-text); text-align: left; cursor: pointer;
     display: flex; align-items: center; gap: var(--hd-space-3);
     background: var(--hd-surface); border: 1px solid var(--hd-border); border-radius: calc(var(--hd-radius) * 2);
     padding: var(--hd-space-3) var(--hd-space-4); min-width: 128px; flex: 1 1 128px;
@@ -157,6 +161,12 @@ ${FAVICON_LINK}
   .summary-tile .num { font-size: var(--hd-fs-xl); font-weight: 700; font-variant-numeric: tabular-nums; line-height: 1; }
   .summary-tile .lbl { color: var(--hd-text-muted); font-size: var(--hd-fs-sm); }
   .summary-tile .swatch { width: 10px; height: 10px; border-radius: 50%; flex: none; }
+  .summary-tile[aria-pressed="true"] { border-color: var(--hd-accent); background: var(--hd-accent-soft); }
+  .btn-link, .panel .btn-link[type="button"] { background: none; border: 0; padding: 2px 0; min-height: 0; font: inherit; color: var(--hd-accent); text-decoration: underline; text-underline-offset: 2px; cursor: pointer; }
+  .summary-tile:disabled { opacity: 1; cursor: default; }
+  @media (pointer: coarse) { .panel .btn-link[type="button"] { min-height: 44px; } }
+  .lanes-table td[data-label="Model"] .cell-main { white-space: nowrap; }
+  .filter-note { font-size: var(--hd-fs-sm); color: var(--hd-text-muted); padding: var(--hd-space-3) var(--hd-space-5) var(--hd-space-2); margin: 0; }
   .summary-tile[data-zero="true"] .num { color: var(--hd-text-muted); font-weight: 600; }
   .summary-tile[data-zero="true"] .swatch { background: transparent !important; box-shadow: inset 0 0 0 1.5px var(--hd-border-strong); }
 
@@ -243,7 +253,10 @@ ${FAVICON_LINK}
 
   /* ---------- Fleet Scope: radar + status dots (Mission Control-origin, now universal) ---------- */
   .scope-wrap { display: flex; justify-content: center; margin: var(--hd-space-2) 0; }
-  .scope-svg { width: 100%; max-width: 220px; height: auto; }
+  .scope-svg { width: 100%; max-width: 220px; height: auto; display: block; }
+  .scope-stage { position: relative; width: 100%; max-width: 220px; }
+  .scope-overlay { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+  #fleet-scope-root:empty + .scope-overlay { display: none; }
   .scope-svg .ring, .scope-svg .axis { stroke: var(--hd-border-strong); }
   .scope-svg .center-dot { fill: var(--hd-text-faint); }
   .scope-legend { display: flex; flex-wrap: wrap; gap: 6px 14px; font-size: var(--hd-fs-xs); color: var(--hd-text-muted); justify-content: center; }
@@ -316,6 +329,41 @@ ${FAVICON_LINK}
   .dialog-actions { display: flex; justify-content: flex-end; gap: var(--hd-space-2); margin-top: var(--hd-space-4); }
   .dialog form { margin: 0; }
 
+  /* ---------- Motion (tokens --hd-duration-*, --hd-ease-*) ----------
+     One hero effect per view (the Fleet scope sweep on Lanes); everything
+     else is short state feedback. prefers-reduced-motion removes all of it
+     and leaves the end state. */
+  .btn, .panel button, .dialog button, .override-controls button, .theme-option, .icon-option,
+  .viewnav a, details.manage > summary, .summary-tile, .topbar-link {
+    transition: background-color var(--hd-duration-fast) var(--hd-ease-standard), border-color var(--hd-duration-fast) var(--hd-ease-standard),
+      color var(--hd-duration-fast) var(--hd-ease-standard), transform var(--hd-duration-fast) var(--hd-ease-standard), box-shadow var(--hd-duration-fast) var(--hd-ease-standard);
+  }
+  button:active:not(:disabled), .viewnav a:active { transform: scale(0.97); }
+  .view:not([hidden]) { animation: hd-rise var(--hd-duration-base) var(--hd-ease-standard); }
+  details.manage[open] > .manage-body, details.disclosure[open] > :not(summary) { animation: hd-rise var(--hd-duration-base) var(--hd-ease-standard); }
+  .dialog[open] { animation: hd-pop var(--hd-duration-base) var(--hd-ease-standard); }
+  .dialog[open]::backdrop { animation: hd-fade var(--hd-duration-base) var(--hd-ease-standard); }
+  td.status-changed { animation: hd-flash 1.6s var(--hd-ease-standard); }
+  .badge { transition: background-color var(--hd-duration-slow) var(--hd-ease-standard); }
+  .scope-sweep { transform-origin: 100px 100px; animation: hd-sweep 6s linear infinite; }
+  .scope-paused .scope-sweep { animation-play-state: paused; }
+  .live-pill[data-state="live"] .live-dot { animation: hd-beat 2.4s var(--hd-ease-standard) 3; }
+  ::view-transition-old(root), ::view-transition-new(root) { animation-duration: var(--hd-duration-base); }
+  html.theme-wipe::view-transition-old(root), html.theme-wipe::view-transition-new(root) { animation: none; mix-blend-mode: normal; }
+  @keyframes hd-rise { from { opacity: 0; transform: translateY(6px); } }
+  @keyframes hd-pop { from { opacity: 0; transform: translateY(8px) scale(0.98); } }
+  @keyframes hd-fade { from { opacity: 0; } }
+  @keyframes hd-flash { from { background-color: var(--hd-accent-soft); box-shadow: inset 3px 0 0 var(--hd-accent); } }
+  @keyframes hd-sweep { to { transform: rotate(360deg); } }
+  @keyframes hd-beat { 50% { box-shadow: 0 0 0 6px transparent; } }
+  @media (hover: hover) and (pointer: fine) {
+    .summary-tile:hover { border-color: var(--hd-border-strong); }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after { animation: none !important; transition: none !important; }
+    ::view-transition-group(*), ::view-transition-old(*), ::view-transition-new(*) { animation: none !important; }
+  }
+
   /* ---------- Small screens ---------- */
   @media (pointer: coarse) {
     .btn, .panel button, .dialog button, details.manage > summary, .override-controls button, .theme-option { min-height: 44px; }
@@ -380,7 +428,10 @@ ${FAVICON_LINK}
       <section class="panel" aria-labelledby="h-scope">
         <h2 id="h-scope">Fleet scope</h2>
         <p class="panel-note">Each dot is a lane. Outer ring: up. Middle: degraded. Inner: out of credit or down. A hollow ring means an operator override.</p>
-        <div class="scope-wrap" id="fleet-scope-root"></div>
+        <div class="scope-wrap"><div class="scope-stage" id="scope-stage">
+          <div id="fleet-scope-root"></div>
+          <svg class="scope-overlay" viewBox="0 0 200 200" aria-hidden="true" focusable="false"><g class="scope-sweep"><path d="M100 100 L55 22.06 A90 90 0 0 1 100 10 Z" fill="var(--hd-accent)" fill-opacity="0.14"/><line x1="100" y1="100" x2="100" y2="10" stroke="var(--hd-accent)" stroke-opacity="0.55" stroke-width="1.2"/></g></svg>
+        </div></div>
         <div class="scope-legend">
           <span><i class="legend-dot" style="background:var(--hd-status-up)"></i>up</span>
           <span><i class="legend-dot" style="background:var(--hd-status-degraded)"></i>degraded</span>
@@ -490,6 +541,7 @@ heimdall agent status</code>
       <div>
         <h1 id="h-settings">Settings</h1>
         <p class="page-sub">Appearance, the desktop app icon, and how fast Heimdall backs off a failing lane.</p>
+        <p class="page-sub kbd-hint">Shortcuts: <kbd>g</kbd> then <kbd>l</kbd> Lanes, <kbd>f</kbd> Fleet, <kbd>m</kbd> Models, <kbd>r</kbd> Routing, <kbd>s</kbd> Settings.</p>
       </div>
     </div>
     <section class="panel" aria-labelledby="h-appearance">
@@ -899,6 +951,10 @@ heimdall agent status</code>
   // reset, headroom, token) and the one action they take most (override);
   // every rarely used per-lane control moved into the row's Manage panel.
   // The first cell stays a bare <td>lane_id</td> (tests and scripts key on it).
+  function prefersReducedMotion() {
+    return !!(window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches === true);
+  }
+
   function renderRow(lane) {
     var laneAttr = escapeHtml(lane.lane_id);
     var effectiveStatus = hasNoSignal(lane) ? "no-signal" : lane.status;
@@ -1131,13 +1187,24 @@ heimdall agent status</code>
     var total = (lanes || []).length;
     document.getElementById("lane-summary").innerHTML = SUMMARY_ORDER.map(function (item) {
       var n = counts[item.key] || 0;
-      return "<div class='summary-tile' data-zero='" + (n === 0) + "'><span class='swatch' style='background:var(" + item.color + ")'></span>" +
-        "<span><span class='num'>" + n + "</span> <span class='lbl'>" + item.label + "</span></span></div>";
+      var pressed = laneFilter === item.key;
+      return "<button type='button' class='summary-tile' data-filter='" + item.key + "' aria-pressed='" + pressed + "'" +
+        (n === 0 && !pressed ? " disabled" : "") + " data-zero='" + (n === 0) + "' title='Show only " + item.label + " lanes'>" +
+        "<span class='swatch' style='background:var(" + item.color + ")'></span>" +
+        "<span><span class='num'>" + n + "</span> <span class='lbl'>" + item.label + "</span></span></button>";
     }).join("");
     setLiveDetail(total ? (counts.up || 0) + "/" + total + " up" : "no lanes");
   }
 
   var pendingLanes = null;
+  var laneFilter = null;
+  var lastStatusByLane = {};
+  function effectiveStatusOf(lane) { return hasNoSignal(lane) ? "no-signal" : lane.status; }
+  function filterNote(shown, total) {
+    var item = SUMMARY_ORDER.filter(function (it) { return it.key === laneFilter; })[0];
+    return "<p class='filter-note' role='status'>Showing " + shown + " of " + total + " lanes: " + escapeHtml(item ? item.label : laneFilter) +
+      ". <button type='button' class='btn-link' data-clear-filter='1'>Show all</button></p>";
+  }
   function render(lanes) {
     lastLanes = lanes;
     var root = document.getElementById("root");
@@ -1158,8 +1225,21 @@ heimdall agent status</code>
     var openLanes = [];
     var open = root.querySelectorAll ? root.querySelectorAll("details[open][data-manage-lane]") : [];
     for (var i = 0; i < open.length; i++) openLanes.push(open[i].getAttribute("data-manage-lane"));
-    var rows = groupLanesByCredential(lanes);
-    root.innerHTML =
+    var changed = [];
+    lanes.forEach(function (lane) {
+      var now = effectiveStatusOf(lane);
+      var before = lastStatusByLane[lane.lane_id];
+      if (before && before !== now) changed.push(lane.lane_id);
+      lastStatusByLane[lane.lane_id] = now;
+    });
+    var shown = laneFilter ? lanes.filter(function (lane) { return effectiveStatusOf(lane) === laneFilter; }) : lanes;
+    var note = laneFilter ? filterNote(shown.length, lanes.length) : "";
+    if (shown.length === 0) {
+      root.innerHTML = note + "<div class='empty-state' style='padding:16px 20px;'>No lanes match this filter right now.</div>";
+      return;
+    }
+    var rows = groupLanesByCredential(shown);
+    root.innerHTML = note +
       "<table class='lanes-table'>" +
       "<thead><tr>" +
       "<th scope='col'>Lane</th><th scope='col'>Model</th><th scope='col'>Status</th><th scope='col'>Resets</th>" +
@@ -1171,7 +1251,30 @@ heimdall agent status</code>
       var details = root.querySelector("details[data-manage-lane='" + CSS.escape(laneId) + "']");
       if (details) details.open = true;
     });
+    // A lane whose status actually changed gets one short highlight on its
+    // status cell (CSS removes it under prefers-reduced-motion).
+    changed.forEach(function (laneId) {
+      var details = root.querySelector("details[data-manage-lane='" + CSS.escape(laneId) + "']");
+      var row = details && details.closest ? details.closest("tr") : null;
+      var cell = row ? row.querySelector("td[data-status]") : null;
+      if (cell && cell.classList) cell.classList.add("status-changed");
+    });
   }
+
+  document.getElementById("lane-summary").addEventListener("click", function (event) {
+    var tile = event.target.closest("button[data-filter]");
+    if (!tile) return;
+    var key = tile.getAttribute("data-filter");
+    laneFilter = laneFilter === key ? null : key;
+    if (lastLanes) render(lastLanes);
+  });
+  document.getElementById("root").addEventListener("click", function (event) {
+    if (!event.target.closest("button[data-clear-filter]")) return;
+    laneFilter = null;
+    if (lastLanes) render(lastLanes);
+    var tile = document.querySelector("#lane-summary button");
+    if (tile && typeof tile.focus === "function") tile.focus();
+  });
 
   document.getElementById("root").addEventListener("focusout", function () {
     if (pendingLanes) setTimeout(function () { if (pendingLanes) render(pendingLanes); }, 0);
@@ -1790,6 +1893,8 @@ heimdall agent status</code>
     var btn = event.target.closest("button[data-theme-choice]");
     if (!btn) return;
     var theme = btn.getAttribute("data-theme-choice");
+    var rect = btn.getBoundingClientRect();
+    var x = Math.round(rect.left + rect.width / 2), y = Math.round(rect.top + rect.height / 2);
     fetch("/theme", {
       method: "POST",
       headers: { "content-type": "application/json" },
@@ -1805,12 +1910,28 @@ heimdall agent status</code>
         // even exist, so setting it would just silently do nothing wrong,
         // but removing it matches how the server-rendered HTML itself
         // decides whether to emit the attribute at all).
-        if (result.active === "mission-control") {
-          document.documentElement.removeAttribute("data-theme");
-        } else {
-          document.documentElement.setAttribute("data-theme", result.active);
-        }
-        renderThemePicker({ active: result.active, available: Object.keys(THEME_LABELS) });
+        var apply = function () {
+          if (result.active === "mission-control") {
+            document.documentElement.removeAttribute("data-theme");
+          } else {
+            document.documentElement.setAttribute("data-theme", result.active);
+          }
+          renderThemePicker({ active: result.active, available: Object.keys(THEME_LABELS) });
+        };
+        // A circular wipe from the pressed button (View Transitions); a plain
+        // swap when unsupported or when the operator prefers reduced motion.
+        if (typeof document.startViewTransition !== "function" || prefersReducedMotion()) { apply(); return; }
+        var root = document.documentElement;
+        root.classList.add("theme-wipe");
+        var transition = document.startViewTransition(apply);
+        transition.ready.then(function () {
+          var r = Math.hypot(Math.max(x, window.innerWidth - x), Math.max(y, window.innerHeight - y));
+          root.animate(
+            { clipPath: ["circle(0px at " + x + "px " + y + "px)", "circle(" + r + "px at " + x + "px " + y + "px)"] },
+            { duration: 460, easing: "cubic-bezier(0.2, 0, 0, 1)", pseudoElement: "::view-transition-new(root)" }
+          );
+        });
+        transition.finished.then(function () { root.classList.remove("theme-wipe"); });
       });
   });
 
@@ -2111,8 +2232,7 @@ heimdall agent status</code>
   }
   function switchView(view, push) {
     if (!VIEW_TITLES[view]) view = "lanes";
-    var reduce = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches === true;
-    if (typeof document.startViewTransition === "function" && !reduce) {
+    if (typeof document.startViewTransition === "function" && !prefersReducedMotion()) {
       document.startViewTransition(function () { showView(view, push); });
     } else {
       showView(view, push);
@@ -2124,6 +2244,37 @@ heimdall agent status</code>
   window.addEventListener("popstate", function () {
     switchView(viewFromPath(window.location && window.location.pathname), false);
   });
+
+  // Keyboard: g then l / f / m / r / s jumps between views (ignored while typing).
+  var VIEW_KEYS = { l: "lanes", f: "fleet", m: "models", r: "routing", s: "settings" };
+  var gPressedAt = 0;
+  document.addEventListener("keydown", function (event) {
+    if (event.metaKey || event.ctrlKey || event.altKey) return;
+    var t = event.target;
+    if (t && (/^(INPUT|SELECT|TEXTAREA)$/.test(String(t.tagName)) || t.isContentEditable === true)) return;
+    if (event.key === "g") { gPressedAt = Date.now(); return; }
+    var view = VIEW_KEYS[event.key];
+    var armed = gPressedAt && Date.now() - gPressedAt < 1500;
+    gPressedAt = 0;
+    if (view && armed) {
+      event.preventDefault();
+      switchView(view, true);
+    }
+  });
+
+  // Fleet scope sweep: runs only while the radar is on screen and the tab is visible.
+  var scopeStage = document.getElementById("scope-stage");
+  var scopeOnScreen = true;
+  function paintScopePause() {
+    if (scopeStage && scopeStage.classList) scopeStage.classList.toggle("scope-paused", !scopeOnScreen || document.hidden === true);
+  }
+  if (typeof IntersectionObserver === "function" && scopeStage) {
+    new IntersectionObserver(function (entries) {
+      scopeOnScreen = entries[entries.length - 1].isIntersecting;
+      paintScopePause();
+    }).observe(scopeStage);
+  }
+  document.addEventListener("visibilitychange", paintScopePause);
 
   loadRoutingStrategy();
   loadModelCatalog();
