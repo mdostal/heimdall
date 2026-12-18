@@ -19,7 +19,7 @@
     color-scheme: light;
     --ink: #101e38; --signal: #2452cc; --mint: #50ebc3; --ice: #f4f7fc;
     --bg: #f4f7fc; --surface: #ffffff; --surface-2: #eaf0fa; --border: #d5deec; --border-strong: #b8c5da;
-    --text: #101e38; --muted: #475775; --accent: #2452cc; --accent-strong: #1a3c99; --accent-soft: #e3eafc;
+    --text: #101e38; --muted: #3d4c69; --accent: #2452cc; --accent-strong: #1a3c99; --accent-soft: #e3eafc;
     --fill: #2452cc; --on-fill: #ffffff; --lane: #2452cc; --rail: #101e38;
     --up: #11795d; --degraded: #8a5c06; --credit: #a8326e; --down: #b42318;
     --up-dot: #1fb58d; --degraded-dot: #e0a12e; --credit-dot: #e0559e; --down-dot: #e5484d;
@@ -32,7 +32,7 @@
   }
   :root[data-scheme="dark"] {
     color-scheme: dark;
-    --bg: #0a1122; --surface: #101a30; --surface-2: #16223c; --border: #22304d; --border-strong: #33456b;
+    --bg: #0a1122; --surface: #101a30; --surface-2: #16223c; --border: #2a3a5c; --border-strong: #42567f;
     --text: #e9eef8; --muted: #a3b1c9; --accent: #7d9bff; --accent-strong: #a5b9ff; --accent-soft: rgba(91, 132, 255, 0.16);
     --fill: #2452cc; --on-fill: #ffffff; --lane: #5b84ff; --rail: #e9eef8;
     --up: #50ebc3; --degraded: #f2b443; --credit: #f070b2; --down: #ff7070;
@@ -59,9 +59,10 @@
   .brand:hover { color: var(--text); }
   .mark .rail { fill: var(--rail); } .mark .lane { fill: var(--lane); } .mark .junction { fill: var(--mint); }
   .nav-links { display: flex; gap: 4px; margin-left: auto; align-items: center; }
-  .nav-links a { color: var(--muted); text-decoration: none; font-weight: 500; font-size: 15px; padding: 8px 12px; border-radius: 999px; }
+  .nav-links a { color: var(--muted); text-decoration: none; font-weight: 500; font-size: 15px; padding: 10px 12px; border-radius: 999px; }
   .nav-links a:hover { color: var(--text); background: var(--surface-2); }
-  .scheme-toggle { border: 1px solid var(--border-strong); background: var(--surface); color: var(--text); border-radius: 999px; width: 40px; height: 40px; display: inline-grid; place-items: center; cursor: pointer; }
+  .nav-links a.nav-install { color: var(--accent); font-weight: 600; }
+  .scheme-toggle { border: 1px solid var(--border-strong); background: var(--surface); color: var(--text); border-radius: 999px; width: 44px; height: 44px; display: inline-grid; place-items: center; cursor: pointer; }
   .scheme-toggle svg { width: 18px; height: 18px; }
 
   /* Hero */
@@ -84,6 +85,11 @@
   .copy { border: 0; border-left: 1px solid #33456b; background: #16223c; color: #e9eef8; font: inherit; font-size: 14px; font-weight: 600; padding: 0 16px; cursor: pointer; min-width: 84px; }
   .copy:hover { background: #22304d; }
   .hero-note { font-size: 14px; color: var(--muted); margin-top: 10px; }
+  .touches { margin-top: 10px; max-width: 560px; font-size: 14px; color: var(--muted); border: 1px solid var(--border); border-radius: 10px; background: var(--surface); }
+  .touches summary { cursor: pointer; font-weight: 600; color: var(--text); padding: 10px 14px; min-height: 44px; display: flex; align-items: center; }
+  .touches ol { margin: 0; padding: 0 14px 0 34px; }
+  .touches li { margin-bottom: 4px; }
+  .touches p { margin: 8px 14px 12px; }
 
   /* Preview */
   .preview { background: var(--surface); border: 1px solid var(--border); border-radius: 16px; box-shadow: var(--shadow); overflow: hidden; }
@@ -104,11 +110,13 @@
   .lane-row .pill { grid-row: 1 / span 2; grid-column: 2; }
   .lane-row.chosen { border-color: var(--accent); background: var(--accent-soft); }
   .pill { font-size: 12px; font-weight: 700; padding: 2px 10px; border-radius: 999px; white-space: nowrap; border: 1px solid currentColor; }
+  .pill::before { content: "●"; margin-right: 5px; font-size: 0.9em; }
+  .pill.degraded::before { content: "◆"; } .pill.out_of_credit::before { content: "■"; } .pill.down::before { content: "✕"; }
   .pill.up { color: var(--up); } .pill.degraded { color: var(--degraded); } .pill.out_of_credit { color: var(--credit); } .pill.down { color: var(--down); }
   .route-out { margin: 0 16px 16px; padding: 12px 14px; border-radius: 10px; background: var(--code-bg); color: var(--code-text); font-family: var(--mono); font-size: 13px; min-height: 64px; }
   .route-out .k { color: var(--code-muted); }
   .preview-actions { display: flex; flex-wrap: wrap; gap: 8px; padding: 0 16px 16px; }
-  .chip-btn { font: inherit; font-size: 14px; font-weight: 600; min-height: 40px; padding: 0 14px; border-radius: 999px; border: 1px solid var(--border-strong); background: var(--surface); color: var(--text); cursor: pointer; transition: transform 140ms var(--ease), background 140ms var(--ease); }
+  .chip-btn { font: inherit; font-size: 14px; font-weight: 600; min-height: 44px; padding: 0 16px; border-radius: 999px; border: 1px solid var(--border-strong); background: var(--surface); color: var(--text); cursor: pointer; transition: transform 140ms var(--ease), background 140ms var(--ease); }
   .chip-btn:hover { background: var(--surface-2); }
   .chip-btn:active { transform: scale(0.96); }
   .chip-btn[aria-pressed="true"] { background: var(--accent-soft); border-color: var(--accent); color: var(--accent-strong); }
@@ -139,6 +147,12 @@
   .flow .edge { stroke: var(--border-strong); stroke-width: 2; fill: none; }
   .flow .pulse { stroke: var(--mint); stroke-width: 3; fill: none; stroke-dasharray: 10 190; animation: travel 3.2s linear infinite; }
   @keyframes travel { to { stroke-dashoffset: -200; } }
+  .flow-v { display: none; list-style: none; margin: 0; padding: 0; }
+  .flow-v li { position: relative; padding: 12px 14px; margin-bottom: 26px; border: 1px solid var(--border-strong); border-radius: 12px; background: var(--surface); color: var(--muted); font-size: 14px; }
+  .flow-v li.core { background: var(--accent-soft); border-color: var(--accent); }
+  .flow-v li strong { display: block; color: var(--text); font-size: 16px; }
+  .flow-v li:not(:last-child)::after { content: "↓"; position: absolute; left: 50%; bottom: -24px; transform: translateX(-50%); color: var(--accent); font-weight: 700; }
+  .flow-v li:last-child { margin-bottom: 0; }
   .steps { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px; margin-top: 28px; padding: 0; list-style: none; counter-reset: s; }
   .steps li { counter-increment: s; color: var(--muted); font-size: 15px; }
   .steps li strong { display: block; color: var(--text); font-size: 16px; margin-bottom: 4px; }
@@ -163,7 +177,7 @@
   footer { padding: 40px 0 56px; border-top: 1px solid var(--border); color: var(--muted); font-size: 15px; }
   footer .wrap { display: flex; flex-wrap: wrap; gap: 24px; align-items: center; justify-content: space-between; }
   footer nav { display: flex; gap: 18px; flex-wrap: wrap; }
-  footer nav a { color: var(--muted); text-decoration: none; }
+  footer nav a { color: var(--muted); text-decoration: none; display: inline-flex; align-items: center; min-height: 44px; }
   footer nav a:hover { color: var(--text); text-decoration: underline; }
 
   /* Reveal on scroll */
@@ -183,10 +197,13 @@
     .grid, .steps { grid-template-columns: minmax(0, 1fr); }
     .preview-body { grid-template-columns: minmax(0, 1fr); }
     .scope { max-width: 180px; margin: 0 auto; display: block; }
+    .flow { display: none; }
+    .flow-v { display: block; }
     .section { padding: 52px 0; }
     .install code { font-size: 12.5px; }
-    .nav-links a { padding: 10px 10px; }
-    .nav-links a.opt-sm { display: none; }
+    .nav-links { gap: 0; }
+    .nav-links a { padding: 10px 8px; font-size: 14.5px; }
+    .brand { font-size: 17px; gap: 8px; }
     .nav .wrap { gap: 12px; }
     .panel pre { white-space: pre-wrap; overflow-wrap: anywhere; }
     .install { flex-wrap: wrap; }
@@ -225,7 +242,7 @@
     <nav class="nav-links" aria-label="Site">
       <a class="opt" href="#features">Features</a>
       <a class="opt" href="#how">How it works</a>
-      <a class="opt-sm" href="#quickstart">Quickstart</a>
+      <a class="nav-install" href="#quickstart">Install</a>
       <a href="overview.html">Docs</a>
       <a href="https://github.com/mdostal/heimdall">GitHub</a>
       <button class="scheme-toggle" type="button" id="scheme-toggle" aria-label="Switch to dark theme">
@@ -243,17 +260,26 @@
       <h1 id="hero-title">Route agent work to lanes that <span class="hl">can actually take it.</span></h1>
       <p class="lede">Heimdall watches every LLM lane (one provider account serving one model), knows which are up, degraded, out of credit or down, and sends each task to a healthy one. When a weekly limit hits, work moves before anything stalls.</p>
       <div class="cta-row">
-        <a class="btn btn-primary" href="#quickstart">Get started</a>
+        <a class="btn btn-primary" href="#quickstart">Install Heimdall</a>
         <a class="btn" href="https://github.com/mdostal/heimdall">View on GitHub</a>
       </div>
       <div class="install" role="group" aria-label="One-line install">
         <code id="install-cmd"><span>$</span> curl -fsSL https://mdostal.github.io/heimdall/install.sh | bash</code>
         <button class="copy" type="button" data-copy="curl -fsSL https://mdostal.github.io/heimdall/install.sh | bash">Copy</button>
       </div>
-      <p class="hero-note">Installs the <code>heimdall</code> CLI and registers its MCP server with Claude Code or Codex. <a href="https://github.com/mdostal/heimdall/blob/dev/scripts/install.sh">Read the script first.</a></p>
+      <p class="hero-note">Installs the <code>heimdall</code> CLI and registers its MCP server with Claude Code or Codex. <a href="getting-started.html">Install guide</a> · <a href="security.html">Security</a></p>
+      <details class="touches">
+        <summary>What the installer changes</summary>
+        <ol>
+          <li>Checks for Node.js 22.13 or later and npm, and stops if either is missing.</li>
+          <li>Runs <code>npm install -g</code> from the GitHub repository, which adds the <code>heimdall</code> command.</li>
+          <li>Runs <code>heimdall agent init</code>: registers the MCP server with Claude Code or Codex and adds four usage skills to <code>~/.claude/skills/</code>.</li>
+        </ol>
+        <p>The script never calls <code>sudo</code> and changes nothing else. <a href="https://github.com/mdostal/heimdall/blob/dev/scripts/install.sh">Read install.sh</a>. To undo it, run <code>npm uninstall -g pantheon-heimdall</code>, remove the MCP entry with <code>claude mcp remove heimdall</code> (or Codex's equivalent), and delete <code>~/.claude/skills/heimdall-{lanes,routing,models,status}</code>.</p>
+      </details>
     </div>
 
-    <div class="preview" aria-labelledby="preview-title">
+    <div class="preview" role="region" aria-labelledby="preview-title">
       <div class="preview-bar"><strong id="preview-title">Try it: a sample fleet</strong><span class="live"><i aria-hidden="true"></i>live</span></div>
       <div class="preview-body">
         <svg class="scope" viewBox="0 0 200 200" role="img" aria-label="Fleet scope: lanes plotted by health, healthy on the outer ring">
@@ -268,7 +294,7 @@
         <button class="chip-btn" type="button" data-task="research">Route research</button>
         <button class="chip-btn" type="button" id="demo-limit" aria-pressed="false">Hit atlas's weekly limit</button>
       </div>
-      <div class="route-out" id="route-out" aria-live="polite"><span class="k">POST /route</span> → pick a task above</div>
+      <div class="route-out" id="route-out" aria-live="polite"><span class="k">POST /route</span> → routing a sample build task…</div>
       <p class="demo-note">Sample data only. Lane names and numbers are made up.</p>
     </div>
   </div>
@@ -282,15 +308,12 @@
       <p>Agent fleets stall for boring reasons: one account hits its weekly cap while others sit idle, or a runtime breaks and keeps accepting work. Heimdall owns that loop.</p>
     </div>
     <div class="grid">
-      <article class="card reveal"><div class="icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M3 12h4l3-8 4 16 3-8h4"/></svg></div><h3>Four-state lane health</h3><p>Up, degraded, out of credit or down, plus "no signal" when a lane hasn't been probed. Errors are normalised and 429s corroborated before a lane is benched.</p></article>
+      <article class="card reveal"><div class="icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M3 12h4l3-8 4 16 3-8h4"/></svg></div><h3>Four-state lane health</h3><p>Up, degraded, out of credit or down, plus "no signal" when a lane hasn't been checked yet. A rate-limit error is confirmed before a lane is benched, and probes fire on events, not just timers.</p></article>
       <article class="card reveal"><div class="icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M4 6h10M4 12h16M4 18h7"/><circle cx="18" cy="6" r="2"/><circle cx="15" cy="18" r="2"/></svg></div><h3>Pluggable routing</h3><p>Priority, round-robin, scored (weights, A/B arms, a decision ledger) or off. Outcomes you report feed the next decision.</p></article>
       <article class="card reveal"><div class="icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M7 15l3-3 3 2 4-5"/></svg></div><h3>Limits as real data</h3><p>Five-hour, weekly, per-model, credits and spend caps, each with its percent and reset time. Headroom is inferred from them, never guessed.</p></article>
       <article class="card reveal"><div class="icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M7 7h10l-3-3M17 17H7l3 3"/></svg></div><h3>Model swaps and levels</h3><p>When a premium model runs out, the route names another model on the same account or level. Complexity routing paces the scarce one across the week.</p></article>
-      <article class="card reveal"><div class="icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="4" width="7" height="7" rx="1"/><rect x="14" y="4" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg></div><h3>Worker fleet</h3><p>Machines and their workers, with running, allowed and capacity per lane. Heimdall decides the level; the machine guard applies it.</p></article>
-      <article class="card reveal"><div class="icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M13 2L4 14h7l-1 8 9-12h-7z"/></svg></div><h3>Event-driven sensing</h3><p>Route outcomes and pushed status probe a lane at once. Timers are the backstop, with Conservative, Balanced or Aggressive backoff.</p></article>
-      <article class="card reveal"><div class="icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 9v4M12 17h.01"/><path d="M10.3 3.9L2 18a2 2 0 0 0 1.7 3h16.6a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"/></svg></div><h3>Operator controls and alerts</h3><p>Override any lane with a reason and an expiry, set reset times and headroom, opt into max usage. A premium-unavailable alert lists your choices.</p></article>
       <article class="card reveal"><div class="icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M8 9l-4 3 4 3M16 9l4 3-4 3M14 5l-4 14"/></svg></div><h3>HTTP, CLI and MCP</h3><p>Every operation is an HTTP route, a <code>heimdall</code> command and an MCP tool, so agents can read lanes and route themselves.</p></article>
-      <article class="card reveal"><div class="icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 3l8 4v5c0 5-3.5 8-8 9-4.5-1-8-4-8-9V7z"/><path d="M9 12l2 2 4-4"/></svg></div><h3>Safe by default</h3><p>Writes need the operator token, secrets never reach the browser, and its own Prometheus <code>/metrics</code> and <code>/readyz</code> need no outside collector.</p></article>
+      <article class="card reveal"><div class="icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 3l8 4v5c0 5-3.5 8-8 9-4.5-1-8-4-8-9V7z"/><path d="M9 12l2 2 4-4"/></svg></div><h3>Operator in control</h3><p>Override any lane with a reason and an expiry, or set its reset time and headroom by hand. Writes need the operator token, and secrets never reach the browser.</p></article>
     </div>
   </div>
 </section>
@@ -320,6 +343,12 @@
       <rect class="box" x="560" y="186" width="250" height="38" rx="19"/>
       <text class="sub" x="582" y="210">outcomes reported back</text>
     </svg>
+    <ol class="flow-v" aria-hidden="true">
+      <li><strong>Probes and events</strong>provider APIs, outcomes, pushed status, timers</li>
+      <li class="core"><strong>Lane state</strong>4-state health, limits, headroom, overrides</li>
+      <li class="core"><strong>Routing strategy</strong>priority · round-robin · scored · off</li>
+      <li><strong>Your agents</strong>POST /route and MCP route tools; outcomes are reported back</li>
+    </ol>
     <ol class="steps">
       <li class="reveal"><strong>Sense</strong>Each lane is probed on events and on a backstop timer, with backoff while it stays down.</li>
       <li class="reveal"><strong>Decide</strong>Status, limits and headroom resolve into one record per lane, corroborated before a lane is benched.</li>
@@ -472,6 +501,26 @@ heimdall route --task-type=build --task-id=demo-1</pre>
   var SVGNS = "http://www.w3.org/2000/svg";
 
   function el(tag, cls, text) { var n = document.createElement(tag); if (cls) n.className = cls; if (text) n.textContent = text; return n; }
+  // Status shapes match the dashboard: up circle, degraded diamond,
+  // out of credit square, down cross.
+  function shape(status, x, y, r) {
+    var n;
+    if (status === "degraded" || status === "down") {
+      n = document.createElementNS(SVGNS, "path");
+      n.setAttribute("d", status === "degraded"
+        ? "M" + x + " " + (y - r) + "L" + (x + r) + " " + y + "L" + x + " " + (y + r) + "L" + (x - r) + " " + y + "Z"
+        : "M" + (x - r * 0.8) + " " + (y - r * 0.8) + "L" + (x + r * 0.8) + " " + (y + r * 0.8) + "M" + (x + r * 0.8) + " " + (y - r * 0.8) + "L" + (x - r * 0.8) + " " + (y + r * 0.8));
+      if (status === "down") { n.setAttribute("stroke-width", "2.5"); n.setAttribute("stroke-linecap", "round"); }
+    } else if (status === "out_of_credit") {
+      n = document.createElementNS(SVGNS, "rect");
+      n.setAttribute("x", (x - r * 0.8).toFixed(1)); n.setAttribute("y", (y - r * 0.8).toFixed(1));
+      n.setAttribute("width", (r * 1.6).toFixed(1)); n.setAttribute("height", (r * 1.6).toFixed(1));
+    } else {
+      n = document.createElementNS(SVGNS, "circle");
+      n.setAttribute("cx", x.toFixed(1)); n.setAttribute("cy", y.toFixed(1)); n.setAttribute("r", r);
+    }
+    return n;
+  }
   function drawLanes() {
     var list = document.getElementById("demo-lanes");
     list.textContent = "";
@@ -487,11 +536,9 @@ heimdall route --task-type=build --task-id=demo-1</pre>
     lanes.forEach(function (lane, i) {
       var a = (i / lanes.length) * Math.PI * 2;
       var r = RING[lane.status];
-      var c = document.createElementNS(SVGNS, "circle");
-      c.setAttribute("cx", (100 + r * Math.sin(a)).toFixed(1));
-      c.setAttribute("cy", (100 - r * Math.cos(a)).toFixed(1));
-      c.setAttribute("r", chosen === lane.id ? 7 : 5);
-      c.setAttribute("fill", DOT[lane.status]);
+      var x = 100 + r * Math.sin(a), y = 100 - r * Math.cos(a), k = chosen === lane.id ? 1.4 : 1;
+      var c = shape(lane.status, x, y, 5 * k);
+      c.setAttribute(lane.status === "down" ? "stroke" : "fill", DOT[lane.status]);
       if (chosen === lane.id) { c.setAttribute("stroke", "var(--accent)"); c.setAttribute("stroke-width", "3"); }
       g.appendChild(c);
     });
@@ -528,7 +575,7 @@ heimdall route --task-type=build --task-id=demo-1</pre>
     this.textContent = hit ? "Reset atlas's limit" : "Hit atlas's weekly limit";
     route(lastTask);
   });
-  drawLanes();
+  route("build");
 
   // Reveal sections as they scroll in
   var items = document.querySelectorAll(".reveal");
