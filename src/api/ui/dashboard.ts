@@ -1237,7 +1237,7 @@ heimdall agent status</code>
     }
     pendingLanes = null;
     if (!lanes || lanes.length === 0) {
-      root.innerHTML = "<div class='empty-state' style='padding:24px 20px;'><strong>No lanes yet.</strong> Add one with <em>Add lane</em>, or declare lanes in <code>.env</code> and restart Heimdall. Getting Started in the <a href='/docs'>docs</a> walks through it.</div>";
+      root.innerHTML = "<div class='empty-state' style='padding:24px 20px;'><strong>No lanes declared yet.</strong> Add one with <em>Add lane</em>, or declare lanes in <code>.env</code> and restart Heimdall. Getting Started in the <a href='/docs'>docs</a> walks through it.</div>";
       return;
     }
     var openLanes = [];
