@@ -97,7 +97,28 @@ ${FAVICON_LINK}
   .panel-note, .strategy-status { color: var(--hd-text-muted); font-size: var(--hd-fs-sm); margin: var(--hd-space-1) 0 var(--hd-space-3); max-width: 70ch; }
   .grid-2 { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: var(--hd-space-5); }
   .grid-2 > .panel { margin-bottom: var(--hd-space-5); }
-  .table-wrap { overflow-x: auto; }
+  .table-wrap {
+    overflow-x: auto;
+    /* scroll cue: a soft shadow appears on whichever side has more table */
+    background:
+      linear-gradient(to right, var(--hd-surface) 30%, transparent) left / 40px 100% no-repeat local,
+      linear-gradient(to left, var(--hd-surface) 30%, transparent) right / 40px 100% no-repeat local,
+      radial-gradient(farthest-side at 0 50%, rgba(0, 0, 0, 0.35), transparent) left / 14px 100% no-repeat scroll,
+      radial-gradient(farthest-side at 100% 50%, rgba(0, 0, 0, 0.35), transparent) right / 14px 100% no-repeat scroll;
+  }
+  .lanes-table td[data-label="Headroom"] .headroom-detail { display: none; }
+  .manage-headroom .headroom-detail { display: block; }
+  /* toast */
+  .toast {
+    position: fixed; left: 50%; bottom: var(--hd-space-5); transform: translateX(-50%); z-index: 50;
+    max-width: min(560px, calc(100vw - 32px)); padding: var(--hd-space-3) var(--hd-space-4); border-radius: var(--hd-radius);
+    background: var(--hd-surface-2); color: var(--hd-text); border: 1px solid var(--hd-border-strong); box-shadow: 0 16px 40px -20px rgba(0, 0, 0, 0.6);
+    font-size: var(--hd-fs-sm);
+  }
+  .toast[data-kind="error"] { border-color: var(--hd-status-down); }
+  .toast:not([hidden]) { animation: hd-rise var(--hd-duration-base) var(--hd-ease-standard); }
+  .secret-field { display: flex; gap: var(--hd-space-2); }
+  .secret-field input { flex: 1; min-width: 0; }
   .panel .row { display: flex; gap: var(--hd-space-2); margin-bottom: var(--hd-space-2); flex-wrap: wrap; align-items: center; }
 
   /* ---------- Buttons and fields ---------- */
@@ -388,10 +409,14 @@ ${FAVICON_LINK}
     .lanes-table, .lanes-table tbody, .lanes-table tr, .lanes-table td { display: block; width: 100%; }
     .lanes-table tr { padding: var(--hd-space-3) var(--hd-space-4); border-bottom: 1px solid var(--hd-border); }
     .lanes-table td { border: 0; padding: 4px 0; }
+    /* label in a narrow left column, value beside it */
+    .lanes-table td[data-label] { position: relative; padding-left: 6rem; min-height: 28px; }
     .lanes-table td[data-label]::before {
-      content: attr(data-label); display: block; font-size: var(--hd-fs-xs); text-transform: uppercase;
+      content: attr(data-label); position: absolute; left: 0; top: 6px; width: 5.5rem; font-size: var(--hd-fs-xs); text-transform: uppercase;
       letter-spacing: 0.04em; color: var(--hd-text-muted); font-weight: 600;
     }
+    .lanes-table td[data-label="Override"]::before { top: 14px; }
+    .shell .btn, .shell .panel button, .dialog button, .shell details.manage > summary, .shell .override-controls button, .shell .theme-option { min-height: 44px; }
     .lanes-table td:first-child { font-size: var(--hd-fs-base); }
     .manage-body { min-width: 0; }
   }
@@ -592,7 +617,7 @@ heimdall agent status</code>
         <label class="field"><span>Lane id</span><input type="text" name="lane_id" placeholder="gemini@ops" autocomplete="off" required></label>
         <label class="field"><span>Provider</span><input type="text" name="provider" placeholder="gemini" autocomplete="off" required></label>
         <label class="field"><span>Model</span><input type="text" name="model" placeholder="gemini-4-neon" autocomplete="off" required></label>
-        <label class="field"><span>Token</span><input type="password" name="token" placeholder="paste the provider token" autocomplete="new-password" required></label>
+        <label class="field"><span>Token</span><span class="secret-field"><input type="password" name="token" placeholder="paste the provider token" autocomplete="new-password" required><button type="button" data-toggle-secret aria-pressed="false" aria-label="Show token">Show</button></span></label>
       </div>
       <div class="dialog-actions">
         <button type="button" data-close-add-lane>Cancel</button>
@@ -601,6 +626,7 @@ heimdall agent status</code>
     </form>
     <div id="add-lane-banner" aria-live="polite"></div>
   </dialog>
+  <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
 
 <script>
 // PANT-2108: every Heimdall write needs the Pantheon operator token. This
@@ -952,6 +978,23 @@ heimdall agent status</code>
   // reset, headroom, token) and the one action they take most (override);
   // every rarely used per-lane control moved into the row's Manage panel.
   // The first cell stays a bare <td>lane_id</td> (tests and scripts key on it).
+  // One polite status line for write outcomes (success and failure).
+  var toastTimer = 0;
+  function showToast(text, kind) {
+    var toast = document.getElementById("toast");
+    if (!toast) return;
+    toast.textContent = text;
+    toast.setAttribute("data-kind", kind || "info");
+    toast.hidden = false;
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(function () { toast.hidden = true; }, kind === "error" ? 8000 : 4000);
+  }
+  function failureText(res) {
+    return res.json().then(function (body) {
+      return (body && (body.error || body.message)) || "HTTP " + res.status;
+    }, function () { return "HTTP " + res.status; });
+  }
+
   function prefersReducedMotion() {
     return !!(window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches === true);
   }
@@ -967,13 +1010,15 @@ heimdall agent status</code>
         "<span class='cell-sub'>" + escapeHtml(lane.provider) + "</span></td>" +
       "<td data-label='Status' data-status='" + escapeHtml(effectiveStatus) + "'>" + statusBadge(lane) + overrideBadge(lane.manual_override) +
         "<div class='reason'>" + errorCodeChip(lane) + escapeHtml(lane.reason) + "</div>" + limitsBlock(lane, false) +
-        "<span class='cell-sub'>" + escapeHtml(lane.signal_source || "") + " · " + escapeHtml(updated) + "</span></td>" +
+        "<span class='cell-sub' title='Signal source: " + escapeHtml(lane.signal_source || "unknown") + "'>checked " + escapeHtml(updated) + "</span></td>" +
       "<td data-label='Resets'>" + resetAtDisplay(lane) + "</td>" +
       "<td data-label='Headroom'>" + headroomCell(lane) + "</td>" +
       "<td data-label='Token'>" + tokenChip(lane) + "</td>" +
       "<td data-label='Override'>" + overrideControls(lane) + "</td>" +
       "<td><details class='manage' data-manage-lane='" + laneAttr + "'><summary>Manage</summary><div class='manage-body'>" +
-        overrideExtras(lane) + resetAtControls(lane) + headroomControls(lane) + costTierControls(lane) +
+        overrideExtras(lane) + resetAtControls(lane) +
+        "<div class='manage-headroom'><h4>Headroom now</h4>" + headroomCell(lane) + "</div>" +
+        headroomControls(lane) + costTierControls(lane) +
         (lane.limits && lane.limits.length ? "<div><h4>Limits</h4>" + limitsBlock(lane, true) + "</div>" : "") +
         (lane.models && lane.models.length ? "<div><h4>Models</h4>" + laneModelsBlock(lane) + "</div>" : "") +
         (lane.max_usage ? "<div><h4>Max usage</h4>" + maxUsageBlock(lane) + "</div>" : "") +
@@ -1382,8 +1427,18 @@ heimdall agent status</code>
         headers: { "content-type": "application/json" },
         body: JSON.stringify({ state: state, reason: reason, until: until })
       })
-        .then(poll)
-        .catch(function () { overrideBtn.disabled = false; });
+        .then(function (res) {
+          if (res && res.ok === false) {
+            overrideBtn.disabled = false;
+            return failureText(res).then(function (why) { showToast("Couldn't set " + laneId + " to " + state + ": " + why, "error"); });
+          }
+          showToast(laneId + (state === "auto" ? " is back on automatic sensing" : " is now forced " + (state === "enabled" ? "on" : "off")));
+          return poll();
+        })
+        .catch(function (err) {
+          overrideBtn.disabled = false;
+          showToast("Couldn't reach Heimdall to change " + laneId + ": " + err, "error");
+        });
       return;
     }
 
@@ -1400,8 +1455,17 @@ heimdall agent status</code>
         headers: { "content-type": "application/json" },
         body: JSON.stringify({ enabled: toggle === "on" ? true : toggle === "off" ? false : null, until: modelUntil })
       })
-        .then(poll)
-        .catch(function () { modelBtn.disabled = false; });
+        .then(function (res) {
+          if (res && res.ok === false) {
+            modelBtn.disabled = false;
+            return failureText(res).then(function (why) { showToast("Couldn't change " + modelId + " on " + modelLaneId + ": " + why, "error"); });
+          }
+          return poll();
+        })
+        .catch(function (err) {
+          modelBtn.disabled = false;
+          showToast("Couldn't reach Heimdall to change " + modelId + ": " + err, "error");
+        });
       return;
     }
 
@@ -2204,6 +2268,9 @@ heimdall agent status</code>
   function openAddLane() {
     var dialog = document.getElementById("add-lane-dialog");
     if (dialog && typeof dialog.showModal === "function" && dialog.open !== true) dialog.showModal();
+    // The token always opens masked, whatever it was left as last time.
+    var secretToggle = dialog && dialog.querySelector ? dialog.querySelector("[data-toggle-secret]") : null;
+    if (secretToggle && secretToggle.getAttribute("aria-pressed") === "true") secretToggle.click();
   }
   function closeAddLane() {
     var dialog = document.getElementById("add-lane-dialog");
@@ -2216,6 +2283,16 @@ heimdall agent status</code>
       openAddLane();
       var form = document.getElementById("add-lane-form");
       if (form && form.lane_id) form.lane_id.focus();
+      return;
+    }
+    var secretToggle = target.closest("[data-toggle-secret]");
+    if (secretToggle) {
+      var secretInput = secretToggle.parentNode.querySelector("input");
+      var show = secretInput.type === "password";
+      secretInput.type = show ? "text" : "password";
+      secretToggle.textContent = show ? "Hide" : "Show";
+      secretToggle.setAttribute("aria-pressed", String(show));
+      secretToggle.setAttribute("aria-label", show ? "Hide token" : "Show token");
       return;
     }
     if (target.closest("[data-close-add-lane]")) {
