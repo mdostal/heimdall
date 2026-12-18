@@ -260,6 +260,7 @@ ${FAVICON_LINK}
   .scope-svg .ring, .scope-svg .axis { stroke: var(--hd-border-strong); }
   .scope-svg .center-dot { fill: var(--hd-text-faint); }
   .scope-legend { display: flex; flex-wrap: wrap; gap: 6px 14px; font-size: var(--hd-fs-xs); color: var(--hd-text-muted); justify-content: center; }
+  .scope-legend .legend-shape { display: inline-block; width: 10px; height: 10px; margin-right: 5px; vertical-align: middle; }
   .scope-legend .legend-dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 5px; vertical-align: middle; }
 
   /* ---------- Model catalog tree (Terminal-origin, now universal) ---------- */
@@ -427,16 +428,16 @@ ${FAVICON_LINK}
     <div class="grid-2">
       <section class="panel" aria-labelledby="h-scope">
         <h2 id="h-scope">Fleet scope</h2>
-        <p class="panel-note">Each dot is a lane. Outer ring: up. Middle: degraded. Inner: out of credit or down. A hollow ring means an operator override.</p>
+        <p class="panel-note">Each mark is a lane. Outer ring: up. Middle: degraded. Inner: out of credit or down. A hollow ring means an operator override.</p>
         <div class="scope-wrap"><div class="scope-stage" id="scope-stage">
           <div id="fleet-scope-root"></div>
           <svg class="scope-overlay" viewBox="0 0 200 200" aria-hidden="true" focusable="false"><g class="scope-sweep"><path d="M100 100 L55 22.06 A90 90 0 0 1 100 10 Z" fill="var(--hd-accent)" fill-opacity="0.14"/><line x1="100" y1="100" x2="100" y2="10" stroke="var(--hd-accent)" stroke-opacity="0.55" stroke-width="1.2"/></g></svg>
         </div></div>
         <div class="scope-legend">
-          <span><i class="legend-dot" style="background:var(--hd-status-up)"></i>up</span>
-          <span><i class="legend-dot" style="background:var(--hd-status-degraded)"></i>degraded</span>
-          <span><i class="legend-dot" style="background:var(--hd-status-credit)"></i>out of credit</span>
-          <span><i class="legend-dot" style="background:var(--hd-status-down)"></i>down</span>
+          <span><svg class="legend-shape" viewBox="0 0 10 10" aria-hidden="true"><circle cx="5" cy="5" r="3.6" fill="var(--hd-status-up)"/></svg>up</span>
+          <span><svg class="legend-shape" viewBox="0 0 10 10" aria-hidden="true"><path d="M5 0.6L9.4 5L5 9.4L0.6 5Z" fill="var(--hd-status-degraded)"/></svg>degraded</span>
+          <span><svg class="legend-shape" viewBox="0 0 10 10" aria-hidden="true"><rect x="1.4" y="1.4" width="7.2" height="7.2" fill="var(--hd-status-credit)"/></svg>out of credit</span>
+          <span><svg class="legend-shape" viewBox="0 0 10 10" aria-hidden="true"><path d="M1.6 1.6L8.4 8.4M8.4 1.6L1.6 8.4" stroke="var(--hd-status-down)" stroke-width="2" stroke-linecap="round"/></svg>down</span>
           <span><i class="legend-dot" style="background:var(--hd-status-off)"></i>no signal</span>
           <span><i class="legend-dot" style="border:1.3px solid var(--hd-status-off);background:transparent"></i>overridden</span>
         </div>
@@ -1030,6 +1031,23 @@ heimdall agent status</code>
     down: "--hd-status-down",
   };
 
+  // Each status has its own shape as well as its colour, so the radar reads
+  // without colour vision: up = circle, degraded = diamond, out of credit =
+  // square, down = cross.
+  function blipShape(status, cx, cy, color) {
+    var x = Number(cx), y = Number(cy);
+    if (status === "degraded") {
+      return "<path d='M" + x + " " + (y - 4.2) + "L" + (x + 4.2) + " " + y + "L" + x + " " + (y + 4.2) + "L" + (x - 4.2) + " " + y + "Z' fill='" + color + "'/>";
+    }
+    if (status === "out_of_credit") {
+      return "<rect x='" + (x - 3.2).toFixed(2) + "' y='" + (y - 3.2).toFixed(2) + "' width='6.4' height='6.4' fill='" + color + "'/>";
+    }
+    if (status === "down") {
+      return "<path d='M" + (x - 3.4) + " " + (y - 3.4) + "L" + (x + 3.4) + " " + (y + 3.4) + "M" + (x + 3.4) + " " + (y - 3.4) + "L" + (x - 3.4) + " " + (y + 3.4) + "' stroke='" + color + "' stroke-width='2' stroke-linecap='round'/>";
+    }
+    return "<circle cx='" + cx + "' cy='" + cy + "' r='3' fill='" + color + "'/>";
+  }
+
   function renderFleetScope(lanes) {
     var root = document.getElementById("fleet-scope-root");
     if (!lanes || lanes.length === 0) {
@@ -1058,7 +1076,7 @@ heimdall agent status</code>
         blips +=
           "<g class=\\"blip\\"><title>" + title + "</title>" +
           "<circle cx=\\"" + cx + "\\" cy=\\"" + cy + "\\" r=\\"7\\" fill=\\"none\\" stroke=\\"" + colorVar + "\\" stroke-width=\\"1\\"/>" +
-          "<circle cx=\\"" + cx + "\\" cy=\\"" + cy + "\\" r=\\"3\\" fill=\\"" + colorVar + "\\"/>" +
+          blipShape(lane.status, cx, cy, colorVar) +
           "</g>";
       }
     });
