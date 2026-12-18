@@ -1,727 +1,548 @@
----
----
 <!DOCTYPE html>
 <html lang="en">
 <head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <meta name="description" content="Heimdall — Health-aware lane gateway and router for Pantheon. Watches every LLM/runtime lane, reports 4-state health, and routes agent tasks to the best healthy lane.">
-  <title>Heimdall — Health-aware lane gateway for Pantheon</title>
-  <style>
-    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Heimdall · Route agent work to lanes that can take it</title>
+<meta name="description" content="Heimdall is an open-source LLM lane gateway. It watches every provider account and model, knows which are up, degraded, out of credit or down, and routes each task to a healthy one.">
+<meta name="theme-color" content="#101e38">
+<meta property="og:title" content="Heimdall · the health-aware LLM lane gateway">
+<meta property="og:description" content="Know which LLM lanes can take work right now, and route every task to one that can.">
+<meta property="og:image" content="https://mdostal.github.io/heimdall/assets/brand/icon-512.png">
+<link rel="icon" type="image/svg+xml" href="assets/brand/favicon.svg">
+<link rel="icon" type="image/png" sizes="32x32" href="assets/brand/favicon-32.png">
+<link rel="icon" type="image/png" sizes="192x192" href="assets/brand/icon-192.png">
+<link rel="apple-touch-icon" href="assets/brand/apple-touch-icon.png">
+<style>
+  /* Brand tokens: .pHive/brand/tokens.json (Ink, Signal, Mint, Ice). */
+  :root {
+    color-scheme: light;
+    --ink: #101e38; --signal: #2452cc; --mint: #50ebc3; --ice: #f4f7fc;
+    --bg: #f4f7fc; --surface: #ffffff; --surface-2: #eaf0fa; --border: #d5deec; --border-strong: #b8c5da;
+    --text: #101e38; --muted: #475775; --accent: #2452cc; --accent-strong: #1a3c99; --accent-soft: #e3eafc;
+    --fill: #2452cc; --on-fill: #ffffff; --lane: #2452cc; --rail: #101e38;
+    --up: #11795d; --degraded: #8a5c06; --credit: #a8326e; --down: #b42318;
+    --up-dot: #1fb58d; --degraded-dot: #e0a12e; --credit-dot: #e0559e; --down-dot: #e5484d;
+    --code-bg: #0f1a31; --code-text: #e9eef8; --code-muted: #a3b1c9;
+    --shadow: 0 1px 2px rgba(16, 30, 56, 0.05), 0 12px 32px -20px rgba(16, 30, 56, 0.3);
+    --radius: 12px;
+    --font: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", "Helvetica Neue", Arial, sans-serif;
+    --mono: ui-monospace, "SF Mono", "Cascadia Mono", "Roboto Mono", Menlo, Consolas, monospace;
+    --ease: cubic-bezier(0.2, 0, 0, 1);
+  }
+  :root[data-scheme="dark"] {
+    color-scheme: dark;
+    --bg: #0a1122; --surface: #101a30; --surface-2: #16223c; --border: #22304d; --border-strong: #33456b;
+    --text: #e9eef8; --muted: #a3b1c9; --accent: #7d9bff; --accent-strong: #a5b9ff; --accent-soft: rgba(91, 132, 255, 0.16);
+    --fill: #2452cc; --on-fill: #ffffff; --lane: #5b84ff; --rail: #e9eef8;
+    --up: #50ebc3; --degraded: #f2b443; --credit: #f070b2; --down: #ff7070;
+    --up-dot: #50ebc3; --degraded-dot: #f2b443; --credit-dot: #f070b2; --down-dot: #ff7070;
+    --code-bg: #070d1a;
+    --shadow: 0 1px 2px rgba(0, 0, 0, 0.4), 0 16px 40px -24px rgba(0, 0, 0, 0.7);
+  }
+  *, *::before, *::after { box-sizing: border-box; }
+  html { scroll-behavior: smooth; -webkit-text-size-adjust: 100%; }
+  body { margin: 0; font-family: var(--font); background: var(--bg); color: var(--text); font-size: 16px; line-height: 1.6; }
+  a { color: var(--accent); text-underline-offset: 3px; }
+  a:hover { color: var(--accent-strong); }
+  :focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; border-radius: 4px; }
+  code, pre { font-family: var(--mono); }
+  .wrap { max-width: 1120px; margin: 0 auto; padding: 0 24px; }
+  .skip { position: absolute; left: 12px; top: -48px; background: var(--fill); color: var(--on-fill); padding: 8px 12px; border-radius: 8px; z-index: 30; }
+  .skip:focus { top: 8px; }
+  .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 
-    :root {
-      --bg:          #0d1117;
-      --bg2:         #161b22;
-      --bg3:         #1c2128;
-      --border:      #30363d;
-      --text:        #e6edf3;
-      --text-muted:  #8b949e;
-      --accent:      #58a6ff;
-      --accent-dim:  #1f6feb;
-      --up:          #3fb950;
-      --degraded:    #d29922;
-      --credit:      #a371f7;
-      --down:        #f85149;
-      --radius:      8px;
-      --max-w:       1100px;
-    }
+  /* Nav */
+  .nav { position: sticky; top: 0; z-index: 20; background: color-mix(in srgb, var(--bg) 85%, transparent); backdrop-filter: blur(10px); border-bottom: 1px solid var(--border); }
+  .nav .wrap { display: flex; align-items: center; gap: 24px; min-height: 60px; }
+  .brand { display: inline-flex; align-items: center; gap: 10px; font-weight: 700; font-size: 18px; color: var(--text); text-decoration: none; letter-spacing: -0.01em; }
+  .brand:hover { color: var(--text); }
+  .mark .rail { fill: var(--rail); } .mark .lane { fill: var(--lane); } .mark .junction { fill: var(--mint); }
+  .nav-links { display: flex; gap: 4px; margin-left: auto; align-items: center; }
+  .nav-links a { color: var(--muted); text-decoration: none; font-weight: 500; font-size: 15px; padding: 8px 12px; border-radius: 999px; }
+  .nav-links a:hover { color: var(--text); background: var(--surface-2); }
+  .scheme-toggle { border: 1px solid var(--border-strong); background: var(--surface); color: var(--text); border-radius: 999px; width: 40px; height: 40px; display: inline-grid; place-items: center; cursor: pointer; }
+  .scheme-toggle svg { width: 18px; height: 18px; }
 
-    html { scroll-behavior: smooth; }
+  /* Hero */
+  .hero { padding: 72px 0 40px; }
+  .hero-grid { display: grid; grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr); gap: 48px; align-items: center; }
+  .eyebrow { display: inline-flex; align-items: center; gap: 8px; font-size: 14px; font-weight: 600; color: var(--muted); padding: 4px 12px 4px 8px; border: 1px solid var(--border); border-radius: 999px; background: var(--surface); }
+  .eyebrow i { width: 8px; height: 8px; border-radius: 50%; background: var(--up-dot); box-shadow: 0 0 0 4px color-mix(in srgb, var(--up-dot) 25%, transparent); }
+  h1 { font-size: clamp(36px, 5.4vw, 58px); line-height: 1.05; letter-spacing: -0.03em; margin: 20px 0 18px; }
+  h1 .hl { color: var(--accent); box-shadow: inset 0 -0.18em 0 color-mix(in srgb, var(--mint) 45%, transparent); }
+  .lede { font-size: 19px; color: var(--muted); max-width: 34em; margin: 0 0 28px; }
+  .cta-row { display: flex; gap: 12px; flex-wrap: wrap; align-items: center; }
+  .btn { display: inline-flex; align-items: center; gap: 8px; min-height: 46px; padding: 0 20px; border-radius: 10px; font-weight: 600; font-size: 16px; text-decoration: none; border: 1px solid var(--border-strong); color: var(--text); background: var(--surface); cursor: pointer; font-family: inherit; transition: transform 160ms var(--ease), box-shadow 160ms var(--ease), background 160ms var(--ease); }
+  .btn:hover { color: var(--text); transform: translateY(-1px); box-shadow: var(--shadow); }
+  .btn:active { transform: translateY(0) scale(0.98); }
+  .btn-primary { background: var(--fill); border-color: var(--fill); color: var(--on-fill); }
+  .btn-primary:hover { color: var(--on-fill); }
+  .install { margin-top: 22px; display: flex; align-items: stretch; max-width: 560px; border: 1px solid var(--border-strong); border-radius: 10px; overflow: hidden; background: var(--code-bg); }
+  .install code { flex: 1; min-width: 0; color: var(--code-text); padding: 12px 14px; font-size: 14px; line-height: 1.55; overflow-wrap: anywhere; }
+  .install code span { color: var(--code-muted); }
+  .copy { border: 0; border-left: 1px solid #33456b; background: #16223c; color: #e9eef8; font: inherit; font-size: 14px; font-weight: 600; padding: 0 16px; cursor: pointer; min-width: 84px; }
+  .copy:hover { background: #22304d; }
+  .hero-note { font-size: 14px; color: var(--muted); margin-top: 10px; }
 
-    body {
-      background: var(--bg);
-      color: var(--text);
-      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif;
-      font-size: 16px;
-      line-height: 1.6;
-    }
+  /* Preview */
+  .preview { background: var(--surface); border: 1px solid var(--border); border-radius: 16px; box-shadow: var(--shadow); overflow: hidden; }
+  .preview-bar { display: flex; align-items: center; gap: 10px; padding: 12px 16px; border-bottom: 1px solid var(--border); font-size: 14px; color: var(--muted); }
+  .preview-bar strong { color: var(--text); }
+  .live { margin-left: auto; display: inline-flex; align-items: center; gap: 6px; }
+  .live i { width: 8px; height: 8px; border-radius: 50%; background: var(--up-dot); }
+  .preview-body { display: grid; grid-template-columns: 170px minmax(0, 1fr); gap: 16px; padding: 16px; }
+  .scope { width: 100%; height: auto; }
+  .scope .ring { fill: none; stroke: var(--border-strong); }
+  .scope .sweep { transform-origin: 100px 100px; animation: sweep 6s linear infinite; }
+  @keyframes sweep { to { transform: rotate(360deg); } }
+  .scope .blip { transition: transform 600ms var(--ease); }
+  .lanes { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+  .lane-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 10px; align-items: center; padding: 8px 10px; border: 1px solid var(--border); border-radius: 10px; font-size: 14px; transition: border-color 300ms var(--ease), background 300ms var(--ease); }
+  .lane-row .id { font-family: var(--mono); font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .lane-row .model { grid-column: 1; color: var(--muted); font-size: 13px; }
+  .lane-row .pill { grid-row: 1 / span 2; grid-column: 2; }
+  .lane-row.chosen { border-color: var(--accent); background: var(--accent-soft); }
+  .pill { font-size: 12px; font-weight: 700; padding: 2px 10px; border-radius: 999px; white-space: nowrap; border: 1px solid currentColor; }
+  .pill.up { color: var(--up); } .pill.degraded { color: var(--degraded); } .pill.out_of_credit { color: var(--credit); } .pill.down { color: var(--down); }
+  .route-out { margin: 0 16px 16px; padding: 12px 14px; border-radius: 10px; background: var(--code-bg); color: var(--code-text); font-family: var(--mono); font-size: 13px; min-height: 64px; }
+  .route-out .k { color: var(--code-muted); }
+  .preview-actions { display: flex; flex-wrap: wrap; gap: 8px; padding: 0 16px 16px; }
+  .chip-btn { font: inherit; font-size: 14px; font-weight: 600; min-height: 40px; padding: 0 14px; border-radius: 999px; border: 1px solid var(--border-strong); background: var(--surface); color: var(--text); cursor: pointer; transition: transform 140ms var(--ease), background 140ms var(--ease); }
+  .chip-btn:hover { background: var(--surface-2); }
+  .chip-btn:active { transform: scale(0.96); }
+  .chip-btn[aria-pressed="true"] { background: var(--accent-soft); border-color: var(--accent); color: var(--accent-strong); }
+  .demo-note { font-size: 13px; color: var(--muted); padding: 0 16px 14px; margin: 0; }
 
-    a { color: var(--accent); text-decoration: none; }
-    a:hover { text-decoration: underline; }
+  /* Sections */
+  section { scroll-margin-top: 72px; }
+  .section { padding: 72px 0; }
+  .section-head { max-width: 640px; margin-bottom: 36px; }
+  .kicker { font-size: 13px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: var(--accent); }
+  h2 { font-size: clamp(28px, 3.4vw, 38px); line-height: 1.15; letter-spacing: -0.02em; margin: 8px 0 12px; }
+  .section-head p { color: var(--muted); font-size: 18px; margin: 0; }
+  .grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }
+  .card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 22px; transition: transform 200ms var(--ease), border-color 200ms var(--ease), box-shadow 200ms var(--ease); }
+  .card:hover { transform: translateY(-2px); border-color: var(--border-strong); box-shadow: var(--shadow); }
+  .card h3 { font-size: 18px; margin: 12px 0 6px; letter-spacing: -0.01em; }
+  .card p { color: var(--muted); margin: 0; font-size: 15px; }
+  .icon { width: 36px; height: 36px; border-radius: 10px; display: grid; place-items: center; background: var(--accent-soft); color: var(--accent); }
+  .icon svg { width: 20px; height: 20px; }
+  .band { background: var(--surface); border-top: 1px solid var(--border); border-bottom: 1px solid var(--border); }
 
-    /* ── NAV ── */
-    nav {
-      position: sticky;
-      top: 0;
-      z-index: 100;
-      background: rgba(13,17,23,0.92);
-      backdrop-filter: blur(8px);
-      border-bottom: 1px solid var(--border);
-      padding: 0 1.5rem;
-    }
-    .nav-inner {
-      max-width: var(--max-w);
-      margin: 0 auto;
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      height: 56px;
-    }
-    .nav-brand {
-      font-weight: 700;
-      font-size: 1.1rem;
-      color: var(--text);
-      letter-spacing: -0.02em;
-    }
-    .nav-brand span { color: var(--accent); }
-    .nav-links {
-      display: flex;
-      gap: 1.5rem;
-      list-style: none;
-      font-size: 0.875rem;
-    }
-    .nav-links a { color: var(--text-muted); transition: color 0.15s; }
-    .nav-links a:hover { color: var(--text); text-decoration: none; }
+  /* How it works */
+  .flow { width: 100%; height: auto; }
+  .flow .box { fill: var(--surface); stroke: var(--border-strong); }
+  .flow .box.core { fill: var(--accent-soft); stroke: var(--accent); }
+  .flow text { fill: var(--text); font-family: var(--font); font-size: 15px; font-weight: 600; }
+  .flow .sub { fill: var(--muted); font-size: 12.5px; font-weight: 400; }
+  .flow .edge { stroke: var(--border-strong); stroke-width: 2; fill: none; }
+  .flow .pulse { stroke: var(--mint); stroke-width: 3; fill: none; stroke-dasharray: 10 190; animation: travel 3.2s linear infinite; }
+  @keyframes travel { to { stroke-dashoffset: -200; } }
+  .steps { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px; margin-top: 28px; padding: 0; list-style: none; counter-reset: s; }
+  .steps li { counter-increment: s; color: var(--muted); font-size: 15px; }
+  .steps li strong { display: block; color: var(--text); font-size: 16px; margin-bottom: 4px; }
+  .steps li strong::before { content: counter(s) ". "; color: var(--accent); }
 
-    /* ── HERO ── */
-    #hero {
-      padding: 5rem 1.5rem 4rem;
-      text-align: center;
-      border-bottom: 1px solid var(--border);
-      background: radial-gradient(ellipse 80% 60% at 50% -10%, rgba(31,111,235,0.12), transparent);
-    }
-    .hero-inner { max-width: 760px; margin: 0 auto; }
+  /* Quickstart */
+  .tabs { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 14px; }
+  .tab { font: inherit; font-size: 15px; font-weight: 600; min-height: 44px; padding: 0 16px; border-radius: 10px; border: 1px solid var(--border-strong); background: var(--surface); color: var(--muted); cursor: pointer; }
+  .tab[aria-selected="true"] { background: var(--fill); border-color: var(--fill); color: var(--on-fill); }
+  .panel { background: var(--code-bg); color: var(--code-text); border-radius: var(--radius); padding: 20px 22px; overflow-x: auto; }
+  .panel pre { margin: 0; font-size: 14px; line-height: 1.7; }
+  .panel .c { color: var(--code-muted); }
+  .panel p { margin: 12px 0 0; font-family: var(--font); color: var(--code-muted); font-size: 14px; }
+  .panel p a { color: #a5b9ff; }
+  .qs-grid { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr); gap: 32px; align-items: start; }
+  .checklist { list-style: none; padding: 0; margin: 0; display: grid; gap: 14px; }
+  .checklist li { display: grid; grid-template-columns: 28px 1fr; gap: 8px; color: var(--muted); }
+  .checklist li strong { color: var(--text); display: block; }
+  .tick { width: 24px; height: 24px; border-radius: 50%; background: var(--accent-soft); color: var(--accent); display: grid; place-items: center; font-weight: 700; font-size: 13px; }
 
-    .hero-badge {
-      display: inline-flex;
-      align-items: center;
-      gap: 0.4rem;
-      padding: 0.25rem 0.75rem;
-      background: rgba(88,166,255,0.1);
-      border: 1px solid rgba(88,166,255,0.25);
-      border-radius: 20px;
-      font-size: 0.8rem;
-      color: var(--accent);
-      margin-bottom: 1.5rem;
-    }
-    .hero-badge::before {
-      content: "";
-      width: 7px; height: 7px;
-      border-radius: 50%;
-      background: var(--up);
-      box-shadow: 0 0 6px var(--up);
-    }
+  /* Footer */
+  footer { padding: 40px 0 56px; border-top: 1px solid var(--border); color: var(--muted); font-size: 15px; }
+  footer .wrap { display: flex; flex-wrap: wrap; gap: 24px; align-items: center; justify-content: space-between; }
+  footer nav { display: flex; gap: 18px; flex-wrap: wrap; }
+  footer nav a { color: var(--muted); text-decoration: none; }
+  footer nav a:hover { color: var(--text); text-decoration: underline; }
 
-    h1 {
-      font-size: clamp(2.8rem, 6vw, 4.5rem);
-      font-weight: 800;
-      letter-spacing: -0.04em;
-      line-height: 1.05;
-      margin-bottom: 0.6rem;
-    }
-    h1 .accent { color: var(--accent); }
+  /* Reveal on scroll */
+  .reveal { opacity: 0; transform: translateY(14px); transition: opacity 600ms var(--ease), transform 600ms var(--ease); }
+  .reveal.in { opacity: 1; transform: none; }
 
-    .tagline {
-      font-size: clamp(1rem, 2vw, 1.3rem);
-      color: var(--text-muted);
-      margin-bottom: 1.25rem;
-      font-weight: 400;
-    }
-
-    .value-prop {
-      font-size: clamp(1.1rem, 2.5vw, 1.5rem);
-      font-weight: 600;
-      color: var(--text);
-      margin-bottom: 2.5rem;
-    }
-
-    /* health status pills */
-    .health-pills {
-      display: flex;
-      justify-content: center;
-      flex-wrap: wrap;
-      gap: 0.6rem;
-      margin-bottom: 2.5rem;
-    }
-    .pill {
-      display: inline-flex;
-      align-items: center;
-      gap: 0.4rem;
-      padding: 0.3rem 0.8rem;
-      border-radius: 20px;
-      font-size: 0.8rem;
-      font-weight: 600;
-      font-family: ui-monospace, "SFMono-Regular", Consolas, monospace;
-      border: 1px solid;
-    }
-    .pill-dot {
-      width: 8px; height: 8px;
-      border-radius: 50%;
-    }
-    .pill-up     { background: rgba(63,185,80,0.1);   border-color: rgba(63,185,80,0.35);  color: var(--up);      }
-    .pill-up     .pill-dot { background: var(--up);      box-shadow: 0 0 5px var(--up); }
-    .pill-degraded { background: rgba(210,153,34,0.1); border-color: rgba(210,153,34,0.35); color: var(--degraded); }
-    .pill-degraded .pill-dot { background: var(--degraded); }
-    .pill-credit { background: rgba(163,113,247,0.1);  border-color: rgba(163,113,247,0.35); color: var(--credit);  }
-    .pill-credit .pill-dot { background: var(--credit); }
-    .pill-down   { background: rgba(248,81,73,0.1);   border-color: rgba(248,81,73,0.35);  color: var(--down);    }
-    .pill-down   .pill-dot { background: var(--down); }
-
-    .hero-actions {
-      display: flex;
-      justify-content: center;
-      flex-wrap: wrap;
-      gap: 0.75rem;
-    }
-    .btn {
-      display: inline-block;
-      padding: 0.65rem 1.4rem;
-      border-radius: var(--radius);
-      font-size: 0.95rem;
-      font-weight: 600;
-      transition: opacity 0.15s, transform 0.1s;
-    }
-    .btn:hover { opacity: 0.85; transform: translateY(-1px); text-decoration: none; }
-    .btn-primary { background: var(--accent); color: #0d1117; }
-    .btn-secondary { background: var(--bg2); border: 1px solid var(--border); color: var(--text); }
-
-    /* ── SECTIONS ── */
-    section { padding: 4rem 1.5rem; border-bottom: 1px solid var(--border); }
-    .section-inner { max-width: var(--max-w); margin: 0 auto; }
-
-    .section-label {
-      font-size: 0.75rem;
-      font-weight: 700;
-      letter-spacing: 0.1em;
-      text-transform: uppercase;
-      color: var(--accent);
-      margin-bottom: 0.5rem;
-    }
-    h2 {
-      font-size: clamp(1.5rem, 3vw, 2.2rem);
-      font-weight: 700;
-      letter-spacing: -0.03em;
-      margin-bottom: 0.75rem;
-    }
-    .section-lead {
-      font-size: 1.05rem;
-      color: var(--text-muted);
-      max-width: 640px;
-      margin-bottom: 2.5rem;
-    }
-
-    /* ── CAPABILITY CARDS ── */
-    .cards {
-      display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
-      gap: 1rem;
-    }
-    .card {
-      background: var(--bg2);
-      border: 1px solid var(--border);
-      border-radius: var(--radius);
-      padding: 1.5rem;
-      transition: border-color 0.2s, box-shadow 0.2s;
-    }
-    .card:hover {
-      border-color: var(--accent-dim);
-      box-shadow: 0 0 0 1px var(--accent-dim);
-    }
-    .card-icon {
-      font-size: 1.6rem;
-      margin-bottom: 0.75rem;
-    }
-    .card h3 {
-      font-size: 1rem;
-      font-weight: 700;
-      margin-bottom: 0.4rem;
-    }
-    .card p {
-      font-size: 0.875rem;
-      color: var(--text-muted);
-      line-height: 1.5;
-    }
-    .card-tag {
-      display: inline-block;
-      margin-top: 0.75rem;
-      font-size: 0.72rem;
-      font-weight: 600;
-      font-family: ui-monospace, Consolas, monospace;
-      padding: 0.15rem 0.5rem;
-      border-radius: 4px;
-      background: rgba(88,166,255,0.1);
-      color: var(--accent);
-      border: 1px solid rgba(88,166,255,0.2);
-    }
-
-    /* ── QUICK START ── */
-    #quickstart { background: var(--bg); }
-
-    .install-block {
-      display: flex;
-      align-items: center;
-      gap: 0.75rem;
-      background: var(--bg3);
-      border: 1px solid var(--border);
-      border-radius: var(--radius);
-      padding: 1rem 1.25rem;
-      margin-bottom: 1.5rem;
-      max-width: 660px;
-    }
-    .install-block code {
-      flex: 1;
-      font-family: ui-monospace, "SFMono-Regular", Consolas, monospace;
-      font-size: 0.9rem;
-      color: var(--text);
-      word-break: break-all;
-    }
-    .copy-btn {
-      flex-shrink: 0;
-      background: none;
-      border: 1px solid var(--border);
-      border-radius: 5px;
-      color: var(--text-muted);
-      font-size: 0.75rem;
-      padding: 0.25rem 0.6rem;
-      cursor: pointer;
-      transition: background 0.15s, color 0.15s;
-    }
-    .copy-btn:hover { background: var(--bg2); color: var(--text); }
-
-    .code-block {
-      background: var(--bg3);
-      border: 1px solid var(--border);
-      border-radius: var(--radius);
-      padding: 1.25rem 1.5rem;
-      overflow-x: auto;
-      max-width: 660px;
-    }
-    .code-block pre {
-      font-family: ui-monospace, "SFMono-Regular", Consolas, monospace;
-      font-size: 0.875rem;
-      line-height: 1.7;
-      color: var(--text);
-    }
-    .code-block .comment { color: var(--text-muted); }
-    .code-block .cmd     { color: #7ee787; }
-    .code-block .flag    { color: var(--credit); }
-    .code-block .str     { color: #a5d6ff; }
-
-    .qs-note {
-      margin-top: 1rem;
-      font-size: 0.875rem;
-      color: var(--text-muted);
-    }
-    .qs-note a { color: var(--accent); }
-
-    /* ── ARCHITECTURE ── */
-    #architecture { background: var(--bg2); }
-
-    .arch-grid {
-      display: grid;
-      grid-template-columns: 1fr 1fr;
-      gap: 2rem;
-      align-items: start;
-    }
-    @media (max-width: 700px) { .arch-grid { grid-template-columns: 1fr; } }
-
-    .arch-prose p {
-      font-size: 0.9rem;
-      color: var(--text-muted);
-      margin-bottom: 0.85rem;
-    }
-    .arch-prose p:last-child { margin-bottom: 0; }
-    .arch-prose strong { color: var(--text); }
-
-    .arch-flow {
-      background: var(--bg);
-      border: 1px solid var(--border);
-      border-radius: var(--radius);
-      padding: 1.5rem;
-    }
-    .arch-flow h3 {
-      font-size: 0.8rem;
-      font-weight: 700;
-      letter-spacing: 0.08em;
-      text-transform: uppercase;
-      color: var(--text-muted);
-      margin-bottom: 1rem;
-    }
-    .flow-step {
-      display: flex;
-      align-items: flex-start;
-      gap: 0.75rem;
-      margin-bottom: 0.9rem;
-    }
-    .flow-step:last-child { margin-bottom: 0; }
-    .flow-num {
-      flex-shrink: 0;
-      width: 22px; height: 22px;
-      border-radius: 50%;
-      background: var(--accent-dim);
-      color: #fff;
-      font-size: 0.7rem;
-      font-weight: 700;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      margin-top: 1px;
-    }
-    .flow-text {
-      font-size: 0.85rem;
-      color: var(--text-muted);
-      line-height: 1.5;
-    }
-    .flow-text strong { color: var(--text); }
-
-    /* ── DOCS LINKS ── */
-    #docs { background: var(--bg); }
-
-    .doc-links {
-      display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
-      gap: 0.75rem;
-      margin-bottom: 2.5rem;
-    }
-    .doc-link {
-      display: flex;
-      align-items: center;
-      gap: 0.6rem;
-      background: var(--bg2);
-      border: 1px solid var(--border);
-      border-radius: var(--radius);
-      padding: 1rem 1.25rem;
-      color: var(--text);
-      transition: border-color 0.15s, transform 0.1s;
-      font-size: 0.9rem;
-      font-weight: 500;
-    }
-    .doc-link:hover {
-      border-color: var(--accent-dim);
-      transform: translateY(-2px);
-      text-decoration: none;
-    }
-    .doc-link-icon { font-size: 1.2rem; }
-    .doc-link-text small {
-      display: block;
-      font-size: 0.75rem;
-      color: var(--text-muted);
-      font-weight: 400;
-      margin-top: 1px;
-    }
-
-    .providers-row {
-      display: flex;
-      flex-wrap: wrap;
-      gap: 0.5rem;
-      margin-top: 1.5rem;
-    }
-    .provider-tag {
-      padding: 0.25rem 0.75rem;
-      border-radius: 4px;
-      font-size: 0.8rem;
-      font-weight: 500;
-      background: var(--bg3);
-      border: 1px solid var(--border);
-      color: var(--text-muted);
-    }
-
-    /* ── FOOTER ── */
-    footer {
-      padding: 2.5rem 1.5rem;
-      background: var(--bg);
-      border-top: 1px solid var(--border);
-    }
-    .footer-inner {
-      max-width: var(--max-w);
-      margin: 0 auto;
-      display: flex;
-      flex-wrap: wrap;
-      justify-content: space-between;
-      align-items: flex-end;
-      gap: 1.5rem;
-    }
-    .footer-left p {
-      font-size: 0.85rem;
-      color: var(--text-muted);
-      margin-bottom: 0.3rem;
-    }
-    .footer-badge {
-      display: inline-flex;
-      align-items: center;
-      gap: 0.35rem;
-      padding: 0.2rem 0.6rem;
-      background: rgba(63,185,80,0.08);
-      border: 1px solid rgba(63,185,80,0.2);
-      border-radius: 4px;
-      font-size: 0.75rem;
-      color: var(--up);
-      font-family: ui-monospace, Consolas, monospace;
-    }
-    .footer-links {
-      display: flex;
-      gap: 1.5rem;
-    }
-    .footer-links a {
-      font-size: 0.85rem;
-      color: var(--text-muted);
-      transition: color 0.15s;
-    }
-    .footer-links a:hover { color: var(--text); text-decoration: none; }
-
-    /* ── RESPONSIVE ── */
-    @media (max-width: 600px) {
-      .nav-links { display: none; }
-      section { padding: 3rem 1rem; }
-      .install-block { flex-direction: column; align-items: stretch; }
-      .footer-inner { flex-direction: column; gap: 1rem; }
-    }
-  </style>
+  @media (max-width: 920px) {
+    .hero-grid, .qs-grid { grid-template-columns: minmax(0, 1fr); gap: 32px; }
+    .grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .steps { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  }
+  @media (max-width: 640px) {
+    .wrap { padding: 0 18px; }
+    .nav-links a.opt { display: none; }
+    .hero { padding: 40px 0 24px; }
+    .lede { font-size: 17px; }
+    .grid, .steps { grid-template-columns: minmax(0, 1fr); }
+    .preview-body { grid-template-columns: minmax(0, 1fr); }
+    .scope { max-width: 180px; margin: 0 auto; display: block; }
+    .section { padding: 52px 0; }
+    .install code { font-size: 12.5px; }
+    .nav-links a { padding: 10px 10px; }
+    .nav-links a.opt-sm { display: none; }
+    .nav .wrap { gap: 12px; }
+    .panel pre { white-space: pre-wrap; overflow-wrap: anywhere; }
+    .install { flex-wrap: wrap; }
+    .install code { white-space: normal; overflow-wrap: anywhere; min-width: 0; }
+    .copy { flex: 1 1 100%; min-height: 44px; border-left: 0; border-top: 1px solid #33456b; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    html { scroll-behavior: auto; }
+    *, *::before, *::after { animation: none !important; transition: none !important; }
+    .reveal { opacity: 1; transform: none; }
+  }
+</style>
+<script>
+  // Colour scheme: the visitor's saved choice, else the OS preference.
+  (function () {
+    var saved = null;
+    try { saved = localStorage.getItem("heimdall-scheme"); } catch (e) {}
+    var dark = saved ? saved === "dark" : window.matchMedia("(prefers-color-scheme: dark)").matches;
+    document.documentElement.setAttribute("data-scheme", dark ? "dark" : "light");
+  })();
+</script>
 </head>
 <body>
+<a class="skip" href="#main">Skip to content</a>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="mark" viewBox="0 0 64 64">
+    <path style="fill:var(--rail)" d="M12 12h7v40h-7zM45 12h7v40h-7z"/>
+    <path style="fill:var(--lane)" d="M12 33h14v7H12zM38 26h14v7H38z"/>
+    <path style="fill:var(--mint)" d="M26 33h2l7-7h3v7h-2l-7 7h-3z"/>
+  </symbol>
+</svg>
 
-  <!-- ── NAV ── -->
-  <nav>
-    <div class="nav-inner">
-      <span class="nav-brand">⚡ <span>Heimdall</span></span>
-      <ul class="nav-links">
-        <li><a href="#capabilities">Capabilities</a></li>
-        <li><a href="#quickstart">Quick Start</a></li>
-        <li><a href="#architecture">Architecture</a></li>
-        <li><a href="#docs">Docs</a></li>
-        <li><a href="https://github.com/mdostal/heimdall">GitHub</a></li>
+<header class="nav">
+  <div class="wrap">
+    <a class="brand" href="#top"><svg class="mark" width="30" height="30" aria-hidden="true"><use href="#mark"/></svg>Heimdall</a>
+    <nav class="nav-links" aria-label="Site">
+      <a class="opt" href="#features">Features</a>
+      <a class="opt" href="#how">How it works</a>
+      <a class="opt-sm" href="#quickstart">Quickstart</a>
+      <a href="overview.html">Docs</a>
+      <a href="https://github.com/mdostal/heimdall">GitHub</a>
+      <button class="scheme-toggle" type="button" id="scheme-toggle" aria-label="Switch to dark theme">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg>
+      </button>
+    </nav>
+  </div>
+</header>
+
+<main id="main">
+<section class="hero" id="top" aria-labelledby="hero-title">
+  <div class="wrap hero-grid">
+    <div>
+      <span class="eyebrow"><i aria-hidden="true"></i>Open source · self-hosted · MIT</span>
+      <h1 id="hero-title">Route agent work to lanes that <span class="hl">can actually take it.</span></h1>
+      <p class="lede">Heimdall watches every LLM lane (one provider account serving one model), knows which are up, degraded, out of credit or down, and sends each task to a healthy one. When a weekly limit hits, work moves before anything stalls.</p>
+      <div class="cta-row">
+        <a class="btn btn-primary" href="#quickstart">Get started</a>
+        <a class="btn" href="https://github.com/mdostal/heimdall">View on GitHub</a>
+      </div>
+      <div class="install" role="group" aria-label="One-line install">
+        <code id="install-cmd"><span>$</span> curl -fsSL https://mdostal.github.io/heimdall/install.sh | bash</code>
+        <button class="copy" type="button" data-copy="curl -fsSL https://mdostal.github.io/heimdall/install.sh | bash">Copy</button>
+      </div>
+      <p class="hero-note">Installs the <code>heimdall</code> CLI and registers its MCP server with Claude Code or Codex. <a href="https://github.com/mdostal/heimdall/blob/dev/scripts/install.sh">Read the script first.</a></p>
+    </div>
+
+    <div class="preview" aria-labelledby="preview-title">
+      <div class="preview-bar"><strong id="preview-title">Try it: a sample fleet</strong><span class="live"><i aria-hidden="true"></i>live</span></div>
+      <div class="preview-body">
+        <svg class="scope" viewBox="0 0 200 200" role="img" aria-label="Fleet scope: lanes plotted by health, healthy on the outer ring">
+          <circle class="ring" cx="100" cy="100" r="90"/><circle class="ring" cx="100" cy="100" r="60"/><circle class="ring" cx="100" cy="100" r="30"/>
+          <g class="sweep" aria-hidden="true"><path d="M100 100 L100 10 A90 90 0 0 1 163.6 36.4 Z" fill="var(--mint)" opacity="0.12"/><line x1="100" y1="100" x2="100" y2="10" stroke="var(--mint)" stroke-width="1.5" opacity="0.7"/></g>
+          <g id="blips"></g>
+        </svg>
+        <ul class="lanes" id="demo-lanes" aria-live="polite"></ul>
+      </div>
+      <div class="preview-actions" role="group" aria-label="Sample actions">
+        <button class="chip-btn" type="button" data-task="build">Route a build task</button>
+        <button class="chip-btn" type="button" data-task="research">Route research</button>
+        <button class="chip-btn" type="button" id="demo-limit" aria-pressed="false">Hit atlas's weekly limit</button>
+      </div>
+      <div class="route-out" id="route-out" aria-live="polite"><span class="k">POST /route</span> → pick a task above</div>
+      <p class="demo-note">Sample data only. Lane names and numbers are made up.</p>
+    </div>
+  </div>
+</section>
+
+<section class="section band" id="features" aria-labelledby="features-title">
+  <div class="wrap">
+    <div class="section-head reveal">
+      <span class="kicker">What it does</span>
+      <h2 id="features-title">One place that knows which lanes can take work</h2>
+      <p>Agent fleets stall for boring reasons: one account hits its weekly cap while others sit idle, or a runtime breaks and keeps accepting work. Heimdall owns that loop.</p>
+    </div>
+    <div class="grid">
+      <article class="card reveal"><div class="icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M3 12h4l3-8 4 16 3-8h4"/></svg></div><h3>Four-state lane health</h3><p>Up, degraded, out of credit or down, plus "no signal" when a lane hasn't been probed. Errors are normalised and 429s corroborated before a lane is benched.</p></article>
+      <article class="card reveal"><div class="icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M4 6h10M4 12h16M4 18h7"/><circle cx="18" cy="6" r="2"/><circle cx="15" cy="18" r="2"/></svg></div><h3>Pluggable routing</h3><p>Priority, round-robin, scored (weights, A/B arms, a decision ledger) or off. Outcomes you report feed the next decision.</p></article>
+      <article class="card reveal"><div class="icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M7 15l3-3 3 2 4-5"/></svg></div><h3>Limits as real data</h3><p>Five-hour, weekly, per-model, credits and spend caps, each with its percent and reset time. Headroom is inferred from them, never guessed.</p></article>
+      <article class="card reveal"><div class="icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M7 7h10l-3-3M17 17H7l3 3"/></svg></div><h3>Model swaps and levels</h3><p>When a premium model runs out, the route names another model on the same account or level. Complexity routing paces the scarce one across the week.</p></article>
+      <article class="card reveal"><div class="icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="4" width="7" height="7" rx="1"/><rect x="14" y="4" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg></div><h3>Worker fleet</h3><p>Machines and their workers, with running, allowed and capacity per lane. Heimdall decides the level; the machine guard applies it.</p></article>
+      <article class="card reveal"><div class="icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M13 2L4 14h7l-1 8 9-12h-7z"/></svg></div><h3>Event-driven sensing</h3><p>Route outcomes and pushed status probe a lane at once. Timers are the backstop, with Conservative, Balanced or Aggressive backoff.</p></article>
+      <article class="card reveal"><div class="icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 9v4M12 17h.01"/><path d="M10.3 3.9L2 18a2 2 0 0 0 1.7 3h16.6a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"/></svg></div><h3>Operator controls and alerts</h3><p>Override any lane with a reason and an expiry, set reset times and headroom, opt into max usage. A premium-unavailable alert lists your choices.</p></article>
+      <article class="card reveal"><div class="icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M8 9l-4 3 4 3M16 9l4 3-4 3M14 5l-4 14"/></svg></div><h3>HTTP, CLI and MCP</h3><p>Every operation is an HTTP route, a <code>heimdall</code> command and an MCP tool, so agents can read lanes and route themselves.</p></article>
+      <article class="card reveal"><div class="icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 3l8 4v5c0 5-3.5 8-8 9-4.5-1-8-4-8-9V7z"/><path d="M9 12l2 2 4-4"/></svg></div><h3>Safe by default</h3><p>Writes need the operator token, secrets never reach the browser, and its own Prometheus <code>/metrics</code> and <code>/readyz</code> need no outside collector.</p></article>
+    </div>
+  </div>
+</section>
+
+<section class="section" id="how" aria-labelledby="how-title">
+  <div class="wrap">
+    <div class="section-head reveal">
+      <span class="kicker">How it works</span>
+      <h2 id="how-title">Sense, decide, route, learn</h2>
+      <p>One Node service with a SQLite store. A dashboard, desktop app, CLI and MCP server all read the same state.</p>
+    </div>
+    <svg class="flow reveal" viewBox="0 0 1040 250" role="img" aria-labelledby="flow-title flow-desc">
+      <title id="flow-title">Heimdall's loop</title>
+      <desc id="flow-desc">Probes and events feed lane state. The routing strategy reads lane state and answers route requests from agents. Reported outcomes flow back into lane state.</desc>
+      <path class="edge" d="M210 95 H290"/><path class="pulse" d="M210 95 H290"/>
+      <path class="edge" d="M500 95 H580"/><path class="pulse" d="M500 95 H580"/>
+      <path class="edge" d="M790 95 H860"/><path class="pulse" d="M790 95 H860"/>
+      <path class="edge" d="M950 140 V205 H395 V140"/>
+      <rect class="box" x="20" y="45" width="190" height="100" rx="14"/>
+      <text x="40" y="88">Probes and events</text><text class="sub" x="40" y="112">provider APIs, outcomes,</text><text class="sub" x="40" y="130">pushed status, timers</text>
+      <rect class="box core" x="290" y="45" width="210" height="100" rx="14"/>
+      <text x="310" y="88">Lane state</text><text class="sub" x="310" y="112">4-state health, limits,</text><text class="sub" x="310" y="130">headroom, overrides</text>
+      <rect class="box core" x="580" y="45" width="210" height="100" rx="14"/>
+      <text x="600" y="88">Routing strategy</text><text class="sub" x="600" y="112">priority · round-robin ·</text><text class="sub" x="600" y="130">scored · off</text>
+      <rect class="box" x="860" y="45" width="160" height="100" rx="14"/>
+      <text x="880" y="88">Your agents</text><text class="sub" x="880" y="112">POST /route,</text><text class="sub" x="880" y="130">MCP route tools</text>
+      <rect class="box" x="560" y="186" width="250" height="38" rx="19"/>
+      <text class="sub" x="582" y="210">outcomes reported back</text>
+    </svg>
+    <ol class="steps">
+      <li class="reveal"><strong>Sense</strong>Each lane is probed on events and on a backstop timer, with backoff while it stays down.</li>
+      <li class="reveal"><strong>Decide</strong>Status, limits and headroom resolve into one record per lane, corroborated before a lane is benched.</li>
+      <li class="reveal"><strong>Route</strong>The active strategy picks a lane and model, with a rationale, for <code>POST /route</code>.</li>
+      <li class="reveal"><strong>Learn</strong>Reported outcomes probe the lane at once and feed the next scored decision.</li>
+    </ol>
+  </div>
+</section>
+
+<section class="section band" id="quickstart" aria-labelledby="qs-title">
+  <div class="wrap">
+    <div class="section-head reveal">
+      <span class="kicker">Quickstart</span>
+      <h2 id="qs-title">Running in about a minute</h2>
+      <p>Requires Node.js 22.13 or later. Heimdall runs on <code>localhost:4870</code>.</p>
+    </div>
+    <div class="qs-grid">
+      <div>
+        <div class="tabs" role="tablist" aria-label="Install options">
+          <button class="tab" role="tab" id="tab-install" aria-controls="panel-install" aria-selected="true" type="button">Install</button>
+          <button class="tab" role="tab" id="tab-agent" aria-controls="panel-agent" aria-selected="false" tabindex="-1" type="button">Claude Code / Codex</button>
+          <button class="tab" role="tab" id="tab-source" aria-controls="panel-source" aria-selected="false" tabindex="-1" type="button">From source</button>
+          <button class="tab" role="tab" id="tab-query" aria-controls="panel-query" aria-selected="false" tabindex="-1" type="button">Query it</button>
+        </div>
+        <div class="panel" role="tabpanel" id="panel-install" aria-labelledby="tab-install" tabindex="0">
+<pre><span class="c"># installs the CLI, registers the MCP server, adds 4 usage skills</span>
+curl -fsSL https://mdostal.github.io/heimdall/install.sh | bash
+
+<span class="c"># check what it set up, changing nothing</span>
+heimdall agent status</pre>
+          <p>The installer detects Claude Code or Codex. <a href="https://github.com/mdostal/heimdall/blob/dev/scripts/install.sh">Read install.sh</a> before you pipe it.</p>
+        </div>
+        <div class="panel" role="tabpanel" id="panel-agent" aria-labelledby="tab-agent" tabindex="0" hidden>
+<pre><span class="c"># already have the CLI? register it with your harness</span>
+heimdall agent init --harness claude
+heimdall agent init --harness codex
+
+<span class="c"># or by hand</span>
+claude mcp add --scope user heimdall -- heimdall mcp
+codex mcp add heimdall -- heimdall mcp
+
+<span class="c"># any MCP client</span>
+{ "mcpServers": { "heimdall": { "command": "heimdall", "args": ["mcp"] } } }</pre>
+          <p>Tools include <code>heimdall.lanes.list</code>, <code>heimdall.status</code>, <code>heimdall.lanes.override</code> and <code>heimdall.route.reportOutcome</code>.</p>
+        </div>
+        <div class="panel" role="tabpanel" id="panel-source" aria-labelledby="tab-source" tabindex="0" hidden>
+<pre>git clone https://github.com/mdostal/heimdall.git
+cd heimdall
+npm install
+cp .env.example .env    <span class="c"># declare lanes; never commit .env</span>
+npm run dev             <span class="c"># http://localhost:4870</span></pre>
+          <p>Lanes are <code>HEIMDALL_LANE_&lt;N&gt;_{ID,PROVIDER,CREDENTIAL_REF}</code> blocks. See <a href="getting-started.html">Getting started</a> and <a href="configuration.html">Configuration</a>.</p>
+        </div>
+        <div class="panel" role="tabpanel" id="panel-query" aria-labelledby="tab-query" tabindex="0" hidden>
+<pre>curl localhost:4870/lanes                <span class="c"># every lane and its health</span>
+curl localhost:4870/status               <span class="c"># limits, alerts, swaps, fleet</span>
+curl "localhost:4870/available-route?task-type=build"
+heimdall status --format table
+heimdall route --task-type=build --task-id=demo-1</pre>
+          <p>Writes need <code>X-Pantheon-Operator-Token</code>. See <a href="api-reference.html">API reference</a> and <a href="security.html">Security</a>.</p>
+        </div>
+      </div>
+      <ul class="checklist reveal">
+        <li><span class="tick" aria-hidden="true">✓</span><span><strong>Open the dashboard</strong>Lanes, fleet, models, routing and settings at <code>localhost:4870</code>, live over server-sent events.</span></li>
+        <li><span class="tick" aria-hidden="true">✓</span><span><strong>Or the desktop app</strong>A Tauri tray app wraps the same dashboard for macOS.</span></li>
+        <li><span class="tick" aria-hidden="true">✓</span><span><strong>Point your dispatcher at it</strong><code>POST /route</code> answers with the lane, model, provider and CLI to use.</span></li>
+        <li><span class="tick" aria-hidden="true">✓</span><span><strong>Read the docs</strong><a href="overview.html">Overview</a>, <a href="architecture.html">architecture</a>, <a href="routing.html">routing</a>, <a href="lane-management.html">lane management</a> and <a href="troubleshooting.html">troubleshooting</a>.</span></li>
       </ul>
     </div>
-  </nav>
+  </div>
+</section>
+</main>
 
-  <!-- ── HERO ── -->
-  <section id="hero">
-    <div class="hero-inner">
-      <div class="hero-badge">Pantheon · Lane Gateway</div>
-      <h1><span class="accent">Heimdall</span></h1>
-      <p class="tagline">Health-aware lane gateway and router for&nbsp;<a href="https://github.com/mdostal/pantheon-v2">Pantheon</a></p>
-      <p class="value-prop">Never let a broken lane stall your agent fleet.</p>
+<footer>
+  <div class="wrap">
+    <a class="brand" href="#top"><svg class="mark" width="26" height="26" aria-hidden="true"><use href="#mark"/></svg>Heimdall</a>
+    <nav aria-label="Footer">
+      <a href="overview.html">Docs</a>
+      <a href="vision.html">Roadmap</a>
+      <a href="https://github.com/mdostal/heimdall">GitHub</a>
+      <a href="https://github.com/mdostal/heimdall/blob/dev/CHANGELOG.md">Changelog</a>
+      <a href="https://github.com/sponsors/mdostal">Sponsor</a>
+    </nav>
+    <span>MIT licensed. Part of the Pantheon agent stack.</span>
+  </div>
+</footer>
 
-      <div class="health-pills">
-        <span class="pill pill-up">    <span class="pill-dot"></span> up</span>
-        <span class="pill pill-degraded"><span class="pill-dot"></span> degraded</span>
-        <span class="pill pill-credit"> <span class="pill-dot"></span> out_of_credit</span>
-        <span class="pill pill-down">  <span class="pill-dot"></span> down</span>
-      </div>
+<script>
+(function () {
+  var root = document.documentElement;
+  var reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
-      <div class="hero-actions">
-        <a class="btn btn-primary" href="#quickstart">Get started</a>
-        <a class="btn btn-secondary" href="architecture.html">Read the docs</a>
-        <a class="btn btn-secondary" href="https://github.com/mdostal/heimdall">GitHub ↗</a>
-      </div>
-    </div>
-  </section>
+  // Theme toggle
+  var toggle = document.getElementById("scheme-toggle");
+  function paintToggle() {
+    var dark = root.getAttribute("data-scheme") === "dark";
+    toggle.setAttribute("aria-label", dark ? "Switch to light theme" : "Switch to dark theme");
+  }
+  toggle.addEventListener("click", function () {
+    var next = root.getAttribute("data-scheme") === "dark" ? "light" : "dark";
+    root.setAttribute("data-scheme", next);
+    try { localStorage.setItem("heimdall-scheme", next); } catch (e) {}
+    paintToggle();
+  });
+  paintToggle();
 
-  <!-- ── CAPABILITIES ── -->
-  <section id="capabilities">
-    <div class="section-inner">
-      <p class="section-label">What it does</p>
-      <h2>One service. Four jobs.</h2>
-      <p class="section-lead">Heimdall replaces ad-hoc health checks scattered across every orchestrator with a single contract your whole fleet can depend on.</p>
+  // Copy buttons
+  document.querySelectorAll("[data-copy]").forEach(function (btn) {
+    btn.addEventListener("click", function () {
+      var text = btn.getAttribute("data-copy");
+      var done = function () { btn.textContent = "Copied"; setTimeout(function () { btn.textContent = "Copy"; }, 1600); };
+      if (navigator.clipboard) navigator.clipboard.writeText(text).then(done, function () {});
+      else done();
+    });
+  });
 
-      <div class="cards">
-        <div class="card">
-          <div class="card-icon">👁️</div>
-          <h3>4-State Health Sensing</h3>
-          <p>Layers passive observation, provider status-page polling, and sparse active probes into a single authoritative lane state — <strong>up</strong>, <strong>down</strong>, <strong>out_of_credit</strong>, or <strong>degraded</strong> — with a corroboration guard against flapping.</p>
-          <span class="card-tag">GET /lanes</span>
-        </div>
-        <div class="card">
-          <div class="card-icon">🔀</div>
-          <h3>Pluggable Lane Routing</h3>
-          <p>Routes tasks to the best healthy lane via a swappable strategy. The default scored strategy weighs health state, priority, and provider cost; supports A/B testing with outcome feedback so routing improves over time.</p>
-          <span class="card-tag">GET /available-route</span>
-        </div>
-        <div class="card">
-          <div class="card-icon">⚙️</div>
-          <h3>Multica Actuation</h3>
-          <p>Closes the loop: when a lane goes down, Heimdall toggles <code>max_concurrent_tasks</code> on the mapped Multica agents to zero so work stops flowing there — and restores it automatically when health recovers.</p>
-          <span class="card-tag">MulticaControlAdapter</span>
-        </div>
-        <div class="card">
-          <div class="card-icon">📋</div>
-          <h3>Live Model Catalog</h3>
-          <p>Maintains a per-installation model catalog sourced from each provider so agents stop calling deprecated models. Models are available via the MCP surface alongside lane health, making the catalog queryable by any MCP-capable tool.</p>
-          <span class="card-tag">MCP · HTTP</span>
-        </div>
-      </div>
-    </div>
-  </section>
+  // Quickstart tabs (arrow keys move between tabs)
+  var tabs = Array.prototype.slice.call(document.querySelectorAll('[role="tab"]'));
+  function select(tab) {
+    tabs.forEach(function (t) {
+      var on = t === tab;
+      t.setAttribute("aria-selected", String(on));
+      t.tabIndex = on ? 0 : -1;
+      document.getElementById(t.getAttribute("aria-controls")).hidden = !on;
+    });
+  }
+  tabs.forEach(function (tab, i) {
+    tab.addEventListener("click", function () { select(tab); });
+    tab.addEventListener("keydown", function (e) {
+      var d = e.key === "ArrowRight" ? 1 : e.key === "ArrowLeft" ? -1 : 0;
+      if (!d) return;
+      var next = tabs[(i + d + tabs.length) % tabs.length];
+      select(next); next.focus(); e.preventDefault();
+    });
+  });
 
-  <!-- ── QUICK START ── -->
-  <section id="quickstart">
-    <div class="section-inner">
-      <p class="section-label">Quick Start</p>
-      <h2>Up in two minutes</h2>
-      <p class="section-lead">Heimdall runs as a local service. Requires <strong>Node.js ≥ 22.13.0</strong> (uses the built-in <code>node:sqlite</code> module).</p>
+  // Sample fleet (fictional data)
+  var lanes = [
+    { id: "claude@atlas", model: "claude-opus-5-5", status: "up", headroom: 58, provider: "claude" },
+    { id: "codex@north", model: "gpt-5.4", status: "up", headroom: 71, provider: "codex" },
+    { id: "gemini@orbit", model: "gemini-pro", status: "degraded", headroom: 40, provider: "gemini" },
+    { id: "claude@relay", model: "claude-fable-5-2", status: "out_of_credit", headroom: 0, provider: "claude" },
+    { id: "grok@forge", model: "grok-code-fast-1", status: "up", headroom: 83, provider: "grok" }
+  ];
+  var weights = { build: { claude: 1, codex: 0.9, grok: 0.7, gemini: 0.6 }, research: { gemini: 1, claude: 0.8, codex: 0.6, grok: 0.5 } };
+  var RING = { up: 82, degraded: 55, out_of_credit: 28, down: 28 };
+  var DOT = { up: "var(--up-dot)", degraded: "var(--degraded-dot)", out_of_credit: "var(--credit-dot)", down: "var(--down-dot)" };
+  var LABEL = { up: "up", degraded: "degraded", out_of_credit: "out of credit", down: "down" };
+  var chosen = null;
+  var SVGNS = "http://www.w3.org/2000/svg";
 
-      <div class="install-block">
-        <code>curl -fsSL https://mdostal.github.io/heimdall/install.sh | bash</code>
-        <button class="copy-btn" onclick="navigator.clipboard.writeText('curl -fsSL https://mdostal.github.io/heimdall/install.sh | bash').then(()=>{this.textContent='Copied!';setTimeout(()=>this.textContent='Copy',1500)})">Copy</button>
-      </div>
+  function el(tag, cls, text) { var n = document.createElement(tag); if (cls) n.className = cls; if (text) n.textContent = text; return n; }
+  function drawLanes() {
+    var list = document.getElementById("demo-lanes");
+    list.textContent = "";
+    lanes.forEach(function (lane) {
+      var li = el("li", "lane-row" + (chosen === lane.id ? " chosen" : ""));
+      li.appendChild(el("span", "id", lane.id));
+      li.appendChild(el("span", "pill " + lane.status, LABEL[lane.status]));
+      li.appendChild(el("span", "model", lane.model + (lane.status === "up" || lane.status === "degraded" ? " · " + lane.headroom + "% headroom" : "")));
+      list.appendChild(li);
+    });
+    var g = document.getElementById("blips");
+    g.textContent = "";
+    lanes.forEach(function (lane, i) {
+      var a = (i / lanes.length) * Math.PI * 2;
+      var r = RING[lane.status];
+      var c = document.createElementNS(SVGNS, "circle");
+      c.setAttribute("cx", (100 + r * Math.sin(a)).toFixed(1));
+      c.setAttribute("cy", (100 - r * Math.cos(a)).toFixed(1));
+      c.setAttribute("r", chosen === lane.id ? 7 : 5);
+      c.setAttribute("fill", DOT[lane.status]);
+      if (chosen === lane.id) { c.setAttribute("stroke", "var(--accent)"); c.setAttribute("stroke-width", "3"); }
+      g.appendChild(c);
+    });
+  }
+  function route(task) {
+    var best = null, bestScore = -1;
+    lanes.forEach(function (lane) {
+      if (lane.status !== "up") return;
+      var score = (weights[task][lane.provider] || 0.3) * 0.6 + (lane.headroom / 100) * 0.4;
+      if (score > bestScore) { best = lane; bestScore = score; }
+    });
+    var out = document.getElementById("route-out");
+    out.textContent = "";
+    var head = el("span", "k", "POST /route {task_type: \"" + task + "\"}");
+    out.appendChild(head);
+    out.appendChild(document.createElement("br"));
+    if (!best) { out.appendChild(document.createTextNode("→ no_available_route")); chosen = null; drawLanes(); return; }
+    chosen = best.id;
+    out.appendChild(document.createTextNode("→ " + best.id + " · " + best.model + " · score " + bestScore.toFixed(2)));
+    out.appendChild(document.createElement("br"));
+    out.appendChild(el("span", "k", "up, " + best.headroom + "% headroom, " + task + " weight " + (weights[task][best.provider] || 0.3)));
+    drawLanes();
+  }
+  var lastTask = "build";
+  document.querySelectorAll("[data-task]").forEach(function (b) {
+    b.addEventListener("click", function () { lastTask = b.getAttribute("data-task"); route(lastTask); });
+  });
+  document.getElementById("demo-limit").addEventListener("click", function () {
+    var atlas = lanes[0];
+    var hit = atlas.status === "up";
+    atlas.status = hit ? "out_of_credit" : "up";
+    atlas.headroom = hit ? 0 : 58;
+    this.setAttribute("aria-pressed", String(hit));
+    this.textContent = hit ? "Reset atlas's limit" : "Hit atlas's weekly limit";
+    route(lastTask);
+  });
+  drawLanes();
 
-      <p style="font-size:0.875rem;color:var(--text-muted);margin-bottom:1.5rem;">Or clone and run directly:</p>
-
-      <div class="code-block">
-        <pre><span class="comment"># Clone and install</span>
-<span class="cmd">git</span> clone https://github.com/mdostal/heimdall.git
-<span class="cmd">cd</span> heimdall
-<span class="cmd">npm</span> install
-
-<span class="comment"># Declare your lanes (provider × account × runtime triples)</span>
-<span class="cmd">cp</span> .env.example .env
-<span class="comment"># Edit .env — set HEIMDALL_LANE_1_ID, _PROVIDER, _CREDENTIAL_REF …</span>
-
-<span class="comment"># Start the service</span>
-<span class="cmd">npm</span> run dev         <span class="comment"># → http://localhost:4870</span></pre>
-      </div>
-
-      <p class="qs-note">
-        Check <code>GET /lanes</code> to see your declared lanes and their health.
-        Full lane configuration reference: <a href="https://github.com/mdostal/heimdall/blob/main/.env.example">.env.example</a>
-      </p>
-    </div>
-  </section>
-
-  <!-- ── ARCHITECTURE ── -->
-  <section id="architecture">
-    <div class="section-inner">
-      <p class="section-label">Architecture at a glance</p>
-      <h2>Where Heimdall fits</h2>
-      <p class="section-lead">A single daemon between your orchestrators and every LLM provider — not a library, not a sidecar.</p>
-
-      <div class="arch-grid">
-        <div class="arch-prose">
-          <p>
-            Heimdall is one god in <strong>Pantheon</strong>, the open-source agent ecosystem hosted at
-            <a href="https://github.com/mdostal/pantheon-v2">mdostal/pantheon-v2</a>.
-            It owns the <em>sensing-and-actuation</em> contract for every LLM/runtime lane —
-            a <code>provider × account × runtime</code> triple — so that no other service
-            needs to re-implement health checking.
-          </p>
-          <p>
-            <strong>Auriga</strong> (the router/orchestrator) calls <code>GET /available-route</code>
-            when dispatching a task; it gets back the best healthy lane and never needs to know
-            what state each provider is in. <strong>Vesta</strong> owns lane and agent config.
-            <strong>Argus</strong> receives Heimdall's OTEL telemetry.
-          </p>
-          <p>
-            Internally, an in-process <strong>scheduler</strong> ticks each lane: fast for
-            suspect lanes, periodically for healthy ones. The <strong>lane pipeline</strong>
-            gathers layered signals, the <strong>status-model</strong> resolves them into a
-            4-state verdict, and the <strong>ControlAdapter</strong> reconciles Multica agent
-            concurrency accordingly.
-          </p>
-          <p>
-            <a href="architecture.html">Full architecture &amp; internal flow →</a>
-          </p>
-        </div>
-
-        <div class="arch-flow">
-          <h3>The signal loop</h3>
-          <div class="flow-step">
-            <div class="flow-num">1</div>
-            <div class="flow-text"><strong>Scheduler ticks</strong> — in-process loop (~5s for suspect lanes, periodic for healthy ones)</div>
-          </div>
-          <div class="flow-step">
-            <div class="flow-num">2</div>
-            <div class="flow-text"><strong>Lane pipeline gathers signals</strong> — passive observation → provider status page → sparse active probe</div>
-          </div>
-          <div class="flow-step">
-            <div class="flow-num">3</div>
-            <div class="flow-text"><strong>Status-model resolves</strong> — corroboration guard prevents flapping; outputs one of four states</div>
-          </div>
-          <div class="flow-step">
-            <div class="flow-num">4</div>
-            <div class="flow-text"><strong>State stored to SQLite</strong> — queryable via HTTP, CLI, and MCP surfaces</div>
-          </div>
-          <div class="flow-step">
-            <div class="flow-num">5</div>
-            <div class="flow-text"><strong>ControlAdapter actuates</strong> — sets <code>max_concurrent_tasks</code> on mapped Multica agents to open or close the lane</div>
-          </div>
-        </div>
-      </div>
-    </div>
-  </section>
-
-  <!-- ── DOCS ── -->
-  <section id="docs">
-    <div class="section-inner">
-      <p class="section-label">Documentation</p>
-      <h2>Go deeper</h2>
-      <p class="section-lead">Everything from the full architecture to decision records and ops guides.</p>
-
-      <div class="doc-links">
-        <a class="doc-link" href="architecture.html">
-          <span class="doc-link-icon">🏗️</span>
-          <span class="doc-link-text">
-            Architecture
-            <small>Internal flow &amp; component design</small>
-          </span>
-        </a>
-        <a class="doc-link" href="heimdall-role-and-actuation.html">
-          <span class="doc-link-icon">🎯</span>
-          <span class="doc-link-text">
-            Role &amp; Actuation
-            <small>How Heimdall fits in Pantheon</small>
-          </span>
-        </a>
-        <a class="doc-link" href="vision.html">
-          <span class="doc-link-icon">🔭</span>
-          <span class="doc-link-text">
-            Vision &amp; Roadmap
-            <small>Where this is going</small>
-          </span>
-        </a>
-        <a class="doc-link" href="scheduler-constraints.html">
-          <span class="doc-link-icon">⏱️</span>
-          <span class="doc-link-text">
-            Scheduler Constraints
-            <small>No-box-runners design</small>
-          </span>
-        </a>
-        <a class="doc-link" href="north-star.html">
-          <span class="doc-link-icon">⭐</span>
-          <span class="doc-link-text">
-            North Star
-            <small>Design principles</small>
-          </span>
-        </a>
-        <a class="doc-link" href="https://github.com/mdostal/heimdall/blob/main/CONTRIBUTING.md">
-          <span class="doc-link-icon">🤝</span>
-          <span class="doc-link-text">
-            Contributing
-            <small>Open to PRs &amp; issues</small>
-          </span>
-        </a>
-      </div>
-
-      <p class="section-label" style="margin-top:2rem;">Supported providers</p>
-      <div class="providers-row">
-        <span class="provider-tag">Claude (Anthropic)</span>
-        <span class="provider-tag">Codex (OpenAI)</span>
-        <span class="provider-tag">Gemini (Google)</span>
-        <span class="provider-tag">Kimi K3 (Moonshot)</span>
-        <span class="provider-tag">OpenRouter</span>
-        <span class="provider-tag">Ollama</span>
-      </div>
-    </div>
-  </section>
-
-  <!-- ── FOOTER ── -->
-  <footer>
-    <div class="footer-inner">
-      <div class="footer-left">
-        <p>⚡ <strong>Heimdall</strong> — Health-aware lane gateway for <a href="https://github.com/mdostal/pantheon-v2">Pantheon</a></p>
-        <p>Built by <a href="https://github.com/mdostal">Mathew Dostal</a> · <a href="https://github.com/mdostal/heimdall/blob/main/LICENSE">MIT License</a></p>
-        <p style="margin-top:0.5rem;">
-          <span class="footer-badge">MIT open source</span>
-        </p>
-      </div>
-      <div class="footer-links">
-        <a href="https://github.com/mdostal/heimdall">GitHub</a>
-        <a href="https://github.com/mdostal/heimdall/issues">Issues</a>
-        <a href="https://github.com/sponsors/mdostal">Sponsor</a>
-        <a href="https://www.buymeacoffee.com/mdostal">Buy me a coffee</a>
-      </div>
-    </div>
-  </footer>
-
+  // Reveal sections as they scroll in
+  var items = document.querySelectorAll(".reveal");
+  if (reduce || !("IntersectionObserver" in window)) {
+    items.forEach(function (n) { n.classList.add("in"); });
+  } else {
+    var io = new IntersectionObserver(function (entries) {
+      entries.forEach(function (e) { if (e.isIntersecting) { e.target.classList.add("in"); io.unobserve(e.target); } });
+    }, { rootMargin: "0px 0px -8% 0px" });
+    items.forEach(function (n) { io.observe(n); });
+    // Never leave content hidden (print, full-page captures, background tabs).
+    setTimeout(function () { items.forEach(function (n) { n.classList.add("in"); }); }, 1800);
+  }
+})();
+</script>
 </body>
 </html>

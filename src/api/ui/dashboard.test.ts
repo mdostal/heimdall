@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import vm from "node:vm";
-import { renderDashboardHtml } from "./dashboard.js";
+import { renderDashboardHtml, dashboardViewForPath, DASHBOARD_VIEWS } from "./dashboard.js";
 
 // The dashboard's client JS lives inside one server-side template literal,
 // where `\"` silently collapses to a bare `"` — a SyntaxError that kills the
@@ -12,7 +12,7 @@ function inlineScripts(html: string): string[] {
   return [...html.matchAll(/<script(?![^>]*\bsrc=)[^>]*>([\s\S]*?)<\/script>/g)].map((m) => m[1]);
 }
 
-for (const theme of ["mission-control", "harbor-watch", "terminal"]) {
+for (const theme of ["mission-control", "system", "harbor-watch", "terminal"]) {
   for (const dismissed of [false, true]) {
     test(`PANT-823: every inline dashboard <script> parses (theme=${theme}, onboardingDismissed=${dismissed})`, () => {
       const scripts = inlineScripts(renderDashboardHtml(theme, dismissed));
@@ -383,4 +383,26 @@ test("PANT-2108: dashboard writes send the operator token, ask for it once on 40
   assert.equal((await fetch("/theme", { method: "DELETE" })).status, 401);
   assert.equal(calls.length, count + 1);
   assert.equal(prompts.length, 1);
+});
+
+test("ui-overhaul: each dashboard view has its own URL and renders with only that view shown", () => {
+  assert.equal(dashboardViewForPath("/"), "lanes");
+  assert.equal(dashboardViewForPath("/dashboard/settings"), "settings");
+  assert.equal(dashboardViewForPath("/dashboard/fleet/"), "fleet");
+  assert.equal(dashboardViewForPath("/dashboard/nope"), null);
+  assert.equal(dashboardViewForPath("/lanes"), null, "the JSON API path is never a dashboard view");
+  for (const view of DASHBOARD_VIEWS) {
+    const html = renderDashboardHtml("mission-control", false, view);
+    const shown = [...html.matchAll(/<section class="view" data-view="([a-z]+)"[^>]*?( hidden)?>/g)];
+    assert.equal(shown.length, DASHBOARD_VIEWS.length);
+    for (const [, name, hidden] of shown) assert.equal(Boolean(hidden), name !== view, `${view}: ${name}`);
+    assert.match(html, new RegExp(`data-view-link="${view}" aria-current="page"`));
+  }
+  // An unknown view falls back to Lanes instead of rendering nothing.
+  assert.match(renderDashboardHtml("mission-control", false, "bogus"), /<section class="view" data-view="lanes" aria-labelledby="h-lanes">/);
+});
+
+test("ui-overhaul: the system theme is accepted; an unknown theme falls back to Mission Control", () => {
+  assert.match(renderDashboardHtml("system"), /<html lang="en" data-theme="system">/);
+  assert.match(renderDashboardHtml("<script>"), /<html lang="en">/);
 });

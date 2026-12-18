@@ -628,7 +628,7 @@ test("GET /available-route returns 404 when no usable lane has headroom and a va
   }
 });
 
-test("hdl-unified-dashboard: GET /theme defaults to 'mission-control' active with all 3 themes listed", async () => {
+test("hdl-unified-dashboard: GET /theme defaults to 'mission-control' active with all 4 themes listed", async () => {
   const registry = registryWithOneConfiguredLane();
   const store = new StateStore(":memory:");
   const server = createHttpServer(registry, store);
@@ -640,7 +640,7 @@ test("hdl-unified-dashboard: GET /theme defaults to 'mission-control' active wit
     assert.equal(res.status, 200);
     const body = await res.json();
     assert.equal(body.active, "mission-control");
-    assert.deepEqual(body.available.sort(), ["harbor-watch", "mission-control", "terminal"]);
+    assert.deepEqual(body.available.sort(), ["harbor-watch", "mission-control", "system", "terminal"]);
   } finally {
     server.close();
     store.close();

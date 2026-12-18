@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="Heimdall">
+  <title>Heimdall</title>
+  <path fill="#101e38" d="M12 12h7v40h-7zM45 12h7v40h-7z"/>
+  <path fill="#2452cc" d="M12 33h14v7H12zM38 26h14v7H38z"/>
+  <path fill="#50ebc3" d="M26 33h2l7-7h3v7h-2l-7 7h-3z"/>
+</svg>

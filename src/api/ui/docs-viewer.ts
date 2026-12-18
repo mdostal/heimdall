@@ -13,6 +13,7 @@
 import { readFileSync, existsSync } from "node:fs";
 import { join } from "node:path";
 import { marked, type Tokens } from "marked";
+import { FAVICON_LINK, SHELL_CSS, renderTopbar, themeAttribute } from "./shell.js";
 
 export interface DocEntry {
   slug: string;
@@ -73,103 +74,111 @@ export function renderDocMarkdown(doc: DocEntry, repoRoot: string): string | nul
   return marked.parse(raw, { async: false }) as string;
 }
 
+// ui-overhaul-1218: the docs share the dashboard's tokens, top bar and the
+// operator's chosen theme (they used to be an unstyled page whose default
+// link colours failed contrast in dark mode).
 const PAGE_STYLE = `
-  :root { color-scheme: light dark; }
-  body {
-    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
-    margin: 0;
-    display: flex;
-    min-height: 100vh;
+  ${SHELL_CSS}
+  .docs-layout { max-width: 1240px; margin: 0 auto; display: grid; grid-template-columns: 240px minmax(0, 1fr); gap: var(--hd-space-6); padding: var(--hd-space-5); }
+  .docs-nav { position: sticky; top: calc(var(--hd-topbar-h) + var(--hd-space-4)); align-self: start; max-height: calc(100vh - 96px); overflow-y: auto; }
+  .docs-nav h2 { font-size: var(--hd-fs-xs); text-transform: uppercase; letter-spacing: 0.06em; color: var(--hd-text-muted); margin: 0 0 var(--hd-space-2); }
+  .docs-nav ul { list-style: none; margin: 0 0 var(--hd-space-5); padding: 0; }
+  .docs-nav a { display: block; padding: 6px 10px; border-radius: var(--hd-radius); color: var(--hd-text-muted); text-decoration: none; font-size: var(--hd-fs-sm); }
+  .docs-nav a:hover { color: var(--hd-text); background: var(--hd-surface-2); }
+  .docs-nav a[aria-current="page"] { color: var(--hd-text); background: var(--hd-accent-soft); font-weight: 600; }
+  .doc { line-height: 1.65; max-width: 78ch; min-width: 0; }
+  .doc h1 { font-family: var(--hd-font-display); font-size: var(--hd-fs-2xl); line-height: 1.2; margin: 0 0 var(--hd-space-4); }
+  .doc h2 { font-family: var(--hd-font-display); font-size: var(--hd-fs-lg); margin: var(--hd-space-6) 0 var(--hd-space-3); }
+  .doc h3 { font-size: var(--hd-fs-base); margin: var(--hd-space-5) 0 var(--hd-space-2); }
+  .doc pre { background: var(--hd-surface); border: 1px solid var(--hd-border); padding: 0.9rem 1rem; border-radius: var(--hd-radius); overflow-x: auto; }
+  .doc pre.mermaid { background: transparent; border: 0; text-align: center; }
+  .doc code { font-family: var(--hd-font-mono); font-size: 0.88em; }
+  .doc :not(pre) > code { background: var(--hd-surface-2); padding: 0.1em 0.35em; border-radius: 4px; }
+  .doc table { border-collapse: collapse; width: 100%; margin: 1rem 0; display: block; overflow-x: auto; }
+  .doc th, .doc td { text-align: left; padding: 0.45rem 0.75rem; border-bottom: 1px solid var(--hd-border); font-size: var(--hd-fs-sm); }
+  .doc blockquote { border-left: 3px solid var(--hd-accent); margin: 0 0 1rem; padding: 0.1rem 1rem; color: var(--hd-text-muted); }
+  .doc-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: var(--hd-space-3); padding: 0; list-style: none; }
+  .doc-cards a { display: block; padding: var(--hd-space-3) var(--hd-space-4); border: 1px solid var(--hd-border); border-radius: calc(var(--hd-radius) * 2); background: var(--hd-surface); text-decoration: none; color: var(--hd-text); font-weight: 600; }
+  .doc-cards a:hover { border-color: var(--hd-accent); }
+  .doc-cards span { display: block; font-weight: 400; color: var(--hd-text-muted); font-size: var(--hd-fs-sm); }
+  @media (max-width: 760px) {
+    .docs-layout { grid-template-columns: minmax(0, 1fr); padding: var(--hd-space-4); gap: var(--hd-space-3); }
+    .docs-nav { position: static; max-height: none; }
+    .docs-nav details > summary { cursor: pointer; font-weight: 600; padding: var(--hd-space-2) 0; min-height: 44px; display: flex; align-items: center; }
   }
-  nav {
-    width: 240px;
-    flex-shrink: 0;
-    padding: 1.5rem 1rem;
-    border-right: 1px solid rgba(128, 128, 128, 0.3);
-    overflow-y: auto;
-  }
-  nav h1 { font-size: 1rem; margin: 0 0 1rem; }
-  nav a.back { display: block; font-size: 0.8rem; color: #888; margin-bottom: 1rem; text-decoration: none; }
-  nav a.back:hover { text-decoration: underline; }
-  nav ul { list-style: none; margin: 0; padding: 0; }
-  nav li { margin-bottom: 0.35rem; }
-  nav a { text-decoration: none; font-size: 0.88rem; }
-  nav a:hover { text-decoration: underline; }
-  nav a.active { font-weight: 600; }
-  main {
-    flex: 1;
-    padding: 2rem 3rem;
-    max-width: 900px;
-    line-height: 1.6;
-  }
-  main h1 { font-size: 1.6rem; }
-  main h2 { font-size: 1.25rem; margin-top: 2rem; }
-  main h3 { font-size: 1.05rem; }
-  main pre {
-    background: rgba(128, 128, 128, 0.12);
-    padding: 0.9rem 1rem;
-    border-radius: 6px;
-    overflow-x: auto;
-  }
-  main pre.mermaid { background: transparent; text-align: center; }
-  main code { font-family: ui-monospace, monospace; font-size: 0.85em; }
-  main table { border-collapse: collapse; width: 100%; margin: 1rem 0; }
-  main th, main td { text-align: left; padding: 0.4rem 0.7rem; border-bottom: 1px solid rgba(128, 128, 128, 0.3); font-size: 0.9rem; }
-  main blockquote { border-left: 3px solid rgba(128, 128, 128, 0.4); margin: 0 0 1rem; padding: 0.1rem 1rem; color: #888; }
 `;
 
-export function renderDocsIndexHtml(): string {
-  const items = DOC_ENTRIES.map(
+const GROUPS: { title: string; match: (doc: DocEntry) => boolean }[] = [
+  { title: "Guides", match: (doc) => !doc.slug.startsWith("dec-") && doc.slug !== "client-checkin-out" },
+  { title: "Decision records", match: (doc) => doc.slug.startsWith("dec-") || doc.slug === "client-checkin-out" },
+];
+
+function docsNav(currentSlug: string | null): string {
+  const groups = GROUPS.map((group) => {
+    const items = DOC_ENTRIES.filter(group.match).map((doc) => {
+      const here = doc.slug === currentSlug ? ' aria-current="page"' : "";
+      return `<li><a href="/docs/${encodeURIComponent(doc.slug)}"${here}>${escapeHtml(doc.title)}</a></li>`;
+    }).join("\n");
+    return `<h2>${group.title}</h2><ul>${items}</ul>`;
+  }).join("\n");
+  // On phones the list folds away behind a summary so the page starts with content.
+  return `<nav class="docs-nav" aria-label="Documentation"><details open id="docs-nav-details"><summary class="sr-only-desktop">All docs</summary>${groups}</details></nav>
+<script>(function(){var d=document.getElementById("docs-nav-details");if(d&&window.matchMedia&&window.matchMedia("(max-width: 760px)").matches)d.open=false;})();</script>`;
+}
+
+function docsHead(title: string): string {
+  return `<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>${title} · Heimdall</title>
+${FAVICON_LINK}
+<style>${PAGE_STYLE}
+  @media (min-width: 761px) { .sr-only-desktop { display: none; } }
+</style>`;
+}
+
+export function renderDocsIndexHtml(activeTheme: string = "mission-control"): string {
+  const cards = DOC_ENTRIES.filter(GROUPS[0].match).map(
     (doc) => `<li><a href="/docs/${encodeURIComponent(doc.slug)}">${escapeHtml(doc.title)}</a></li>`,
   ).join("\n");
   return `<!doctype html>
-<html lang="en">
+<html lang="en"${themeAttribute(activeTheme)}>
 <head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Heimdall — Docs</title>
-<style>${PAGE_STYLE}</style>
+${docsHead("Docs")}
 </head>
 <body>
-<nav>
-  <a class="back" href="/">&larr; Dashboard</a>
-  <h1>Docs</h1>
-  <ul>${items}</ul>
-</nav>
-<main>
+${renderTopbar("docs")}
+<div class="docs-layout">
+${docsNav(null)}
+<main id="main" class="doc">
   <h1>Heimdall documentation</h1>
-  <p>Pick a page from the left — this is the same content that ships in <code>docs/</code>, rendered locally with diagrams live-rendered, no network call.</p>
+  <p>The same pages that ship in <code>docs/</code>, rendered by this service with live diagrams and no network calls. Start with the overview, or jump to a guide.</p>
+  <ul class="doc-cards">${cards}</ul>
+  <p><a href="/">Back to the dashboard</a></p>
 </main>
+</div>
 </body>
 </html>`;
 }
 
-export function renderDocPageHtml(doc: DocEntry, bodyHtml: string): string {
-  const navItems = DOC_ENTRIES.map((entry) => {
-    const activeClass = entry.slug === doc.slug ? " active" : "";
-    return `<li><a class="${activeClass.trim()}" href="/docs/${encodeURIComponent(entry.slug)}">${escapeHtml(entry.title)}</a></li>`;
-  }).join("\n");
+export function renderDocPageHtml(doc: DocEntry, bodyHtml: string, activeTheme: string = "mission-control"): string {
   return `<!doctype html>
-<html lang="en">
+<html lang="en"${themeAttribute(activeTheme)}>
 <head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Heimdall — ${escapeHtml(doc.title)}</title>
-<style>${PAGE_STYLE}</style>
+${docsHead(escapeHtml(doc.title))}
 </head>
 <body>
-<nav>
-  <a class="back" href="/">&larr; Dashboard</a>
-  <h1><a href="/docs" style="color:inherit;text-decoration:none;">Docs</a></h1>
-  <ul>${navItems}</ul>
-</nav>
-<main>
+${renderTopbar("docs")}
+<div class="docs-layout">
+${docsNav(doc.slug)}
+<main id="main" class="doc">
 ${bodyHtml}
 </main>
+</div>
 <script src="/vendor/mermaid.min.js"></script>
 <script>
   if (window.mermaid) {
-    mermaid.initialize({ startOnLoad: true, theme: window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "default" });
+    var scheme = getComputedStyle(document.documentElement).colorScheme || "";
+    mermaid.initialize({ startOnLoad: true, theme: scheme.indexOf("light") === 0 ? "default" : "dark" });
   }
 </script>
 </body>
