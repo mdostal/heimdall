@@ -1989,9 +1989,16 @@ heimdall agent status</code>
       headers: { "content-type": "application/json" },
       body: JSON.stringify({ theme: theme })
     })
-      .then(function (res) { return res.json(); })
-      .then(function (result) {
-        if (!result.active) return;
+      .then(function (res) {
+        return res.json().then(function (body) { return { ok: res.ok, status: res.status, body: body || {} }; },
+          function () { return { ok: res.ok, status: res.status, body: {} }; });
+      })
+      .then(function (reply) {
+        var result = reply.body;
+        if (!reply.ok || !result.active) {
+          showToast("Couldn't change the theme: " + (result.error || result.message || "HTTP " + reply.status), "error");
+          return;
+        }
         // Applied immediately, client-side -- no reload needed. Mission
         // Control needs the attribute REMOVED, not set to
         // "mission-control" (the CSS's bare :root already IS Mission
@@ -2021,7 +2028,8 @@ heimdall agent status</code>
           );
         });
         transition.finished.then(function () { root.classList.remove("theme-wipe"); });
-      });
+      })
+      .catch(function (err) { showToast("Couldn't reach Heimdall to change the theme: " + err, "error"); });
   });
 
   var ICON_LABELS = { "watchtower": "Watchtower", "routing-lanes": "Routing Mark", "signal-horn": "Signal Horn" };
@@ -2056,9 +2064,16 @@ heimdall agent status</code>
       headers: { "content-type": "application/json" },
       body: JSON.stringify({ icon: icon })
     })
-      .then(function (res) { return res.json(); })
-      .then(function (result) {
-        if (!result.active) return;
+      .then(function (res) {
+        return res.json().then(function (body) { return { ok: res.ok, status: res.status, body: body || {} }; },
+          function () { return { ok: res.ok, status: res.status, body: {} }; });
+      })
+      .then(function (reply) {
+        var result = reply.body;
+        if (!reply.ok || !result.active) {
+          showToast("Couldn't change the app icon: " + (result.error || result.message || "HTTP " + reply.status), "error");
+          return;
+        }
         renderIconPicker({ active: result.active, available: Object.keys(ICON_LABELS) });
         // hdl-desktop-icon-settings: honest about the real Tauri v2/macOS
         // limitation -- there is no supported way to swap a running app's
@@ -2068,7 +2083,8 @@ heimdall agent status</code>
         // "restart_required" pattern the Add lane form already uses.
         document.getElementById("icon-settings-note").textContent =
           "Preference saved. Tray icon updates next time you launch Heimdall; Dock icon needs a rebuild: cd app && cargo tauri build";
-      });
+      })
+      .catch(function (err) { showToast("Couldn't reach Heimdall to change the app icon: " + err, "error"); });
   });
 
   // Probe backoff (hdl-bp-06) — named-preset framing over the pluggable
