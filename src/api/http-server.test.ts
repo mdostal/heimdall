@@ -628,7 +628,7 @@ test("GET /available-route returns 404 when no usable lane has headroom and a va
   }
 });
 
-test("hdl-unified-dashboard: GET /theme defaults to 'mission-control' active with all 3 themes listed", async () => {
+test("hdl-unified-dashboard: GET /theme defaults to 'mission-control' active with all 4 themes listed", async () => {
   const registry = registryWithOneConfiguredLane();
   const store = new StateStore(":memory:");
   const server = createHttpServer(registry, store);
@@ -640,7 +640,7 @@ test("hdl-unified-dashboard: GET /theme defaults to 'mission-control' active wit
     assert.equal(res.status, 200);
     const body = await res.json();
     assert.equal(body.active, "mission-control");
-    assert.deepEqual(body.available.sort(), ["harbor-watch", "mission-control", "terminal"]);
+    assert.deepEqual(body.available.sort(), ["harbor-watch", "mission-control", "system", "terminal"]);
   } finally {
     server.close();
     store.close();
@@ -943,14 +943,15 @@ test("hdl-ao-07: GET / (dashboard) first panel has the real, live curl one-liner
     assert.match(body, /heimdall agent init/);
     assert.match(body, /~\/\.claude\/skills\//);
     assert.match(body, /id="agent-onboarding-panel"/);
-    // Above Fleet Scope: the panel markup must appear earlier in the BODY
-    // than the Fleet Scope heading (the CSS block, which legitimately
-    // contains the substring "Fleet Scope" in a comment, precedes the body
-    // entirely, so this checks the real <h2> heading specifically).
-    assert.ok(
-      body.indexOf("id=\"agent-onboarding-panel\"") < body.indexOf("<h2>Fleet Scope</h2>"),
-      "the get-started panel must render as the first panel, above Fleet Scope",
-    );
+    // ui-overhaul-1218: the lanes come first on the Lanes view; the compact
+    // get-started panel follows them in the same view (it used to sit above
+    // everything, which pushed the lanes below the fold).
+    const lanesView = body.indexOf("data-view=\"lanes\" aria-labelledby");
+    const lanesTable = body.indexOf("id=\"root\"");
+    const panel = body.indexOf("id=\"agent-onboarding-panel\"");
+    const nextView = body.indexOf("data-view=\"fleet\" aria-labelledby");
+    assert.ok(lanesView >= 0 && lanesView < lanesTable && lanesTable < panel && panel < nextView,
+      "the get-started panel must render in the Lanes view, after the lanes table");
   } finally {
     server.close();
     store.close();

@@ -1,0 +1,48 @@
+name: Heimdall
+personality:
+  statement: Heimdall watches LLM lanes and shows operators where work can go.
+  tone: vigilant, composed, exact
+  voice_principles: [Lead with status, Explain the cause, Name the next action]
+colors:
+  primary: {name: Signal, hex: '#2452cc', rgb: 'rgb(36,82,204)', cmyk: '82,60,0,20', pms: unassigned, usage: Active routes and primary actions}
+  secondary: {name: Mint, hex: '#50ebc3', rgb: 'rgb(80,235,195)', cmyk: '66,0,17,8', pms: unassigned, usage: Healthy signal on ink}
+  neutral: {name: Ink, hex: '#101e38', rgb: 'rgb(16,30,56)', cmyk: '71,46,0,78', pms: unassigned, usage: Headings and navigation}
+  surface: {name: Ice, hex: '#f4f7fc', rgb: 'rgb(244,247,252)', cmyk: '3,2,0,1', pms: unassigned, usage: Workspace background}
+typography:
+  heading_font: system-ui
+  body_font: system-ui
+  scale: [13, 14, 16, 20, 24, 32, 40]
+  weights:
+    - {weight: 400, name: Regular, usage: Prose}
+    - {weight: 600, name: Semibold, usage: Labels}
+    - {weight: 700, name: Bold, usage: Headings}
+  usage_guidance: Use tabular figures for telemetry and monospace for identifiers.
+spacing: {base: 4, scale: [4, 8, 12, 16, 24, 32, 48, 64]}
+radius: {small: 6, medium: 10, large: 16, full: 9999}
+logo:
+  status: shipped
+  source: logo-explorations/20261218T032628Z (selected.yaml: direction 1, candidate 2)
+  files:
+    mark_light: docs/assets/brand/heimdall-mark.svg
+    mark_dark: docs/assets/brand/heimdall-mark-dark.svg
+    lockup: docs/assets/brand/heimdall-lockup.svg
+    favicon: docs/assets/brand/favicon.svg
+    png: [docs/assets/brand/favicon-32.png, docs/assets/brand/icon-192.png, docs/assets/brand/icon-512.png, docs/assets/brand/apple-touch-icon.png]
+    inline: src/api/ui/brand-mark.ts
+  construction: 64-unit grid; rails 7 wide x 40 tall at x=12 and x=45; lanes 7 tall; 45-degree junction.
+  clear_space: one rail width (7/64 of the mark) on every side
+  on_dark: rails #e9eef8, lanes #5b84ff, junction stays Mint
+dark_surface:
+  ink_900: '#0a1122'
+  surface: '#101a30'
+  signal_bright: '#7d9bff'
+  usage: Mission Control (the default dashboard theme) and the Pages dark scheme
+tokens: .pHive/brand/tokens.json (generated from src/api/ui/design-tokens.ts)
+assumptions:
+  - Operators need to distinguish health from paid limits before changing a route.
+  - The existing scope and desktop icons suggest navigation, signals and watchkeeping.
+  - A system font stack keeps the dashboard usable offline in a browser and desktop shell.
+  - Derived non-interactively (ui-overhaul-1218) from the README, the existing dashboard themes and the desktop icon sets; no operator interview.
+  - Mission Control stays the default dashboard theme (operator decision, 2026-08-18); the brand palette is wired into it, and the light brand palette (Daylight) ships behind a new opt-in "Match system" theme.
+  - Status colours keep their meaning across themes (Mint/green up, amber degraded, pink out of credit, red down) and every text pair meets WCAG AA.
+concept_directions: [Split rail H, Watchful eye, Beacon gate]

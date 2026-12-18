@@ -297,5 +297,6 @@ test("PANT-1322: the dashboard renders per-model On/Off/Auto toggles posting to 
   assert.match(html, /function laneModelsBlock\(lane\)/);
   assert.match(html, /data-model-toggle/);
   assert.match(html, /"\/lanes\/" \+ encodeURIComponent\(modelLaneId\) \+ "\/models\/" \+ encodeURIComponent\(modelId\)/);
-  assert.match(html, /laneModelsBlock\(lane\) \+ (?:maxUsageBlock\(lane\) \+ )?"<\/td>"/);
+  // ui-overhaul-1218: the per-model toggles live in each row's Manage panel.
+  assert.match(html, /"<div><h4>Models<\/h4>" \+ laneModelsBlock\(lane\)/);
 });

@@ -55,7 +55,7 @@ import { parseClaudeCapSignal } from "../core/error-parser.js";
 import { getLaneModels, listLaneModels, setLaneModelEnabled, type LaneModel } from "../core/lane-models.js";
 import { getMaxUsageReport, getMaxUsageStatus, setMaxUsage, type MaxUsageStatus } from "../core/max-usage.js";
 import { isModelScopedCap, limitFromClaudeCapSignal, type LaneLimit, type LimitObservation } from "../core/limits.js";
-import { renderDashboardHtml } from "./ui/dashboard.js";
+import { renderDashboardHtml, dashboardViewForPath } from "./ui/dashboard.js";
 import { DOC_ENTRIES, getDocBySlug, renderDocMarkdown, renderDocsIndexHtml, renderDocPageHtml } from "./ui/docs-viewer.js";
 import { createRequire } from "node:module";
 import { readFileSync } from "node:fs";
@@ -654,7 +654,10 @@ export function setBackoffNoResetCapMs(store: StateStore, rawValue: unknown): Se
 // [data-theme] override needed), so an unset setting and an explicit
 // "mission-control" setting render byte-identically.
 export const THEME_SETTING_KEY = "dashboard_theme";
-export const DASHBOARD_THEMES = ["mission-control", "harbor-watch", "terminal"] as const;
+// "system" (ui-overhaul-1218) follows the OS: Mission Control when it asks
+// for dark, the brand's Daylight palette when it asks for light. It is an
+// opt-in choice; Mission Control stays the default.
+export const DASHBOARD_THEMES = ["mission-control", "system", "harbor-watch", "terminal"] as const;
 export const DEFAULT_DASHBOARD_THEME = "mission-control";
 
 export function getActiveTheme(store: StateStore): string {
@@ -1079,9 +1082,13 @@ export function createHttpServer(
     // Read-only live-status dashboard (hdl-ui-01) — first vertical slice of
     // the standalone-mode UI requirement (has_ui: true). Pure consumer of
     // GET /lanes below; adds no new backend query logic.
-    if (req.method === "GET" && req.url === "/") {
+    // ui-overhaul-1218: each dashboard view has its own URL (/, /dashboard/fleet,
+    // /dashboard/models, /dashboard/routing, /dashboard/settings); all render
+    // the same document with that view shown.
+    const dashboardView = req.method === "GET" ? dashboardViewForPath((req.url ?? "").split("?")[0]) : null;
+    if (dashboardView) {
       res.writeHead(200, { "content-type": "text/html; charset=utf-8" });
-      res.end(renderDashboardHtml(getActiveTheme(store), getAgentOnboardingDismissed(store)));
+      res.end(renderDashboardHtml(getActiveTheme(store), getAgentOnboardingDismissed(store), dashboardView));
       return;
     }
 
@@ -1148,7 +1155,7 @@ export function createHttpServer(
     // network call, matching the dashboard's own "no external calls" bar).
     if (req.method === "GET" && req.url === "/docs") {
       res.writeHead(200, { "content-type": "text/html; charset=utf-8" });
-      res.end(renderDocsIndexHtml());
+      res.end(renderDocsIndexHtml(getActiveTheme(store)));
       return;
     }
 
@@ -1167,7 +1174,7 @@ export function createHttpServer(
         return;
       }
       res.writeHead(200, { "content-type": "text/html; charset=utf-8" });
-      res.end(renderDocPageHtml(doc, bodyHtml));
+      res.end(renderDocPageHtml(doc, bodyHtml, getActiveTheme(store)));
       return;
     }
 

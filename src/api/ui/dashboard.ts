@@ -18,9 +18,23 @@
 //   docs/decisions/DEC-hdl-reason-aware-recovery.md item 3 and
 //   .pHive/epics/hdl-lane-management/docs/design-discussion.md.
 
-const KNOWN_THEMES = ["mission-control", "harbor-watch", "terminal"];
+import {
+  DASHBOARD_VIEWS,
+  FAVICON_LINK,
+  SHELL_CSS,
+  VIEW_LABELS,
+  renderTopbar,
+  themeAttribute,
+  type DashboardView,
+} from "./shell.js";
 
-export function renderDashboardHtml(activeTheme: string = "mission-control", agentOnboardingDismissed: boolean = false): string {
+export { DASHBOARD_VIEWS, dashboardViewForPath, dashboardViewPath, type DashboardView } from "./shell.js";
+
+export function renderDashboardHtml(
+  activeTheme: string = "mission-control",
+  agentOnboardingDismissed: boolean = false,
+  view: string = "lanes",
+): string {
   // hdl-unified-dashboard: data-theme is set server-side on the initial
   // response (not left to client JS alone) so the correct theme paints on
   // first render -- no flash of the default theme before JS runs. Mission
@@ -30,8 +44,9 @@ export function renderDashboardHtml(activeTheme: string = "mission-control", age
   // narrow validators do (isCostPreference, isErrorCode, ...) rather than
   // trusting the caller alone -- falls back to the default instead of
   // interpolating an arbitrary string into the HTML attribute.
-  const safeTheme = KNOWN_THEMES.includes(activeTheme) ? activeTheme : "mission-control";
-  const themeAttr = safeTheme !== "mission-control" ? ` data-theme="${safeTheme}"` : "";
+  const themeAttr = themeAttribute(activeTheme);
+  const safeView: DashboardView = (DASHBOARD_VIEWS as readonly string[]).includes(view) ? (view as DashboardView) : "lanes";
+  const hiddenUnless = (name: DashboardView) => (name === safeView ? "" : " hidden");
   // hdl-ao-07: the dismiss state is rendered server-side (same reasoning as
   // safeTheme/themeAttr just above) so a reload after dismissing lands on
   // the collapsed state immediately -- no flash of the expanded panel
@@ -44,140 +59,94 @@ export function renderDashboardHtml(activeTheme: string = "mission-control", age
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Heimdall — Lane Status</title>
+<title>${VIEW_LABELS[safeView]} · Heimdall</title>
+${FAVICON_LINK}
 <style>
   /* ============================================================
-     THEME TOKENS — hdl-desktop-app-theming. Three named, hand-picked
-     product themes an operator explicitly chooses (via the Settings
-     panel), NOT a light/dark auto-detection system — each theme is one
-     deliberate, complete palette. Ported from the three independently
-     designed dashboard mockups reviewed during the UI redesign pass;
-     operator's synthesis (2026-08-18): Mission Control's radar+dots lane
-     view and Terminal's tree-style model catalog become the permanent,
-     universal widgets across every theme (not exclusive to their origin
-     theme) — only the surrounding palette/typography swaps per theme.
-     Mission Control is the default (bare :root, no [data-theme] needed).
+     THEME TOKENS -- hdl-desktop-app-theming. Three named, hand-picked
+     product themes an operator explicitly chooses (via Settings), NOT a
+     light/dark auto-detection system. Emitted from design-tokens.ts (the
+     W3C token source, mirrored in .pHive/brand/tokens.json); Mission
+     Control is the default (bare :root, no [data-theme] needed).
   ============================================================ */
-  :root {
-    color-scheme: dark;
-    --hd-bg: #0a0d13;
-    --hd-surface: #111826;
-    --hd-surface-2: #161f30;
-    --hd-border: #212c40;
-    --hd-border-strong: #2e3c56;
-    --hd-text: #e8edf5;
-    --hd-text-muted: #93a1b8;
-    --hd-text-faint: #57647c;
-    --hd-accent: #6f7bf7;
-    --hd-accent-strong: #8891fa;
-    --hd-accent-soft: rgba(111, 123, 247, 0.14);
-    --hd-font-ui: -apple-system, BlinkMacSystemFont, "Segoe UI", "Helvetica Neue", Arial, sans-serif;
-    --hd-font-mono: ui-monospace, "SF Mono", "Cascadia Mono", "Roboto Mono", "JetBrains Mono", Menlo, Consolas, monospace;
-    --hd-font-display: var(--hd-font-mono);
-    --hd-status-up: #34d399;
-    --hd-status-up-bg: rgba(52, 211, 153, 0.14);
-    --hd-status-degraded: #f0b13e;
-    --hd-status-degraded-bg: rgba(240, 177, 62, 0.14);
-    --hd-status-credit: #ec5fa8;
-    --hd-status-credit-bg: rgba(236, 95, 168, 0.14);
-    --hd-status-down: #ff5c5c;
-    --hd-status-down-bg: rgba(255, 92, 92, 0.14);
-    --hd-status-off: #8b98ad;
-    --hd-status-off-bg: rgba(139, 152, 173, 0.14);
-    --hd-radius: 4px;
-    --hd-shadow: 0 1px 3px rgba(0, 0, 0, 0.35);
+  ${SHELL_CSS}
+  .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
+  main:focus { outline: none; }
+  /* ---------- Page shell ---------- */
+  .shell { max-width: 1240px; margin: 0 auto; padding: var(--hd-space-5) var(--hd-space-5) var(--hd-space-8); }
+  .page-head { display: flex; align-items: flex-end; justify-content: space-between; gap: var(--hd-space-4); flex-wrap: wrap; margin-bottom: var(--hd-space-5); }
+  h1 { font-family: var(--hd-font-display); font-size: var(--hd-fs-xl); line-height: 1.2; margin: 0; letter-spacing: -0.01em; }
+  h2 { font-family: var(--hd-font-display); font-size: var(--hd-fs-base); line-height: 1.3; margin: 0; }
+  h3 { font-size: var(--hd-fs-md); margin: var(--hd-space-4) 0 var(--hd-space-2); color: var(--hd-text-muted); font-weight: 600; }
+  .page-sub { color: var(--hd-text-muted); margin: var(--hd-space-1) 0 0; max-width: 62ch; }
+  kbd { font-family: var(--hd-font-mono); font-size: 0.85em; padding: 1px 5px; border: 1px solid var(--hd-border-strong); border-bottom-width: 2px; border-radius: 4px; color: var(--hd-text); background: var(--hd-surface-2); }
+  .kbd-hint { font-size: var(--hd-fs-sm); }
+  @media (pointer: coarse) { .kbd-hint { display: none; } }
+  .panel {
+    background: var(--hd-surface);
+    border: 1px solid var(--hd-border);
+    border-radius: calc(var(--hd-radius) * 2);
+    box-shadow: var(--hd-shadow);
+    padding: var(--hd-space-4) var(--hd-space-5);
+    margin-bottom: var(--hd-space-5);
+    min-width: 0;
   }
-  :root[data-theme="harbor-watch"] {
-    color-scheme: light;
-    --hd-bg: #F5F7F6;
-    --hd-surface: #FFFFFF;
-    --hd-surface-2: #EEF2F1;
-    --hd-border: #DCE4E2;
-    --hd-border-strong: #C3CFCC;
-    --hd-text: #101E22;
-    --hd-text-muted: #56676A;
-    --hd-text-faint: #90A0A1;
-    --hd-accent: #146B67;
-    --hd-accent-strong: #0E4F4C;
-    --hd-accent-soft: #E4F1EE;
-    --hd-font-ui: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
-    --hd-font-mono: ui-monospace, "SF Mono", "Cascadia Mono", "Roboto Mono", Menlo, Consolas, monospace;
-    --hd-font-display: Georgia, "Iowan Old Style", "Palatino Linotype", "Book Antiqua", serif;
-    --hd-status-up: #2E7D4F;
-    --hd-status-up-bg: #E4F3E9;
-    --hd-status-degraded: #A5710E;
-    --hd-status-degraded-bg: #FBF1DE;
-    --hd-status-credit: #8A2E3E;
-    --hd-status-credit-bg: #F8E8EA;
-    --hd-status-down: #56676A;
-    --hd-status-down-bg: #E9EDEC;
-    --hd-status-off: #56676A;
-    --hd-status-off-bg: #E9EDEC;
-    --hd-radius: 6px;
-    --hd-shadow: 0 1px 2px rgba(16, 30, 34, 0.04), 0 6px 20px -12px rgba(16, 30, 34, 0.10);
+  .panel-head { margin-bottom: var(--hd-space-3); }
+  .panel-flush { padding: 0; }
+  .panel-flush > .panel-head { padding: var(--hd-space-4) var(--hd-space-5) 0; }
+  .panel-note, .strategy-status { color: var(--hd-text-muted); font-size: var(--hd-fs-sm); margin: var(--hd-space-1) 0 var(--hd-space-3); max-width: 70ch; }
+  .grid-2 { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: var(--hd-space-5); }
+  .grid-2 > .panel { margin-bottom: var(--hd-space-5); }
+  .table-wrap {
+    overflow-x: auto;
+    /* scroll cue: a soft shadow appears on whichever side has more table */
+    background:
+      linear-gradient(to right, var(--hd-surface) 30%, transparent) left / 40px 100% no-repeat local,
+      linear-gradient(to left, var(--hd-surface) 30%, transparent) right / 40px 100% no-repeat local,
+      radial-gradient(farthest-side at 0 50%, rgba(0, 0, 0, 0.35), transparent) left / 14px 100% no-repeat scroll,
+      radial-gradient(farthest-side at 100% 50%, rgba(0, 0, 0, 0.35), transparent) right / 14px 100% no-repeat scroll;
   }
-  :root[data-theme="terminal"] {
-    color-scheme: dark;
-    --hd-bg: #12151A;
-    --hd-surface: #181C22;
-    --hd-surface-2: #1F242B;
-    --hd-border: #2B313A;
-    --hd-border-strong: #262C34;
-    --hd-text: #E7E4DC;
-    --hd-text-muted: #9198A3;
-    --hd-text-faint: #656C78;
-    --hd-accent: #6FBDB5;
-    --hd-accent-strong: #8FD4CC;
-    --hd-accent-soft: rgba(111, 189, 181, 0.12);
-    --hd-font-ui: ui-monospace, "JetBrains Mono", "Berkeley Mono", "Cascadia Code", "SF Mono", "IBM Plex Mono", Menlo, Consolas, "Liberation Mono", monospace;
-    --hd-font-mono: var(--hd-font-ui);
-    --hd-font-display: var(--hd-font-ui);
-    --hd-status-up: #5FB88B;
-    --hd-status-up-bg: rgba(95, 184, 139, 0.14);
-    --hd-status-degraded: #E0A63D;
-    --hd-status-degraded-bg: rgba(224, 166, 61, 0.14);
-    --hd-status-credit: #D9678C;
-    --hd-status-credit-bg: rgba(217, 103, 140, 0.14);
-    --hd-status-down: #D65F5F;
-    --hd-status-down-bg: rgba(214, 95, 95, 0.14);
-    --hd-status-off: #8D93A0;
-    --hd-status-off-bg: rgba(141, 147, 160, 0.14);
-    --hd-radius: 2px;
-    --hd-shadow: 0 1px 3px rgba(0, 0, 0, 0.35);
+  .lanes-table td[data-label="Headroom"] .headroom-detail { display: none; }
+  .manage-headroom .headroom-detail { display: block; }
+  /* toast */
+  .toast {
+    position: fixed; left: 50%; bottom: var(--hd-space-5); transform: translateX(-50%); z-index: 50;
+    max-width: min(560px, calc(100vw - 32px)); padding: var(--hd-space-3) var(--hd-space-4); border-radius: var(--hd-radius);
+    background: var(--hd-surface-2); color: var(--hd-text); border: 1px solid var(--hd-border-strong); box-shadow: 0 16px 40px -20px rgba(0, 0, 0, 0.6);
+    font-size: var(--hd-fs-sm);
   }
-  body {
-    font-family: var(--hd-font-ui);
-    background: var(--hd-bg);
-    color: var(--hd-text);
-    margin: 2rem;
-    max-width: 1180px;
+  .toast[data-kind="error"] { border-color: var(--hd-status-down); }
+  .toast:not([hidden]) { animation: hd-rise var(--hd-duration-base) var(--hd-ease-standard); }
+  .secret-field { display: flex; gap: var(--hd-space-2); }
+  .secret-field input { flex: 1; min-width: 0; }
+  .panel .row { display: flex; gap: var(--hd-space-2); margin-bottom: var(--hd-space-2); flex-wrap: wrap; align-items: center; }
+
+  /* ---------- Buttons and fields ---------- */
+  .btn, .panel button[type="submit"], .panel button[type="button"], .dialog button[type="submit"], .dialog button[type="button"] {
+    min-height: 32px; padding: 0 var(--hd-space-3); font: inherit; font-size: var(--hd-fs-sm); font-weight: 600;
+    border: 1px solid var(--hd-border-strong); border-radius: var(--hd-radius);
+    background: var(--hd-surface-2); color: var(--hd-text); cursor: pointer; flex: 0 0 auto;
   }
-  /* hdl-unified-dashboard: found via live verification, not assumed --
-     the lanes table (10 columns) can exceed the viewport at real browser
-     widths. Scrolls within its own box, matching the artifact-design
-     skill's own "wide content gets overflow-x:auto on its own container"
-     rule -- the page body itself must never scroll sideways. */
-  #root { overflow-x: auto; }
-  h1 { font-family: var(--hd-font-display); font-size: 1.25rem; margin-bottom: 0.25rem; }
-  h2 { font-family: var(--hd-font-display); font-size: 1rem; margin: 0 0 0.75rem; }
-  a { color: var(--hd-accent); }
-  .subtitle { color: var(--hd-text-muted); font-size: 0.85rem; margin-bottom: 1.5rem; }
-  table { border-collapse: collapse; width: 100%; }
-  th, td {
-    text-align: left;
-    padding: 0.5rem 0.75rem;
-    border-bottom: 1px solid var(--hd-border);
-    font-size: 0.9rem;
-    vertical-align: middle;
+  .btn:hover, .panel button[type="button"]:hover, .dialog button[type="button"]:hover { border-color: var(--hd-accent); }
+  .btn-primary, .panel button[type="submit"], .dialog button[type="submit"] {
+    background: var(--hd-accent-fill); border-color: var(--hd-accent-fill); color: var(--hd-on-accent-fill);
   }
-  th { font-weight: 600; color: var(--hd-text-muted); }
+  .btn-primary:hover, .dialog button[type="submit"]:hover { filter: brightness(1.12); }
+  button:disabled { opacity: 0.55; cursor: progress; }
+  .panel input, .panel select, .dialog input {
+    min-height: 32px; padding: 0 var(--hd-space-2); font: inherit; font-size: var(--hd-fs-sm);
+    border: 1px solid var(--hd-border-strong); border-radius: var(--hd-radius);
+    background: var(--hd-bg); color: var(--hd-text);
+  }
+  .panel input[type="checkbox"] { min-height: 0; accent-color: var(--hd-accent-fill); }
+  .field { display: flex; flex-direction: column; gap: 4px; font-size: var(--hd-fs-sm); color: var(--hd-text-muted); font-weight: 500; }
+  .field input { width: 100%; }
+  .field-grid { display: grid; grid-template-columns: 1fr 1fr; gap: var(--hd-space-3); }
+
+  /* ---------- Status ---------- */
   .badge {
-    display: inline-block;
-    padding: 0.15rem 0.55rem;
-    border-radius: 999px;
-    font-size: 0.8rem;
-    font-weight: 600;
-    color: var(--hd-bg);
+    display: inline-block; padding: 1px 9px; border-radius: 999px;
+    font-size: var(--hd-fs-xs); font-weight: 700; color: var(--hd-bg); white-space: nowrap;
   }
   .badge-up { background: var(--hd-status-up); }
   .badge-degraded { background: var(--hd-status-degraded); }
@@ -185,444 +154,489 @@ export function renderDashboardHtml(activeTheme: string = "mission-control", age
   .badge-out_of_credit { background: var(--hd-status-credit); }
   .badge-no-signal { background: var(--hd-status-off); }
   .override-badge {
-    display: inline-block;
-    margin-left: 0.4rem;
-    padding: 0.1rem 0.5rem;
-    border-radius: 999px;
-    font-size: 0.75rem;
-    font-weight: 600;
-    color: var(--hd-bg);
-    background: var(--hd-status-off);
+    display: inline-block; margin-left: 6px; padding: 0 7px; border-radius: 999px;
+    font-size: var(--hd-fs-xs); font-weight: 600; color: var(--hd-text-muted);
+    border: 1px solid var(--hd-border-strong); background: var(--hd-surface-2);
   }
   .chip {
-    display: inline-block;
-    padding: 0.1rem 0.5rem;
-    border-radius: 999px;
-    font-size: 0.75rem;
-    font-weight: 600;
-    border: 1px solid var(--hd-border-strong);
+    display: inline-block; padding: 0 8px; border-radius: 999px; font-size: var(--hd-fs-xs); font-weight: 600;
+    border: 1px solid var(--hd-border-strong); color: var(--hd-text-muted); white-space: nowrap;
   }
   .chip-missing { color: var(--hd-status-down); border-color: var(--hd-status-down); }
   .error-code-chip {
-    display: inline-block;
-    padding: 0.05rem 0.4rem;
-    border-radius: var(--hd-radius);
-    font-size: 0.7rem;
-    font-family: var(--hd-font-mono);
-    background: var(--hd-surface-2);
-    color: var(--hd-text-muted);
+    display: inline-block; padding: 0 6px; border-radius: var(--hd-radius);
+    font-size: var(--hd-fs-xs); font-family: var(--hd-font-mono);
+    background: var(--hd-surface-2); color: var(--hd-text-muted);
   }
-  .empty-state { color: var(--hd-text-muted); padding: 2rem 0; }
-  .reason { color: var(--hd-text-muted); font-size: 0.85rem; }
-  .limits { margin-top: 0.35rem; display: flex; flex-direction: column; gap: 0.2rem; }
-  .limit-row { font-size: 0.8rem; color: var(--hd-text-muted); }
-  .alerts-panel { border-color: var(--hd-status-down); }
-  .alert-item { margin: 0.4rem 0; }
-  .alert-choices { margin: 0.2rem 0 0 1rem; }
-  .swap-row { font-family: monospace; margin: 0.15rem 0; }
-  .limit-chip { display: inline-block; padding: 0 0.35rem; border-radius: 4px; border: 1px solid currentColor; margin-right: 0.3rem; font-family: monospace; }
+  .empty-state { color: var(--hd-text-muted); padding: var(--hd-space-5) 0; }
+  .empty-state strong { color: var(--hd-text); }
+  .reason { color: var(--hd-text-muted); font-size: var(--hd-fs-sm); }
+
+  .summary { display: flex; gap: var(--hd-space-3); flex-wrap: wrap; margin-bottom: var(--hd-space-5); }
+  .summary-tile {
+    font: inherit; color: var(--hd-text); text-align: left; cursor: pointer;
+    display: flex; align-items: center; gap: var(--hd-space-3);
+    background: var(--hd-surface); border: 1px solid var(--hd-border); border-radius: calc(var(--hd-radius) * 2);
+    padding: var(--hd-space-3) var(--hd-space-4); min-width: 128px; flex: 1 1 128px;
+  }
+  .summary-tile .num { font-size: var(--hd-fs-xl); font-weight: 700; font-variant-numeric: tabular-nums; line-height: 1; }
+  .summary-tile .lbl { color: var(--hd-text-muted); font-size: var(--hd-fs-sm); }
+  .summary-tile .swatch { width: 10px; height: 10px; border-radius: 50%; flex: none; }
+  .summary-tile[aria-pressed="true"] { border-color: var(--hd-accent); background: var(--hd-accent-soft); }
+  .btn-link, .panel .btn-link[type="button"] { background: none; border: 0; padding: 2px 0; min-height: 0; font: inherit; color: var(--hd-accent); text-decoration: underline; text-underline-offset: 2px; cursor: pointer; }
+  .summary-tile:disabled { opacity: 1; cursor: default; }
+  @media (pointer: coarse) { .panel .btn-link[type="button"] { min-height: 44px; } }
+  .lanes-table td[data-label="Model"] .cell-main { white-space: nowrap; }
+  .filter-note { font-size: var(--hd-fs-sm); color: var(--hd-text-muted); padding: var(--hd-space-3) var(--hd-space-5) var(--hd-space-2); margin: 0; }
+  .summary-tile[data-zero="true"] .num { color: var(--hd-text-muted); font-weight: 600; }
+  .summary-tile[data-zero="true"] .swatch { background: transparent !important; box-shadow: inset 0 0 0 1.5px var(--hd-border-strong); }
+
+  .alerts-panel { border-color: var(--hd-status-down); background: linear-gradient(var(--hd-status-down-bg), var(--hd-status-down-bg)), var(--hd-surface); }
+  .alert-item { margin: var(--hd-space-2) 0; }
+  .alert-choices { margin: var(--hd-space-1) 0 0 var(--hd-space-4); padding: 0; color: var(--hd-text-muted); }
+  .swap-row { display: flex; gap: var(--hd-space-3); align-items: baseline; padding: 6px 0; border-bottom: 1px solid var(--hd-border); font-size: var(--hd-fs-sm); }
+  .swap-row:last-child { border-bottom: 0; }
+  .swap-row time { color: var(--hd-text-muted); font-variant-numeric: tabular-nums; white-space: nowrap; flex: none; }
+  .swap-text { font-family: var(--hd-font-mono); overflow-wrap: anywhere; }
+  .machine-head { margin: var(--hd-space-2) 0; }
+
+  /* ---------- Tables ---------- */
+  table { border-collapse: collapse; width: 100%; }
+  th, td { text-align: left; padding: 10px 12px; border-bottom: 1px solid var(--hd-border); font-size: var(--hd-fs-sm); vertical-align: top; }
+  th { font-weight: 600; color: var(--hd-text-muted); font-size: var(--hd-fs-xs); text-transform: uppercase; letter-spacing: 0.04em; white-space: nowrap; }
+  tbody tr:last-child td { border-bottom: 0; }
+  .lanes-table td:first-child { font-family: var(--hd-font-mono); font-weight: 600; color: var(--hd-text); white-space: nowrap; }
+  .cell-main { display: block; color: var(--hd-text); }
+  .cell-sub { display: block; color: var(--hd-text-muted); font-size: var(--hd-fs-xs); }
+  .gateway-header td {
+    background: var(--hd-surface-2); font-size: var(--hd-fs-xs); font-weight: 600;
+    text-transform: uppercase; letter-spacing: 0.04em; color: var(--hd-text-muted);
+  }
+  .limits { margin-top: 6px; display: flex; flex-direction: column; gap: 4px; }
+  .limit-row { font-size: var(--hd-fs-xs); color: var(--hd-text-muted); }
+  .meter { display: inline-block; width: 64px; height: 6px; border-radius: 3px; background: var(--hd-surface-2); vertical-align: middle; margin: 0 6px; overflow: hidden; box-shadow: inset 0 0 0 1px var(--hd-border); }
+  .meter > i { display: block; height: 100%; background: var(--hd-status-up); border-radius: 3px; }
+  .limit-exhausted .meter > i { background: var(--hd-status-credit); }
+  .limit-chip { display: inline-block; padding: 0 5px; border-radius: 4px; border: 1px solid currentColor; margin-right: 4px; font-family: var(--hd-font-mono); }
   .limit-exhausted .limit-chip { color: var(--hd-status-credit); }
   .limit-available .limit-chip { color: var(--hd-status-up); }
   .limit-unknown .limit-chip { color: var(--hd-text-muted); }
-  .lane-models { margin-top: 0.35rem; display: flex; flex-direction: column; gap: 0.2rem; }
-  .lane-model-row { font-size: 0.8rem; color: var(--hd-text-muted); }
-  .lane-model-row button { font-size: 0.7rem; padding: 0 0.35rem; margin-left: 0.2rem; }
-  .lane-model-row button.active { font-weight: 600; }
+  .lane-models { margin-top: 6px; display: flex; flex-direction: column; gap: 6px; }
+  .lane-model-row { font-size: var(--hd-fs-xs); color: var(--hd-text-muted); }
   .lane-model-usable .limit-chip { color: var(--hd-status-up); }
   .lane-model-off .limit-chip, .lane-model-unavailable .limit-chip { color: var(--hd-status-credit); }
-  .gateway-header td {
-    background: var(--hd-surface-2);
-    font-size: 0.75rem;
-    font-weight: 600;
-    text-transform: uppercase;
-    letter-spacing: 0.03em;
-    color: var(--hd-text-muted);
-    padding-top: 0.75rem;
+  .headroom-detail { font-size: var(--hd-fs-xs); color: var(--hd-text-muted); }
+
+  /* Segmented override control (always visible in the row) */
+  .override-controls { display: inline-flex; border: 1px solid var(--hd-border-strong); border-radius: var(--hd-radius); overflow: hidden; }
+  .override-controls button {
+    font: inherit; font-size: var(--hd-fs-xs); font-weight: 600; padding: 4px 10px; min-height: 28px;
+    border: 0; border-right: 1px solid var(--hd-border-strong); background: transparent; color: var(--hd-text-muted); cursor: pointer;
   }
-  .override-controls button, .reset-at-controls button {
-    font-size: 0.75rem;
-    padding: 0.2rem 0.5rem;
-    margin-right: 0.25rem;
-    border: 1px solid var(--hd-border-strong);
-    border-radius: var(--hd-radius);
-    background: transparent;
-    color: var(--hd-text);
-    cursor: pointer;
-    font-family: inherit;
+  .override-controls button:last-child { border-right: 0; }
+  .override-controls button:hover { color: var(--hd-text); background: var(--hd-surface-2); }
+  .override-controls button.active { background: var(--hd-accent-soft); color: var(--hd-accent-strong); }
+
+  /* Manage disclosure: every rarely used per-lane control lives here */
+  details.manage > summary {
+    list-style: none; cursor: pointer; font-size: var(--hd-fs-xs); font-weight: 600; color: var(--hd-accent);
+    padding: 4px 10px; border: 1px solid var(--hd-border-strong); border-radius: var(--hd-radius); white-space: nowrap; display: inline-block;
   }
-  .override-controls button.active {
-    border-color: var(--hd-accent);
-    color: var(--hd-accent-strong);
-    font-weight: 600;
+  details.manage > summary::-webkit-details-marker { display: none; }
+  details.manage[open] > summary { background: var(--hd-accent-soft); }
+  .manage-body {
+    margin-top: var(--hd-space-2); padding: var(--hd-space-3); min-width: 300px;
+    background: var(--hd-surface-2); border: 1px solid var(--hd-border); border-radius: var(--hd-radius);
+    display: grid; gap: var(--hd-space-3);
   }
-  .override-reason-input {
-    display: block;
-    font-size: 0.75rem;
-    padding: 0.15rem 0.35rem;
-    margin-top: 0.3rem;
-    width: 12rem;
-    max-width: 100%;
-    border: 1px solid var(--hd-border-strong);
-    border-radius: var(--hd-radius);
-    background: var(--hd-surface);
-    color: inherit;
-    font-family: inherit;
+  .manage-body h4 { margin: 0 0 4px; font-size: var(--hd-fs-xs); text-transform: uppercase; letter-spacing: 0.04em; color: var(--hd-text-muted); }
+  .manage-body label { font-size: var(--hd-fs-xs); color: var(--hd-text-muted); display: inline-flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+  .manage-body button, .reset-at-controls button, .lane-model-row button, .max-usage button {
+    font: inherit; font-size: var(--hd-fs-xs); font-weight: 600; padding: 2px 8px; min-height: 26px; margin-left: 4px;
+    border: 1px solid var(--hd-border-strong); border-radius: var(--hd-radius); background: var(--hd-surface); color: var(--hd-text); cursor: pointer;
   }
-  .reset-at-controls {
-    display: flex;
-    align-items: center;
-    gap: 0.35rem;
-    margin-top: 0.35rem;
+  .manage-body button.active, .lane-model-row button.active, .max-usage button.active { border-color: var(--hd-accent); color: var(--hd-accent-strong); }
+  .manage-body input, .manage-body select {
+    font: inherit; font-size: var(--hd-fs-xs); min-height: 26px; padding: 0 6px;
+    background: var(--hd-bg); color: var(--hd-text); border: 1px solid var(--hd-border-strong); border-radius: var(--hd-radius);
   }
-  .reset-at-controls input[type="datetime-local"] {
-    font-size: 0.78rem;
-    padding: 0.1rem 0.3rem;
-    background: var(--hd-surface);
-    color: var(--hd-text);
-    border: 1px solid var(--hd-border-strong);
-    border-radius: var(--hd-radius);
-  }
-  /* hdl-bp-06: per-lane headroom/cost-tier controls reuse the reset-at
-     control's exact visual pattern (same wrapper class, same button rule
-     already scoped to .reset-at-controls button above) -- only the input
-     type differs. */
-  .reset-at-controls input[type="number"] {
-    font-size: 0.78rem;
-    padding: 0.1rem 0.3rem;
-    width: 4.5rem;
-    background: var(--hd-surface);
-    color: var(--hd-text);
-    border: 1px solid var(--hd-border-strong);
-    border-radius: var(--hd-radius);
-  }
-  /* PANT-2107: inferred / manual headroom detail line under the effective value. */
-  .headroom-detail {
-    font-size: 0.72rem;
-    color: var(--hd-text-muted, var(--hd-text));
-    opacity: 0.8;
-  }
-  .reset-at-controls select {
-    font-size: 0.78rem;
-    padding: 0.1rem 0.3rem;
-    max-width: 8rem;
-    background: var(--hd-surface);
-    color: var(--hd-text);
-    border: 1px solid var(--hd-border-strong);
-    border-radius: var(--hd-radius);
-  }
-  .panel {
-    background: var(--hd-surface);
-    border: 1px solid var(--hd-border);
-    border-radius: calc(var(--hd-radius) * 2);
-    box-shadow: var(--hd-shadow);
-    padding: 1rem 1.25rem;
-    margin-bottom: 1.75rem;
-    max-width: 640px;
-  }
-  .panel .row {
-    display: flex;
-    gap: 0.5rem;
-    margin-bottom: 0.5rem;
-    flex-wrap: wrap;
-  }
-  .panel input, .panel select {
-    flex: 1 1 140px;
-    padding: 0.4rem 0.5rem;
-    font-size: 0.85rem;
-    font-family: inherit;
-    border: 1px solid var(--hd-border-strong);
-    border-radius: var(--hd-radius);
-    background: var(--hd-bg);
-    color: var(--hd-text);
-  }
-  .panel select {
-    flex: 0 1 220px;
-  }
-  .panel button[type="submit"], .panel button[type="button"] {
-    padding: 0.4rem 1rem;
-    font-size: 0.85rem;
-    font-family: inherit;
-    border: 1px solid var(--hd-accent);
-    border-radius: var(--hd-radius);
-    background: transparent;
-    color: var(--hd-accent-strong);
-    cursor: pointer;
-    flex: 0 0 auto;
-  }
-  .strategy-status { font-size: 0.85rem; color: var(--hd-text-muted); margin-bottom: 0.6rem; }
-  .model-created-at { color: var(--hd-text-muted); font-size: 0.78rem; margin-left: 0.4rem; }
-  .banner {
-    margin-top: 0.75rem;
-    padding: 0.6rem 0.8rem;
-    border-radius: var(--hd-radius);
-    font-size: 0.85rem;
-  }
+  .override-reason-input { width: 14rem; max-width: 100%; }
+  .reset-at-controls { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+  .reset-at-controls input[type="number"] { width: 6rem; }
+  .paid-switches { margin-top: 4px; font-size: var(--hd-fs-xs); color: var(--hd-text-muted); }
+  .max-usage { font-size: var(--hd-fs-xs); color: var(--hd-text-muted); }
+
+  .banner { margin-top: var(--hd-space-3); padding: 10px 12px; border-radius: var(--hd-radius); font-size: var(--hd-fs-sm); }
   .banner-ok { background: var(--hd-status-up-bg); border: 1px solid var(--hd-status-up); }
   .banner-error { background: var(--hd-status-down-bg); border: 1px solid var(--hd-status-down); }
-  .banner code {
-    font-family: var(--hd-font-mono);
-    background: var(--hd-surface-2);
-    padding: 0.05em 0.4em;
-    border-radius: 3px;
-  }
+  .banner code { background: var(--hd-surface-2); padding: 0.05em 0.4em; border-radius: 3px; }
+  .model-created-at { color: var(--hd-text-muted); font-size: var(--hd-fs-xs); margin-left: 6px; }
 
   /* ---------- Fleet Scope: radar + status dots (Mission Control-origin, now universal) ---------- */
-  .scope-wrap { display: flex; justify-content: center; margin: 0.5rem 0; }
-  .scope-svg .ring, .scope-svg .axis { stroke: var(--hd-border); }
+  .scope-wrap { display: flex; justify-content: center; margin: var(--hd-space-2) 0; }
+  .scope-svg { width: 100%; max-width: 220px; height: auto; display: block; }
+  .scope-stage { position: relative; width: 100%; max-width: 220px; }
+  .scope-overlay { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+  #fleet-scope-root:empty + .scope-overlay { display: none; }
+  .scope-svg .ring, .scope-svg .axis { stroke: var(--hd-border-strong); }
   .scope-svg .center-dot { fill: var(--hd-text-faint); }
-  .scope-legend {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 0.9rem;
-    font-size: 0.78rem;
-    color: var(--hd-text-muted);
-    justify-content: center;
-  }
-  .scope-legend .legend-dot {
-    display: inline-block;
-    width: 8px;
-    height: 8px;
-    border-radius: 50%;
-    margin-right: 0.3rem;
-    vertical-align: middle;
-  }
+  .scope-legend { display: flex; flex-wrap: wrap; gap: 6px 14px; font-size: var(--hd-fs-xs); color: var(--hd-text-muted); justify-content: center; }
+  .scope-legend .legend-shape { display: inline-block; width: 10px; height: 10px; margin-right: 5px; vertical-align: middle; }
+  .scope-legend .legend-dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 5px; vertical-align: middle; }
 
   /* ---------- Model catalog tree (Terminal-origin, now universal) ---------- */
-  .catalog-tree { display: flex; flex-direction: column; gap: 1rem; }
-  .catalog-tree .provider-name {
-    font-family: var(--hd-font-mono);
-    font-size: 0.8125rem;
-    font-weight: 700;
-    color: var(--hd-text);
-    margin-bottom: 0.3rem;
-  }
+  .catalog-tree { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: var(--hd-space-4); }
+  .catalog-group { border: 1px solid var(--hd-border); border-radius: var(--hd-radius); padding: var(--hd-space-3); }
+  .catalog-tree .provider-name { font-family: var(--hd-font-mono); font-size: var(--hd-fs-sm); font-weight: 700; color: var(--hd-text); margin-bottom: 6px; }
   .catalog-tree ul { list-style: none; padding: 0; margin: 0; }
-  .catalog-tree li {
-    display: flex;
-    align-items: baseline;
-    gap: 0.4rem;
-    font-size: 0.8125rem;
-    padding: 0.2rem 0;
-  }
+  .catalog-tree li { display: flex; align-items: center; gap: 6px; font-size: var(--hd-fs-sm); padding: 3px 0; flex-wrap: wrap; }
   .catalog-tree .tree-glyph { font-family: var(--hd-font-mono); color: var(--hd-text-faint); flex: none; }
-  .catalog-tree .model-name { color: var(--hd-text); cursor: pointer; }
-  .catalog-tree .model-name.disabled { color: var(--hd-text-faint); text-decoration: line-through; text-decoration-color: var(--hd-border-strong); }
-  .catalog-tree .model-flag { font-size: 0.6875rem; margin-left: 0.35rem; }
+  .catalog-tree .model-name { color: var(--hd-text); cursor: pointer; display: inline-flex; gap: 6px; align-items: center; font-family: var(--hd-font-mono); }
+  .catalog-tree .model-name.disabled { color: var(--hd-text-faint); text-decoration: line-through; }
+  .catalog-tree .model-flag { font-size: var(--hd-fs-xs); }
   .catalog-tree .model-flag.on { color: var(--hd-status-up); }
   .catalog-tree .model-flag.off { color: var(--hd-text-faint); }
-  .catalog-tree input[type="checkbox"] { margin: 0; }
+  .catalog-tree li button { margin-left: auto; min-height: 26px !important; font-size: var(--hd-fs-xs) !important; }
 
   /* ---------- Settings ---------- */
-  .theme-picker { display: flex; gap: 0.6rem; flex-wrap: wrap; }
+  .theme-picker { display: flex; gap: var(--hd-space-2); flex-wrap: wrap; }
   .theme-option {
-    border: 1px solid var(--hd-border-strong);
-    border-radius: var(--hd-radius);
-    padding: 0.5rem 0.9rem;
-    font-size: 0.85rem;
-    cursor: pointer;
-    background: transparent;
-    color: var(--hd-text);
-    font-family: inherit;
+    border: 1px solid var(--hd-border-strong); border-radius: var(--hd-radius); padding: 8px 14px;
+    font: inherit; font-size: var(--hd-fs-sm); cursor: pointer; background: transparent; color: var(--hd-text); text-align: left;
   }
-  .theme-option.active { border-color: var(--hd-accent); color: var(--hd-accent-strong); font-weight: 600; }
-  .icon-picker { display: flex; gap: 0.75rem; flex-wrap: wrap; margin-top: 0.5rem; }
+  .theme-option.active { border-color: var(--hd-accent); background: var(--hd-accent-soft); color: var(--hd-accent-strong); font-weight: 600; }
+  .option-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: var(--hd-space-3); }
+  .option-cards .theme-option { display: flex; flex-direction: column; gap: 4px; padding: var(--hd-space-3); }
+  .option-cards .theme-option span { color: var(--hd-text-muted); font-size: var(--hd-fs-xs); font-weight: 400; line-height: 1.45; }
+  .icon-picker { display: flex; gap: var(--hd-space-3); flex-wrap: wrap; margin-top: var(--hd-space-2); }
   .icon-option {
-    border: 1px solid var(--hd-border-strong);
-    border-radius: var(--hd-radius);
-    padding: 0.5rem 0.7rem;
-    font-size: 0.8rem;
-    cursor: pointer;
-    background: transparent;
-    color: var(--hd-text);
-    font-family: inherit;
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    gap: 0.3rem;
-    width: 5.5rem;
+    border: 1px solid var(--hd-border-strong); border-radius: var(--hd-radius); padding: 8px 10px;
+    font: inherit; font-size: var(--hd-fs-xs); cursor: pointer; background: transparent; color: var(--hd-text);
+    display: flex; flex-direction: column; align-items: center; gap: 6px; width: 6rem;
   }
-  .icon-option.active { border-color: var(--hd-accent); color: var(--hd-accent-strong); font-weight: 600; }
-  .icon-option .icon-thumb {
-    width: 32px;
-    height: 32px;
-    border-radius: calc(var(--hd-radius) * 1.5);
-  }
-  .settings-note { font-size: 0.78rem; color: var(--hd-text-faint); margin-top: 0.5rem; }
+  .icon-option.active { border-color: var(--hd-accent); background: var(--hd-accent-soft); color: var(--hd-accent-strong); font-weight: 600; }
+  .icon-option .icon-thumb { width: 32px; height: 32px; border-radius: calc(var(--hd-radius) * 1.5); }
+  .settings-note { font-size: var(--hd-fs-xs); color: var(--hd-text-muted); margin-top: var(--hd-space-2); }
+  .settings-label { font-weight: 600; margin: var(--hd-space-4) 0 var(--hd-space-2); font-size: var(--hd-fs-sm); }
+  .settings-label:first-of-type { margin-top: 0; }
+  details.disclosure > summary { cursor: pointer; color: var(--hd-accent); font-weight: 600; font-size: var(--hd-fs-sm); margin-top: var(--hd-space-3); }
+  .advanced-grid { display: grid; gap: var(--hd-space-3); margin-top: var(--hd-space-3); }
+  .advanced-grid .field { flex-direction: row; align-items: center; gap: var(--hd-space-2); flex-wrap: wrap; }
+  .advanced-grid .field > span { flex: 1 1 260px; }
+  .advanced-grid input { width: 8rem; }
 
   /* ---------- Get started / agent onboarding (hdl-ao-07) ---------- */
-  .agent-onboarding-collapsed {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 0.75rem;
-  }
+  .onboarding { border-color: var(--hd-border-strong); }
+  .agent-onboarding-collapsed { display: flex; align-items: center; justify-content: space-between; gap: var(--hd-space-3); }
   .agent-onboarding-cmd {
-    display: block;
-    font-family: var(--hd-font-mono);
-    background: var(--hd-surface-2);
-    color: var(--hd-text);
-    padding: 0.6rem 0.75rem;
-    border-radius: var(--hd-radius);
-    font-size: 0.85rem;
-    overflow-x: auto;
-    white-space: pre;
-    margin: 0.4rem 0 0.9rem;
+    display: block; font-family: var(--hd-font-mono); background: var(--hd-bg); color: var(--hd-text);
+    padding: 10px 12px; border-radius: var(--hd-radius); border: 1px solid var(--hd-border);
+    font-size: var(--hd-fs-sm); overflow-x: auto; white-space: pre; margin: 6px 0 var(--hd-space-3);
   }
-  .agent-onboarding-step-label { font-size: 0.85rem; color: var(--hd-text-muted); }
+  .agent-onboarding-step-label { font-size: var(--hd-fs-sm); color: var(--hd-text-muted); }
+  .onboarding-grid { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); gap: var(--hd-space-5); }
+  @media (max-width: 760px) {
+    .onboarding-grid { grid-template-columns: minmax(0, 1fr); gap: var(--hd-space-2); }
+    .agent-onboarding-cmd { white-space: pre-wrap; overflow-wrap: anywhere; }
+  }
+
+  /* ---------- Dialog ---------- */
+  .dialog {
+    border: 1px solid var(--hd-border-strong); border-radius: calc(var(--hd-radius) * 2);
+    background: var(--hd-surface); color: var(--hd-text); padding: var(--hd-space-5);
+    width: min(520px, calc(100vw - 32px)); box-shadow: 0 24px 64px -24px rgba(0, 0, 0, 0.6);
+  }
+  .dialog::backdrop { background: rgba(5, 10, 20, 0.6); }
+  .dialog-head { display: flex; justify-content: space-between; align-items: center; gap: var(--hd-space-3); }
+  .dialog-actions { display: flex; justify-content: flex-end; gap: var(--hd-space-2); margin-top: var(--hd-space-4); }
+  .dialog form { margin: 0; }
+
+  /* ---------- Motion (tokens --hd-duration-*, --hd-ease-*) ----------
+     One hero effect per view (the Fleet scope sweep on Lanes); everything
+     else is short state feedback. prefers-reduced-motion removes all of it
+     and leaves the end state. */
+  .btn, .panel button, .dialog button, .override-controls button, .theme-option, .icon-option,
+  .viewnav a, details.manage > summary, .summary-tile, .topbar-link {
+    transition: background-color var(--hd-duration-fast) var(--hd-ease-standard), border-color var(--hd-duration-fast) var(--hd-ease-standard),
+      color var(--hd-duration-fast) var(--hd-ease-standard), transform var(--hd-duration-fast) var(--hd-ease-standard), box-shadow var(--hd-duration-fast) var(--hd-ease-standard);
+  }
+  button:active:not(:disabled), .viewnav a:active { transform: scale(0.97); }
+  .view:not([hidden]) { animation: hd-rise var(--hd-duration-base) var(--hd-ease-standard); }
+  details.manage[open] > .manage-body, details.disclosure[open] > :not(summary) { animation: hd-rise var(--hd-duration-base) var(--hd-ease-standard); }
+  .dialog[open] { animation: hd-pop var(--hd-duration-base) var(--hd-ease-standard); }
+  .dialog[open]::backdrop { animation: hd-fade var(--hd-duration-base) var(--hd-ease-standard); }
+  td.status-changed { animation: hd-flash 1.6s var(--hd-ease-standard); }
+  .badge { transition: background-color var(--hd-duration-slow) var(--hd-ease-standard); }
+  .scope-sweep { transform-origin: 100px 100px; animation: hd-sweep 6s linear infinite; }
+  .scope-paused .scope-sweep { animation-play-state: paused; }
+  .live-pill[data-state="live"] .live-dot { animation: hd-beat 2.4s var(--hd-ease-standard) 3; }
+  ::view-transition-old(root), ::view-transition-new(root) { animation-duration: var(--hd-duration-base); }
+  html.theme-wipe::view-transition-old(root), html.theme-wipe::view-transition-new(root) { animation: none; mix-blend-mode: normal; }
+  @keyframes hd-rise { from { opacity: 0; transform: translateY(6px); } }
+  @keyframes hd-pop { from { opacity: 0; transform: translateY(8px) scale(0.98); } }
+  @keyframes hd-fade { from { opacity: 0; } }
+  @keyframes hd-flash { from { background-color: var(--hd-accent-soft); box-shadow: inset 3px 0 0 var(--hd-accent); } }
+  @keyframes hd-sweep { to { transform: rotate(360deg); } }
+  @keyframes hd-beat { 50% { box-shadow: 0 0 0 6px transparent; } }
+  @media (hover: hover) and (pointer: fine) {
+    .summary-tile:hover { border-color: var(--hd-border-strong); }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after { animation: none !important; transition: none !important; }
+    ::view-transition-group(*), ::view-transition-old(*), ::view-transition-new(*) { animation: none !important; }
+  }
+
+  /* ---------- Small screens ---------- */
+  @media (pointer: coarse) {
+    .btn, .panel button, .dialog button, details.manage > summary, .override-controls button, .theme-option { min-height: 44px; }
+    .manage-body button, .lane-model-row button, .max-usage button { min-height: 40px; }
+  }
+  @media (max-width: 900px) {
+    .grid-2 { grid-template-columns: minmax(0, 1fr); gap: 0; }
+  }
+  @media (max-width: 760px) {
+    .shell { padding: var(--hd-space-4) var(--hd-space-4) var(--hd-space-7); }
+    .panel { padding: var(--hd-space-3) var(--hd-space-4); }
+    .panel-flush { padding: 0; }
+    .panel-flush > .panel-head { padding: var(--hd-space-3) var(--hd-space-4) 0; }
+    .summary { gap: var(--hd-space-2); }
+    .summary-tile { min-width: 0; flex: 1 1 calc(33% - var(--hd-space-2)); padding: var(--hd-space-2) var(--hd-space-3); gap: var(--hd-space-2); }
+    .summary-tile .num { font-size: var(--hd-fs-lg); }
+    .summary-tile .lbl { font-size: var(--hd-fs-xs); }
+    .field-grid { grid-template-columns: 1fr; }
+    /* Lanes table becomes one card per lane */
+    .lanes-table thead { display: none; }
+    .lanes-table, .lanes-table tbody, .lanes-table tr, .lanes-table td { display: block; width: 100%; }
+    .lanes-table tr { padding: var(--hd-space-3) var(--hd-space-4); border-bottom: 1px solid var(--hd-border); }
+    .lanes-table td { border: 0; padding: 4px 0; }
+    /* label in a narrow left column, value beside it */
+    .lanes-table td[data-label] { position: relative; padding-left: 6rem; min-height: 28px; }
+    .lanes-table td[data-label]::before {
+      content: attr(data-label); position: absolute; left: 0; top: 6px; width: 5.5rem; font-size: var(--hd-fs-xs); text-transform: uppercase;
+      letter-spacing: 0.04em; color: var(--hd-text-muted); font-weight: 600;
+    }
+    .lanes-table td[data-label="Override"]::before { top: 14px; }
+    .shell .btn, .shell .panel button, .dialog button, .shell details.manage > summary, .shell .override-controls button, .shell .theme-option { min-height: 44px; }
+    .lanes-table td:first-child { font-size: var(--hd-fs-base); }
+    /* Manage sits beside the lane name and Override right under the status, so
+       each card's actions start at its top; an open Manage panel takes the full
+       width right under the name. */
+    .lanes-table tbody tr:not(:has(td[colspan])) { display: flex; flex-wrap: wrap; align-items: center; column-gap: var(--hd-space-3); }
+    .lanes-table tbody tr:not(:has(td[colspan])) > td { order: 4; flex: 1 1 100%; }
+    .lanes-table tbody tr:not(:has(td[colspan])) > td[data-label="Status"] { order: 2; }
+    .lanes-table tbody tr:not(:has(td[colspan])) > td[data-label="Override"] { order: 3; }
+    .lanes-table tbody tr:not(:has(td[colspan])) > td:first-child { order: 0; flex: 1 1 auto; width: auto; }
+    .lanes-table tbody tr:not(:has(td[colspan])) > td:last-child { order: 1; flex: 0 0 auto; width: auto; }
+    .lanes-table tbody tr:not(:has(td[colspan])) > td:last-child:has(details[open]) { flex-basis: 100%; }
+    .manage-body { min-width: 0; }
+  }
 </style>
 </head>
-<body>
-  <h1>Heimdall — Lane Status <a href="/docs" style="font-size:0.6em;font-weight:400;">Docs &rarr;</a></h1>
-  <div class="subtitle">Live via <code>GET /events</code> (refetches <code>GET /lanes</code> on each status change) · manual overrides route through the same ControlAdapter Heimdall already uses for automatic sensing</div>
+<body data-view="${safeView}">
+  ${renderTopbar(safeView)}
 
-  <div class="panel" id="agent-onboarding-panel">
-    <div class="agent-onboarding-collapsed" id="agent-onboarding-collapsed" style="display:${onboardingCollapsedDisplay};">
-      <span class="agent-onboarding-step-label">Get started: connect a coding agent to this fleet.</span>
-      <button type="button" id="agent-onboarding-show">Show</button>
+  <main id="main" class="shell" tabindex="-1">
+  <section class="view" data-view="lanes" aria-labelledby="h-lanes"${hiddenUnless("lanes")}>
+    <div class="page-head">
+      <div>
+        <h1 id="h-lanes">Lanes</h1>
+        <p class="page-sub">Live health for every provider lane. Heimdall routes work only to lanes that are up and have headroom; override any lane by hand below.</p>
+      </div>
+      <button type="button" class="btn btn-primary" data-open-add-lane>Add lane</button>
     </div>
-    <div id="agent-onboarding-expanded" style="display:${onboardingExpandedDisplay};">
-      <h2>Get started — connect your agent</h2>
-      <div class="strategy-status">Install the <code>heimdall</code> CLI and register it with Claude Code / Codex so your agent can call this fleet's routing and lane tools directly.</div>
-      <div class="agent-onboarding-step-label">1. Install (detects your harness, registers the MCP server, installs usage skills):</div>
-      <code class="agent-onboarding-cmd">curl -fsSL https://mdostal.github.io/heimdall/install.sh | bash</code>
-      <div class="agent-onboarding-step-label">2. Already have the <code>heimdall</code> CLI? Just re-run onboarding directly:</div>
-      <code class="agent-onboarding-cmd">heimdall agent init</code>
-      <div class="settings-note">This installs 4 usage skills (heimdall-lanes, heimdall-routing, heimdall-models, heimdall-status) to <code>~/.claude/skills/</code> so your agent knows how to call <code>heimdall.lanes.list</code> and friends against this fleet's real, live state. Read-only? Run <code>heimdall agent status</code> instead — it reports without touching anything. See the <a href="/docs">docs</a> for more.</div>
+
+    <div class="summary" id="lane-summary" aria-label="Lane status summary"></div>
+
+    <section class="panel alerts-panel" id="alerts-panel" aria-labelledby="h-alerts" hidden>
+      <h2 id="h-alerts">Operator alerts</h2>
+      <p class="panel-note">A premium model became unavailable. Each alert is raised once per limit and closes itself when the limit resets or is cleared.</p>
+      <div id="alerts-root"></div>
+    </section>
+
+    <section class="panel panel-flush" aria-labelledby="h-lane-table">
+      <div class="panel-head">
+        <h2 id="h-lane-table">All lanes</h2>
+        <p class="panel-note">Enable, Disable and Auto go through the same control path as automatic sensing. Manage holds reset times, headroom, cost tier, models and max usage.</p>
+      </div>
+      <div id="root" class="table-wrap">Loading…</div>
+    </section>
+    <div class="grid-2">
+      <section class="panel" aria-labelledby="h-scope">
+        <h2 id="h-scope">Fleet scope</h2>
+        <p class="panel-note">Each mark is a lane. Outer ring: up. Middle: degraded. Inner: out of credit or down. A hollow ring means an operator override.</p>
+        <div class="scope-wrap"><div class="scope-stage" id="scope-stage">
+          <div id="fleet-scope-root"></div>
+          <svg class="scope-overlay" viewBox="0 0 200 200" aria-hidden="true" focusable="false"><g class="scope-sweep"><path d="M100 100 L55 22.06 A90 90 0 0 1 100 10 Z" fill="var(--hd-accent)" fill-opacity="0.14"/><line x1="100" y1="100" x2="100" y2="10" stroke="var(--hd-accent)" stroke-opacity="0.55" stroke-width="1.2"/></g></svg>
+        </div></div>
+        <div class="scope-legend">
+          <span><svg class="legend-shape" viewBox="0 0 10 10" aria-hidden="true"><circle cx="5" cy="5" r="3.6" fill="var(--hd-status-up)"/></svg>up</span>
+          <span><svg class="legend-shape" viewBox="0 0 10 10" aria-hidden="true"><path d="M5 0.6L9.4 5L5 9.4L0.6 5Z" fill="var(--hd-status-degraded)"/></svg>degraded</span>
+          <span><svg class="legend-shape" viewBox="0 0 10 10" aria-hidden="true"><rect x="1.4" y="1.4" width="7.2" height="7.2" fill="var(--hd-status-credit)"/></svg>out of credit</span>
+          <span><svg class="legend-shape" viewBox="0 0 10 10" aria-hidden="true"><path d="M1.6 1.6L8.4 8.4M8.4 1.6L1.6 8.4" stroke="var(--hd-status-down)" stroke-width="2" stroke-linecap="round"/></svg>down</span>
+          <span><i class="legend-dot" style="background:var(--hd-status-off)"></i>no signal</span>
+          <span><i class="legend-dot" style="border:1.3px solid var(--hd-status-off);background:transparent"></i>overridden</span>
+        </div>
+      </section>
+      <section class="panel" aria-labelledby="h-swaps">
+        <h2 id="h-swaps">Last swaps</h2>
+        <p class="panel-note">Recent model swaps and swap-backs, newest first.</p>
+        <div id="last-swaps-root"><div class="empty-state">Loading…</div></div>
+      </section>
+    </div>
+
+    <section class="panel onboarding" id="agent-onboarding-panel" aria-label="Connect a coding agent">
+      <div class="agent-onboarding-collapsed" id="agent-onboarding-collapsed" style="display:${onboardingCollapsedDisplay};">
+        <span class="agent-onboarding-step-label">Connect a coding agent to this fleet.</span>
+        <button type="button" id="agent-onboarding-show">Show steps</button>
+      </div>
+      <div id="agent-onboarding-expanded" style="display:${onboardingExpandedDisplay};">
+        <div class="onboarding-grid">
+          <div>
+            <h2>Connect a coding agent</h2>
+            <p class="panel-note">Give Claude Code or Codex this fleet's routing and lane tools. The installer detects your harness, registers the MCP server and adds four usage skills to <code>~/.claude/skills/</code>.</p>
+          </div>
+          <div>
+            <div class="agent-onboarding-step-label">1. Install (<a href="https://github.com/mdostal/heimdall/blob/dev/scripts/install.sh">read the script first</a>)</div>
+            <code class="agent-onboarding-cmd">curl -fsSL https://mdostal.github.io/heimdall/install.sh | bash</code>
+            <div class="agent-onboarding-step-label">2. Already have the CLI? Re-run onboarding, or check without changing anything:</div>
+            <code class="agent-onboarding-cmd">heimdall agent init
+heimdall agent status</code>
+          </div>
+        </div>
+        <div class="row" style="margin-top:0.5rem;justify-content:flex-end;">
+          <a class="topbar-link" href="/docs">Read the docs</a>
+          <button type="button" id="agent-onboarding-dismiss">Hide</button>
+        </div>
+      </div>
+    </section>
+  </section>
+
+  <section class="view" data-view="fleet" aria-labelledby="h-fleet"${hiddenUnless("fleet")}>
+    <div class="page-head">
+      <div>
+        <h1 id="h-fleet">Fleet</h1>
+        <p class="page-sub">Machines, their workers, and whether each lane is actually being sensed.</p>
+      </div>
+    </div>
+    <section class="panel" aria-labelledby="h-workers">
+      <h2 id="h-workers">Worker fleet</h2>
+      <p class="panel-note">Each machine and its workers: lane, provider, running / allowed now / capacity, and the lane's reset time. Heimdall decides the level; the machine guard and the dispatcher apply it.</p>
+      <div id="worker-fleet-root"><div class="empty-state">Loading…</div></div>
+    </section>
+    <section class="panel" aria-labelledby="h-telemetry">
+      <h2 id="h-telemetry">Telemetry</h2>
+      <p class="panel-note">Heimdall's own local metrics from <code>GET /metrics</code> (Prometheus text). No external collector needed.</p>
+      <div id="telemetry-root">Loading…</div>
+    </section>
+  </section>
+
+  <section class="view" data-view="models" aria-labelledby="h-models"${hiddenUnless("models")}>
+    <div class="page-head">
+      <div>
+        <h1 id="h-models">Models</h1>
+        <p class="page-sub">What each provider can serve right now. When a lane's declared model is disabled or gone, <code>GET /available-route</code> substitutes the newest enabled one.</p>
+      </div>
+      <button type="button" class="btn btn-primary" data-open-add-lane>Add lane</button>
+    </div>
+    <section class="panel" aria-labelledby="h-catalog">
+      <h2 id="h-catalog">Model catalog</h2>
       <div class="row" style="margin-top:0.75rem;">
-        <button type="button" id="agent-onboarding-dismiss">Dismiss</button>
+        <button type="button" id="model-catalog-refresh">Refresh from providers</button>
+        <span class="panel-note" style="margin:0;">Untick a model to stop routing to it. Create route prefills a new lane.</span>
+      </div>
+      <div id="model-catalog-banner"></div>
+      <div id="model-catalog-root">Loading…</div>
+    </section>
+  </section>
+
+  <section class="view" data-view="routing" aria-labelledby="h-routing"${hiddenUnless("routing")}>
+    <div class="page-head">
+      <div>
+        <h1 id="h-routing">Routing</h1>
+        <p class="page-sub">How Heimdall picks a lane for each request.</p>
       </div>
     </div>
-  </div>
+    <section class="panel" aria-labelledby="h-strategy">
+      <h2 id="h-strategy">Routing strategy</h2>
+      <div id="routing-strategy-status">Loading…</div>
+      <div class="row">
+        <label class="field" style="flex:0 1 260px;"><span>Strategy</span><select id="routing-strategy-select"></select></label>
+        <button type="button" id="routing-strategy-save" style="align-self:flex-end;">Save</button>
+      </div>
+      <div id="routing-strategy-banner"></div>
+    </section>
+    <section class="panel" aria-labelledby="h-policy">
+      <h2 id="h-policy">Routing policy</h2>
+      <p class="panel-note">Read-only view of <code>config/routing-policy.yaml</code>. Edit the file to change it.</p>
+      <div id="routing-policy-root" class="table-wrap">Loading…</div>
+    </section>
+  </section>
 
-  <div class="panel alerts-panel" id="alerts-panel" hidden>
-    <h2>Operator alerts</h2>
-    <div class="strategy-status">A premium model became unavailable. Each alert is raised once per limit and closes itself when the limit resets or is cleared.</div>
-    <div id="alerts-root"></div>
-  </div>
-
-  <div class="panel">
-    <h2>Fleet Scope</h2>
-    <div class="strategy-status">Every lane plotted by severity — distance from center: outer ring = up, mid ring = degraded, inner ring = out of credit or down. A hollow ring means the lane is manually overridden.</div>
-    <div class="scope-wrap" id="fleet-scope-root"></div>
-    <div class="scope-legend">
-      <span><i class="legend-dot" style="background:var(--hd-status-up)"></i>up</span>
-      <span><i class="legend-dot" style="background:var(--hd-status-degraded)"></i>degraded</span>
-      <span><i class="legend-dot" style="background:var(--hd-status-credit)"></i>out of credit</span>
-      <span><i class="legend-dot" style="background:var(--hd-status-down)"></i>down</span>
-      <span><i class="legend-dot" style="background:var(--hd-status-off)"></i>no signal</span>
-      <span><i class="legend-dot" style="border:1.3px solid var(--hd-status-off);background:transparent"></i>overridden</span>
+  <section class="view" data-view="settings" aria-labelledby="h-settings"${hiddenUnless("settings")}>
+    <div class="page-head">
+      <div>
+        <h1 id="h-settings">Settings</h1>
+        <p class="page-sub">Appearance, the desktop app icon, and how fast Heimdall backs off a failing lane.</p>
+        <p class="page-sub kbd-hint">Shortcuts: <kbd>g</kbd> then <kbd>l</kbd> Lanes, <kbd>f</kbd> Fleet, <kbd>m</kbd> Models, <kbd>r</kbd> Routing, <kbd>s</kbd> Settings.</p>
+      </div>
     </div>
-  </div>
+    <section class="panel" aria-labelledby="h-appearance">
+      <h2 id="h-appearance">Theme</h2>
+      <p class="panel-note">Applies immediately and is saved for every browser and the desktop app.</p>
+      <div class="theme-picker" id="theme-picker"></div>
+      <div class="settings-label">Desktop app icon</div>
+      <div class="icon-picker" id="icon-picker"></div>
+      <div class="settings-note" id="icon-settings-note"></div>
+    </section>
 
-  <div class="panel">
-    <h2>Last swaps</h2>
-    <div class="strategy-status">The most recent model swaps and swap-backs, newest first. Levels and limits per model are shown in each lane row.</div>
-    <div id="last-swaps-root"><div class="empty-state">Loading…</div></div>
-  </div>
+    <section class="panel" aria-labelledby="h-backoff">
+      <h2 id="h-backoff">Probe backoff</h2>
+      <p class="panel-note">How fast Heimdall backs off re-probing a lane that keeps failing, against how quickly it notices a lane that healed itself.</p>
+      <div class="option-cards" id="backoff-preset-picker"></div>
+      <div id="backoff-preset-descriptions"></div>
+      <details class="disclosure" id="backoff-advanced">
+        <summary>Advanced values</summary>
+        <div id="backoff-advanced-panel">
+          <div class="settings-note">The raw values behind Balanced and Aggressive. Editing them changes what those presets do.</div>
+          <div class="advanced-grid">
+            <label class="field"><span>Progressive level cap (ticks until the delay holds flat)</span><input type="number" min="1" step="1" id="backoff-level-cap-input"><button type="button" id="backoff-level-cap-save">Save</button></label>
+            <label class="field"><span>Exponential multiplier (delay growth per tick)</span><input type="number" min="1.01" step="0.1" id="backoff-multiplier-input"><button type="button" id="backoff-multiplier-save">Save</button></label>
+            <label class="field"><span>Exponential ceiling in ms (hard cap on the delay)</span><input type="number" min="1" step="1000" id="backoff-ceiling-input"><button type="button" id="backoff-ceiling-save">Save</button></label>
+          </div>
+          <div id="backoff-advanced-banner"></div>
+        </div>
+      </details>
+    </section>
 
-  <div class="panel">
-    <h2>Worker fleet</h2>
-    <div class="strategy-status">Every machine and its workers: lane, provider, running / allowed now / capacity, and the lane's reset time. Heimdall decides the level; the machine guard and the dispatcher apply it.</div>
-    <div id="worker-fleet-root"><div class="empty-state">Loading…</div></div>
-  </div>
+    <section class="panel" aria-labelledby="h-provider-override">
+      <h2 id="h-provider-override">Per-provider backoff</h2>
+      <p class="panel-note">Replace the global preset for one provider's lanes. Choose "use global" to clear it.</p>
+      <div id="backoff-provider-root" class="table-wrap">Loading…</div>
+    </section>
+  </section>
+  </main>
 
-  <div class="panel">
-    <h2>Routing strategy</h2>
-    <div id="routing-strategy-status">Loading…</div>
-    <div class="row">
-      <select id="routing-strategy-select"></select>
-      <button type="button" id="routing-strategy-save">Save</button>
+  <dialog class="dialog" id="add-lane-dialog" aria-labelledby="h-add-lane">
+    <div class="dialog-head">
+      <h2 id="h-add-lane">Add a lane</h2>
+      <button type="button" data-close-add-lane aria-label="Close">Close</button>
     </div>
-    <div id="routing-strategy-banner"></div>
-  </div>
-
-  <div class="panel">
-    <h2>Model catalog</h2>
-    <div class="strategy-status">What's actually callable right now, per provider — <code>GET /available-route</code> substitutes the newest enabled model when a lane's declared one is disabled or gone.</div>
-    <div class="row">
-      <button type="button" id="model-catalog-refresh">Refresh from providers</button>
-    </div>
-    <div id="model-catalog-banner"></div>
-    <div id="model-catalog-root">Loading…</div>
-  </div>
-
-  <div class="panel">
-    <h2>Telemetry</h2>
-    <div class="strategy-status">Heimdall's own local metrics — <code>GET /metrics</code> (Prometheus text format), never dependent on Argus or any other external collector.</div>
-    <div id="telemetry-root">Loading…</div>
-  </div>
-
-  <div class="panel">
-    <h2>Routing policy</h2>
-    <div class="strategy-status">Read-only view of <code>config/routing-policy.yaml</code> — hand-edit the file to change it, this just makes the active weights/experiments visible without reading YAML.</div>
-    <div id="routing-policy-root">Loading…</div>
-  </div>
-
-  <div class="panel">
-    <h2>Add lane</h2>
+    <p class="panel-note">A lane is one provider account serving one model. The token is stored server-side and never shown again. Heimdall starts probing the lane after a restart.</p>
     <form id="add-lane-form">
-      <div class="row">
-        <input type="text" name="lane_id" placeholder="lane id (e.g. gemini@ops)" required>
-        <input type="text" name="provider" placeholder="provider (e.g. gemini)" required>
+      <div class="field-grid">
+        <label class="field"><span>Lane id</span><input type="text" name="lane_id" placeholder="gemini@ops" autocomplete="off" required></label>
+        <label class="field"><span>Provider</span><input type="text" name="provider" placeholder="gemini" autocomplete="off" required></label>
+        <label class="field"><span>Model</span><input type="text" name="model" placeholder="gemini-4-neon" autocomplete="off" required></label>
+        <label class="field"><span>Token</span><span class="secret-field"><input type="password" name="token" placeholder="paste the provider token" autocomplete="new-password" required><button type="button" data-toggle-secret aria-pressed="false" aria-label="Show token">Show</button></span></label>
       </div>
-      <div class="row">
-        <input type="text" name="model" placeholder="model (e.g. gemini-4-neon)" required>
-        <input type="password" name="token" placeholder="token" required>
+      <div class="dialog-actions">
+        <button type="button" data-close-add-lane>Cancel</button>
         <button type="submit">Add lane</button>
       </div>
     </form>
-    <div id="add-lane-banner"></div>
-  </div>
-
-  <div class="panel">
-    <h2>Settings</h2>
-    <div class="strategy-status">Theme</div>
-    <div class="theme-picker" id="theme-picker"></div>
-    <div class="strategy-status" style="margin-top:1rem;">Desktop app icon</div>
-    <div class="icon-picker" id="icon-picker"></div>
-    <div class="settings-note" id="icon-settings-note"></div>
-
-    <div class="strategy-status" style="margin-top:1rem;">Probe backoff</div>
-    <div class="settings-note">
-      How fast Heimdall backs off on re-probing a lane that keeps failing, versus how quickly it notices a self-healed lane again. <strong>Conservative</strong> keeps today's flat retry interval — the existing ~10-second-class responsiveness for self-healing errors. <strong>Balanced</strong> and <strong>Aggressive</strong> trade some of that responsiveness for far fewer wasted probes against a lane that's genuinely staying down.
-    </div>
-    <div class="theme-picker" id="backoff-preset-picker" style="margin-top:0.5rem;"></div>
-    <div id="backoff-preset-descriptions" style="margin-top:0.4rem;"></div>
-    <div class="row" style="margin-top:0.6rem;">
-      <button type="button" id="backoff-advanced-toggle">Show advanced</button>
-    </div>
-    <div id="backoff-advanced-panel" style="display:none; margin-top:0.5rem;">
-      <div class="settings-note">Raw parameter values behind Balanced/Aggressive above — editing these changes what those presets actually do.</div>
-      <div class="row" style="margin-top:0.5rem;">
-        <span class="strategy-status">Progressive level cap (ticks until the delay holds flat)</span>
-      </div>
-      <div class="row">
-        <input type="number" min="1" step="1" id="backoff-level-cap-input">
-        <button type="button" id="backoff-level-cap-save">Save</button>
-      </div>
-      <div class="row">
-        <span class="strategy-status">Exponential multiplier (delay growth per tick)</span>
-      </div>
-      <div class="row">
-        <input type="number" min="1.01" step="0.1" id="backoff-multiplier-input">
-        <button type="button" id="backoff-multiplier-save">Save</button>
-      </div>
-      <div class="row">
-        <span class="strategy-status">Exponential ceiling, ms (hard cap on the delay)</span>
-      </div>
-      <div class="row">
-        <input type="number" min="1" step="1000" id="backoff-ceiling-input">
-        <button type="button" id="backoff-ceiling-save">Save</button>
-      </div>
-      <div id="backoff-advanced-banner"></div>
-    </div>
-
-    <div class="strategy-status" style="margin-top:1rem;">Per-provider override</div>
-    <div class="settings-note">Replace the global choice above for one provider's lanes only. Clear the override to fall back to whatever's globally active.</div>
-    <div id="backoff-provider-root" style="margin-top:0.4rem;">Loading…</div>
-  </div>
-
-  <div id="root">Loading…</div>
+    <div id="add-lane-banner" aria-live="polite"></div>
+  </dialog>
+  <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
 
 <script>
 // PANT-2108: every Heimdall write needs the Pantheon operator token. This
@@ -700,6 +714,17 @@ export function renderDashboardHtml(activeTheme: string = "mission-control", age
     return d.toLocaleString();
   }
 
+  // "in 2h 5m" / "4m ago" -- the absolute time stays in a tooltip or sub-line.
+  function relativeTime(iso) {
+    var d = new Date(iso);
+    if (isNaN(d.getTime())) return "";
+    var diff = Math.round((d.getTime() - Date.now()) / 60000);
+    var abs = Math.abs(diff);
+    var text = abs < 1 ? "now" : abs < 60 ? abs + "m" : abs < 1440 ? Math.floor(abs / 60) + "h " + (abs % 60) + "m" : Math.round(abs / 1440) + "d";
+    if (text === "now") return "just now";
+    return diff > 0 ? "in " + text : text + " ago";
+  }
+
   // datetime-local inputs use LOCAL time with no offset (YYYY-MM-DDTHH:mm) —
   // converts an ISO/UTC timestamp into that shape using local getters.
   function toDatetimeLocalValue(isoString) {
@@ -733,57 +758,58 @@ export function renderDashboardHtml(activeTheme: string = "mission-control", age
     function btn(state, label) {
       var activeClass = current === state ? " active" : "";
       return (
-        "<button type=\\"button\\" class=\\"" + activeClass.trim() + "\\" data-lane=\\"" + laneAttr +
-        "\\" data-state=\\"" + state + "\\">" + label + "</button>"
+        "<button type='button' class='" + activeClass.trim() + "' aria-pressed='" + (current === state) + "' data-lane='" + laneAttr +
+        "' data-state='" + state + "'>" + label + "</button>"
       );
     }
-    // hdl-override-reason: the reason input always renders (not just while
-    // overridden) so a reason can be typed BEFORE clicking Enable/Disable —
-    // the click handler reads this input's live value at click time.
-    // Backend already discards any reason when the resulting state is
-    // "auto", so no client-side gating is needed here either.
+    return "<span class='override-controls' role='group' aria-label='Override " + laneAttr + "'>" +
+      btn("enabled", "Enable") + btn("disabled", "Disable") + btn("auto", "Auto") + "</span>";
+  }
+
+  // hdl-override-reason: the reason input always renders (not just while
+  // overridden) so a reason can be typed BEFORE clicking Enable/Disable —
+  // the click handler reads this input's live value at click time. It now
+  // lives in the row's Manage panel; the buttons stay in the row.
+  function overrideExtras(lane) {
+    var laneAttr = escapeHtml(lane.lane_id);
     var reasonInput =
-      "<input type=\\"text\\" class=\\"override-reason-input\\" placeholder=\\"reason (optional)\\" " +
-      "data-lane=\\"" + laneAttr + "\\" value=\\"" + escapeHtml(lane.override_reason || "") + "\\">";
+      "<label>Reason <input type='text' class='override-reason-input' placeholder='optional' " +
+      "data-lane='" + laneAttr + "' value='" + escapeHtml(lane.override_reason || "") + "'></label>";
     var untilInput =
-      "<label>Override until (optional) <input type=\\"datetime-local\\" class=\\"override-until-input\\" data-lane=\\"" + laneAttr + "\\"></label>";
+      "<label>Until <input type='datetime-local' class='override-until-input' data-lane='" + laneAttr + "'></label>";
     var untilDisplay = lane.override_until
-      ? "<div class=\\"override-expiry\\">Reverts to Auto at " + escapeHtml(lane.override_until) + "</div>" : "";
+      ? "<div class='override-expiry reason'>Reverts to Auto at " + escapeHtml(formatResetAt(lane.override_until)) + "</div>" : "";
     var reasonDisplay = lane.override_reason
-      ? "<div class=\\"reason override-reason-note\\">\\u201c" + escapeHtml(lane.override_reason) + "\\u201d</div>"
+      ? "<div class='reason override-reason-note'>“" + escapeHtml(lane.override_reason) + "”</div>"
       : "";
-    return (
-      "<span class=\\"override-controls\\">" +
-      btn("enabled", "Enable") + btn("disabled", "Disable") + btn("auto", "Auto") +
-      "</span>" + reasonInput + reasonDisplay + untilInput + untilDisplay
-    );
+    return "<div><h4>Override note</h4>" + reasonInput + " " + untilInput + reasonDisplay + untilDisplay +
+      "<div class='settings-note'>Type a reason or expiry, then press Enable or Disable in the row.</div></div>";
   }
 
   function tokenChip(lane) {
-    if (lane.credential_configured) return "<span class=\\"chip\\">configured</span>";
-    if (lane.credential_state === "credential_unavailable") return "<span class=\\"chip chip-missing\\">credential source unreachable</span>";
-    return "<span class=\\"chip chip-missing\\">token missing</span>";
+    if (lane.credential_configured) return "<span class='chip'>configured</span>";
+    if (lane.credential_state === "credential_unavailable") return "<span class='chip chip-missing'>credential source unreachable</span>";
+    return "<span class='chip chip-missing'>token missing</span>";
   }
 
-  function resetAtCell(lane) {
+  function resetAtDisplay(lane) {
     var effective = lane.manual_reset_at || lane.reset_at;
-    var display = formatResetAt(effective);
-    var manualBadge = lane.manual_reset_at
-      ? "<span class=\\"override-badge\\">manual</span>"
-      : "";
+    if (!effective) return "<span class='cell-sub'>none</span>";
+    var manualBadge = lane.manual_reset_at ? "<span class='override-badge'>manual</span>" : "";
+    return "<span class='cell-main'>" + escapeHtml(relativeTime(effective)) + manualBadge + "</span>" +
+      "<span class='cell-sub'>" + escapeHtml(formatResetAt(effective)) + "</span>";
+  }
+
+  function resetAtControls(lane) {
+    var effective = lane.manual_reset_at || lane.reset_at;
     var laneAttr = escapeHtml(lane.lane_id);
-    var inputValue = toDatetimeLocalValue(effective);
     var clearBtn = lane.manual_reset_at
-      ? "<button type=\\"button\\" data-lane=\\"" + laneAttr + "\\" data-reset-clear=\\"1\\">Clear</button>"
+      ? "<button type='button' data-lane='" + laneAttr + "' data-reset-clear='1'>Clear</button>"
       : "";
-    return (
-      "<div>" + escapeHtml(display) + manualBadge + "</div>" +
-      "<div class=\\"reset-at-controls\\">" +
-      "<input type=\\"datetime-local\\" data-lane=\\"" + laneAttr + "\\" value=\\"" + inputValue + "\\">" +
-      "<button type=\\"button\\" data-lane=\\"" + laneAttr + "\\" data-reset-save=\\"1\\">Save</button>" +
-      clearBtn +
-      "</div>"
-    );
+    return "<div><h4>Reset time</h4><div class='reset-at-controls'>" +
+      "<input type='datetime-local' aria-label='Reset time for " + laneAttr + "' data-reset-input='1' data-lane='" + laneAttr + "' value='" + toDatetimeLocalValue(effective) + "'>" +
+      "<button type='button' data-lane='" + laneAttr + "' data-reset-save='1'>Save</button>" + clearBtn +
+      "</div></div>";
   }
 
   // hdl-bp-06: per-lane headroom, live-editable -- same visual pattern as
@@ -814,18 +840,20 @@ export function renderDashboardHtml(activeTheme: string = "mission-control", age
       " &middot; manual: " + (hasManual ? headroomNumber(lane.manual_headroom) : "unset") + "</div>";
     var display = effective;
     var manualBadge = sourceBadge + detail;
+    return "<div>" + display + manualBadge + "</div>";
+  }
+
+  function headroomControls(lane) {
+    var hasManual = lane.manual_headroom !== null && lane.manual_headroom !== undefined;
+    var laneAttr = escapeHtml(lane.lane_id);
     var inputValue = hasManual ? String(lane.manual_headroom) : "";
     var clearBtn = hasManual
-      ? "<button type=\\"button\\" data-lane=\\"" + laneAttr + "\\" data-headroom-clear=\\"1\\">Clear</button>"
+      ? "<button type='button' data-lane='" + laneAttr + "' data-headroom-clear='1'>Clear</button>"
       : "";
-    return (
-      "<div>" + display + manualBadge + "</div>" +
-      "<div class=\\"reset-at-controls\\">" +
-      "<input type=\\"number\\" step=\\"any\\" min=\\"0\\" placeholder=\\"auto\\" data-headroom-input=\\"1\\" data-lane=\\"" + laneAttr + "\\" value=\\"" + inputValue + "\\">" +
-      "<button type=\\"button\\" data-lane=\\"" + laneAttr + "\\" data-headroom-save=\\"1\\">Save</button>" +
-      clearBtn +
-      "</div>"
-    );
+    return "<div><h4>Headroom</h4><div class='reset-at-controls'>" +
+      "<input type='number' step='any' min='0' placeholder='auto' aria-label='Manual headroom for " + laneAttr + "' data-headroom-input='1' data-lane='" + laneAttr + "' value='" + inputValue + "'>" +
+      "<button type='button' data-lane='" + laneAttr + "' data-headroom-save='1'>Save</button>" + clearBtn +
+      "</div></div>";
   }
 
   // hdl-bp-06: per-lane cost tier, live-editable -- same pattern as
@@ -834,40 +862,41 @@ export function renderDashboardHtml(activeTheme: string = "mission-control", age
   // option sends null, clearing back to the registry default).
   var COST_TIERS = ["low", "medium", "high"];
 
-  function costTierCell(lane) {
+  function costTierControls(lane) {
     var current = lane.manual_cost_tier;
     var hasManual = current !== null && current !== undefined;
-    var manualBadge = hasManual ? "<span class=\\"override-badge\\">manual</span>" : "";
     var laneAttr = escapeHtml(lane.lane_id);
-    var options = "<option value=\\"\\">auto</option>" + COST_TIERS.map(function (tier) {
+    var options = "<option value=''>auto</option>" + COST_TIERS.map(function (tier) {
       var selected = current === tier ? " selected" : "";
-      return "<option value=\\"" + tier + "\\"" + selected + ">" + tier + "</option>";
+      return "<option value='" + tier + "'" + selected + ">" + tier + "</option>";
     }).join("");
-    return (
-      "<div>" + escapeHtml(current || "auto") + manualBadge + "</div>" +
-      "<div class=\\"reset-at-controls\\">" +
-      "<select data-cost-tier-select=\\"1\\" data-lane=\\"" + laneAttr + "\\">" + options + "</select>" +
-      "<button type=\\"button\\" data-lane=\\"" + laneAttr + "\\" data-cost-tier-save=\\"1\\">Save</button>" +
-      "</div>"
-    );
+    return "<div><h4>Cost tier</h4><div class='reset-at-controls'>" +
+      "<span>" + escapeHtml(current || "auto") + (hasManual ? "<span class='override-badge'>manual</span>" : "") + "</span>" +
+      "<select aria-label='Cost tier for " + laneAttr + "' data-cost-tier-select='1' data-lane='" + laneAttr + "'>" + options + "</select>" +
+      "<button type='button' data-lane='" + laneAttr + "' data-cost-tier-save='1'>Save</button>" +
+      "</div></div>";
   }
 
   // heimdall#142: each separate account limit (5-hour, weekly, per-model
   // weekly, credits, spend cap) with its state, percent and reset time. A
   // number the provider did not give reads "unknown", never an estimate.
-  function limitsBlock(lane) {
+  function limitsBlock(lane, withClear) {
     var limits = lane.limits || [];
     if (limits.length === 0) return "";
     var laneAttr = escapeHtml(lane.lane_id);
-    return "<div class=\\"limits\\">" + limits.map(function (limit) {
-      var percent = limit.used_percent === null || limit.used_percent === undefined
-        ? "usage unknown"
-        : escapeHtml(String(limit.used_percent)) + "% used";
-      var reset = limit.resets_at ? "resets " + escapeHtml(formatResetAt(limit.resets_at)) : "reset time unknown";
-      return "<div class=\\"limit-row limit-" + escapeHtml(limit.state) + "\\" title=\\"" + escapeHtml(limit.reason || "") + "\\">" +
-        "<span class=\\"limit-chip\\">" + escapeHtml(limit.kind) + "</span>" +
-        escapeHtml(limit.state) + " / " + percent + " / " + reset + " / " + escapeHtml(limit.source) +
-        " <button type=\\"button\\" data-lane=\\"" + laneAttr + "\\" data-limit-kind=\\"" + escapeHtml(limit.kind) + "\\" data-limit-clear=\\"1\\">Clear</button>" +
+    return "<div class='limits'>" + limits.map(function (limit) {
+      var known = limit.used_percent !== null && limit.used_percent !== undefined;
+      var percent = known ? escapeHtml(String(limit.used_percent)) + "% used" : "usage unknown";
+      var meter = known
+        ? "<span class='meter' aria-hidden='true'><i style='width:" + Math.max(0, Math.min(100, Number(limit.used_percent))) + "%'></i></span>"
+        : "";
+      var reset = limit.resets_at ? "resets " + escapeHtml(relativeTime(limit.resets_at)) : "reset time unknown";
+      var clear = withClear
+        ? " <button type='button' data-lane='" + laneAttr + "' data-limit-kind='" + escapeHtml(limit.kind) + "' data-limit-clear='1'>Clear</button>"
+        : "";
+      return "<div class='limit-row limit-" + escapeHtml(limit.state) + "' title='" + escapeHtml((limit.reason || "") + " (" + limit.source + ")") + "'>" +
+        "<span class='limit-chip'>" + escapeHtml(limit.kind) + "</span>" + meter +
+        escapeHtml(limit.state) + " / " + percent + " / " + reset + clear +
         "</div>";
     }).join("") + "</div>";
   }
@@ -955,21 +984,56 @@ export function renderDashboardHtml(activeTheme: string = "mission-control", age
     return "<span class=\\"" + badgeClass + "\\">" + escapeHtml(label) + "</span>";
   }
 
+  // UI overhaul: the row keeps what an operator scans (status, why, limits,
+  // reset, headroom, token) and the one action they take most (override);
+  // every rarely used per-lane control moved into the row's Manage panel.
+  // The first cell stays a bare <td>lane_id</td> (tests and scripts key on it).
+  // One polite status line for write outcomes (success and failure).
+  var toastTimer = 0;
+  function showToast(text, kind) {
+    var toast = document.getElementById("toast");
+    if (!toast) return;
+    toast.textContent = text;
+    toast.setAttribute("data-kind", kind || "info");
+    toast.hidden = false;
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(function () { toast.hidden = true; }, kind === "error" ? 8000 : 4000);
+  }
+  function failureText(res) {
+    return res.json().then(function (body) {
+      return (body && (body.error || body.message)) || "HTTP " + res.status;
+    }, function () { return "HTTP " + res.status; });
+  }
+
+  function prefersReducedMotion() {
+    return !!(window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches === true);
+  }
+
   function renderRow(lane) {
+    var laneAttr = escapeHtml(lane.lane_id);
+    var effectiveStatus = hasNoSignal(lane) ? "no-signal" : lane.status;
+    var updated = lane.last_updated ? relativeTime(lane.last_updated) : "never";
     return (
       "<tr>" +
       "<td>" + escapeHtml(lane.lane_id) + "</td>" +
-      "<td>" + escapeHtml(lane.provider) + "</td>" +
-      "<td>" + escapeHtml(lane.model || "") + priorityBadge(lane.priority) + "</td>" +
-      "<td>" + statusBadge(lane) + overrideBadge(lane.manual_override) + "</td>" +
-      "<td>" + tokenChip(lane) + "</td>" +
-      "<td class=\\"reason\\">" + errorCodeChip(lane) + escapeHtml(lane.reason) + limitsBlock(lane) + laneModelsBlock(lane) + maxUsageBlock(lane) + "</td>" +
-      "<td>" + resetAtCell(lane) + "</td>" +
-      "<td>" + headroomCell(lane) + "</td>" +
-      "<td>" + costTierCell(lane) + "</td>" +
-      "<td>" + escapeHtml(lane.last_updated) + "</td>" +
-      "<td>" + escapeHtml(lane.signal_source) + "</td>" +
-      "<td>" + overrideControls(lane) + "</td>" +
+      "<td data-label='Model'><span class='cell-main'>" + escapeHtml(lane.model || "") + priorityBadge(lane.priority) + "</span>" +
+        "<span class='cell-sub'>" + escapeHtml(lane.provider) + "</span></td>" +
+      "<td data-label='Status' data-status='" + escapeHtml(effectiveStatus) + "'>" + statusBadge(lane) + overrideBadge(lane.manual_override) +
+        "<div class='reason'>" + errorCodeChip(lane) + escapeHtml(lane.reason) + "</div>" + limitsBlock(lane, false) +
+        "<span class='cell-sub' title='Signal source: " + escapeHtml(lane.signal_source || "unknown") + "'>checked " + escapeHtml(updated) + "</span></td>" +
+      "<td data-label='Resets'>" + resetAtDisplay(lane) + "</td>" +
+      "<td data-label='Headroom'>" + headroomCell(lane) + "</td>" +
+      "<td data-label='Token'>" + tokenChip(lane) + "</td>" +
+      "<td data-label='Override'>" + overrideControls(lane) + "</td>" +
+      "<td><details class='manage' data-manage-lane='" + laneAttr + "'><summary>Manage</summary><div class='manage-body'>" +
+        overrideExtras(lane) + resetAtControls(lane) +
+        "<div class='manage-headroom'><h4>Headroom now</h4>" + headroomCell(lane) + "</div>" +
+        headroomControls(lane) + costTierControls(lane) +
+        (lane.limits && lane.limits.length ? "<div><h4>Limits</h4>" + limitsBlock(lane, true) + "</div>" : "") +
+        (lane.models && lane.models.length ? "<div><h4>Models</h4>" + laneModelsBlock(lane) + "</div>" : "") +
+        (lane.max_usage ? "<div><h4>Max usage</h4>" + maxUsageBlock(lane) + "</div>" : "") +
+        "<div class='cell-sub'>Last updated " + escapeHtml(lane.last_updated || "never") + "</div>" +
+      "</div></details></td>" +
       "</tr>"
     );
   }
@@ -996,7 +1060,7 @@ export function renderDashboardHtml(activeTheme: string = "mission-control", age
         seenGroupHeader[key] = true;
         htmlParts.push(
           "<tr class=\\"gateway-header\\">" +
-          "<td colspan=\\"12\\">" + escapeHtml(lane.provider) + " gateway — credential: " + escapeHtml(key) + "</td>" +
+          "<td colspan=\\"8\\">" + escapeHtml(lane.provider) + " gateway — credential: " + escapeHtml(key) + "</td>" +
           "</tr>",
         );
       }
@@ -1021,6 +1085,23 @@ export function renderDashboardHtml(activeTheme: string = "mission-control", age
     out_of_credit: "--hd-status-credit",
     down: "--hd-status-down",
   };
+
+  // Each status has its own shape as well as its colour, so the radar reads
+  // without colour vision: up = circle, degraded = diamond, out of credit =
+  // square, down = cross.
+  function blipShape(status, cx, cy, color) {
+    var x = Number(cx), y = Number(cy);
+    if (status === "degraded") {
+      return "<path d='M" + x + " " + (y - 4.2) + "L" + (x + 4.2) + " " + y + "L" + x + " " + (y + 4.2) + "L" + (x - 4.2) + " " + y + "Z' fill='" + color + "'/>";
+    }
+    if (status === "out_of_credit") {
+      return "<rect x='" + (x - 3.2).toFixed(2) + "' y='" + (y - 3.2).toFixed(2) + "' width='6.4' height='6.4' fill='" + color + "'/>";
+    }
+    if (status === "down") {
+      return "<path d='M" + (x - 3.4) + " " + (y - 3.4) + "L" + (x + 3.4) + " " + (y + 3.4) + "M" + (x + 3.4) + " " + (y - 3.4) + "L" + (x - 3.4) + " " + (y + 3.4) + "' stroke='" + color + "' stroke-width='2' stroke-linecap='round'/>";
+    }
+    return "<circle cx='" + cx + "' cy='" + cy + "' r='3' fill='" + color + "'/>";
+  }
 
   function renderFleetScope(lanes) {
     var root = document.getElementById("fleet-scope-root");
@@ -1050,7 +1131,7 @@ export function renderDashboardHtml(activeTheme: string = "mission-control", age
         blips +=
           "<g class=\\"blip\\"><title>" + title + "</title>" +
           "<circle cx=\\"" + cx + "\\" cy=\\"" + cy + "\\" r=\\"7\\" fill=\\"none\\" stroke=\\"" + colorVar + "\\" stroke-width=\\"1\\"/>" +
-          "<circle cx=\\"" + cx + "\\" cy=\\"" + cy + "\\" r=\\"3\\" fill=\\"" + colorVar + "\\"/>" +
+          blipShape(lane.status, cx, cy, colorVar) +
           "</g>";
       }
     });
@@ -1111,11 +1192,12 @@ export function renderDashboardHtml(activeTheme: string = "mission-control", age
     }).join("");
     var swaps = view.last_swaps || [];
     document.getElementById("last-swaps-root").innerHTML = swaps.length === 0
-      ? "<div class=\\"empty-state\\">No swaps recorded.</div>"
+      ? "<div class='empty-state'>No swaps yet. Heimdall records one each time it moves a lane to another model.</div>"
       : swaps.map(function (swap) {
-        return "<div class=\\"swap-row\\">" + escapeHtml(formatResetAt(swap.recordedAt)) + " " + escapeHtml(swap.laneId) + ": " +
+        return "<div class='swap-row'><time title='" + escapeHtml(formatResetAt(swap.recordedAt)) + "'>" + escapeHtml(relativeTime(swap.recordedAt)) + "</time>" +
+          "<span class='swap-text'>" + escapeHtml(swap.laneId) + ": " +
           escapeHtml(swap.event) + " " + escapeHtml(swap.fromModel) + " -> " + escapeHtml(swap.toModel) +
-          (swap.cause ? " (" + escapeHtml(swap.cause) + ")" : "") + "</div>";
+          (swap.cause ? " (" + escapeHtml(swap.cause) + ")" : "") + "</span></div>";
       }).join("");
     renderWorkerFleet(view.fleet);
     if (lastLanes) render(lastLanes);
@@ -1145,9 +1227,9 @@ export function renderDashboardHtml(activeTheme: string = "mission-control", age
           "<td>" + (worker.reset_at ? escapeHtml(formatResetAt(worker.reset_at)) : "") + "</td>" +
           "<td>" + (worker.available ? "available" : escapeHtml(worker.reason || "unavailable")) + "</td></tr>";
       }).join("");
-      return "<div class=\\"swap-row\\">" + head + "</div>" +
-        "<table><thead><tr><th>Worker</th><th>Lane</th><th>Provider / account</th><th>Runtime / model</th><th>Lane status</th>" +
-        "<th>Running / allowed / capacity</th><th>Reset at</th><th>State</th></tr></thead><tbody>" + rows + "</tbody></table>";
+      return "<div class='machine-head'>" + head + "</div>" +
+        "<div class='table-wrap'><table><thead><tr><th>Worker</th><th>Lane</th><th>Provider / account</th><th>Runtime / model</th><th>Lane status</th>" +
+        "<th>Running / allowed / capacity</th><th>Reset at</th><th>State</th></tr></thead><tbody>" + rows + "</tbody></table></div>";
     }).join("");
   }
 
@@ -1160,23 +1242,134 @@ export function renderDashboardHtml(activeTheme: string = "mission-control", age
       });
   }
 
+  var SUMMARY_ORDER = [
+    { key: "up", label: "up", color: "--hd-status-up" },
+    { key: "degraded", label: "degraded", color: "--hd-status-degraded" },
+    { key: "out_of_credit", label: "out of credit", color: "--hd-status-credit" },
+    { key: "down", label: "down", color: "--hd-status-down" },
+    { key: "no-signal", label: "no signal", color: "--hd-status-off" }
+  ];
+
+  // Counts are numbers and labels are fixed strings, so this markup carries no lane data.
+  function renderSummary(lanes) {
+    var counts = {};
+    (lanes || []).forEach(function (lane) {
+      var key = hasNoSignal(lane) ? "no-signal" : lane.status;
+      counts[key] = (counts[key] || 0) + 1;
+    });
+    var total = (lanes || []).length;
+    document.getElementById("lane-summary").innerHTML = SUMMARY_ORDER.map(function (item) {
+      var n = counts[item.key] || 0;
+      var pressed = laneFilter === item.key;
+      return "<button type='button' class='summary-tile' data-filter='" + item.key + "' aria-pressed='" + pressed + "'" +
+        (n === 0 && !pressed ? " disabled" : "") + " data-zero='" + (n === 0) + "' title='Show only " + item.label + " lanes'>" +
+        "<span class='swatch' style='background:var(" + item.color + ")'></span>" +
+        "<span><span class='num'>" + n + "</span> <span class='lbl'>" + item.label + "</span></span></button>";
+    }).join("");
+    setLiveDetail(total ? (counts.up || 0) + "/" + total + " up" : "no lanes");
+  }
+
+  var pendingLanes = null;
+  var laneFilter = null;
+  var lastStatusByLane = {};
+  function effectiveStatusOf(lane) { return hasNoSignal(lane) ? "no-signal" : lane.status; }
+  function filterNote(shown, total) {
+    var item = SUMMARY_ORDER.filter(function (it) { return it.key === laneFilter; })[0];
+    return "<p class='filter-note' role='status'>Showing " + shown + " of " + total + " lanes: " + escapeHtml(item ? item.label : laneFilter) +
+      ". <button type='button' class='btn-link' data-clear-filter='1'>Show all</button></p>";
+  }
   function render(lanes) {
     lastLanes = lanes;
     var root = document.getElementById("root");
     renderFleetScope(lanes);
-    if (!lanes || lanes.length === 0) {
-      root.innerHTML = "<div class=\\"empty-state\\">No lanes declared.</div>";
+    renderSummary(lanes);
+    // Never rebuild the table under an operator who is typing in it (a live
+    // status change would wipe the field); render once focus leaves.
+    var active = document.activeElement;
+    if (active && /^(INPUT|SELECT|TEXTAREA)$/.test(String(active.tagName)) && root.contains(active) === true) {
+      pendingLanes = lanes;
       return;
     }
-    var rows = groupLanesByCredential(lanes);
-    root.innerHTML =
-      "<table>" +
+    pendingLanes = null;
+    if (!lanes || lanes.length === 0) {
+      root.innerHTML = "<div class='empty-state' style='padding:24px 20px;'><strong>No lanes declared yet.</strong> Add one with <em>Add lane</em>, or declare lanes in <code>.env</code> and restart Heimdall. Getting Started in the <a href='/docs'>docs</a> walks through it.</div>";
+      return;
+    }
+    var openLanes = [];
+    var open = root.querySelectorAll ? root.querySelectorAll("details[open][data-manage-lane]") : [];
+    for (var i = 0; i < open.length; i++) openLanes.push(open[i].getAttribute("data-manage-lane"));
+    var changed = [];
+    lanes.forEach(function (lane) {
+      var now = effectiveStatusOf(lane);
+      var before = lastStatusByLane[lane.lane_id];
+      if (before && before !== now) changed.push(lane.lane_id);
+      lastStatusByLane[lane.lane_id] = now;
+    });
+    var shown = laneFilter ? lanes.filter(function (lane) { return effectiveStatusOf(lane) === laneFilter; }) : lanes;
+    var note = laneFilter ? filterNote(shown.length, lanes.length) : "";
+    if (shown.length === 0) {
+      root.innerHTML = note + "<div class='empty-state' style='padding:16px 20px;'>No lanes match this filter right now.</div>";
+      return;
+    }
+    var rows = groupLanesByCredential(shown);
+    root.innerHTML = note +
+      "<table class='lanes-table'>" +
       "<thead><tr>" +
-      "<th>Lane</th><th>Provider</th><th>Model</th><th>Status</th><th>Token</th><th>Reason</th>" +
-      "<th>Reset at</th><th>Headroom</th><th>Cost tier</th><th>Last updated</th><th>Signal source</th><th>Override</th>" +
+      "<th scope='col'>Lane</th><th scope='col'>Model</th><th scope='col'>Status</th><th scope='col'>Resets</th>" +
+      "<th scope='col'>Headroom</th><th scope='col'>Token</th><th scope='col'>Override</th><th scope='col'><span class='sr-only'>Manage</span></th>" +
       "</tr></thead>" +
       "<tbody>" + rows + "</tbody>" +
       "</table>";
+    openLanes.forEach(function (laneId) {
+      var details = root.querySelector("details[data-manage-lane='" + CSS.escape(laneId) + "']");
+      if (details) details.open = true;
+    });
+    // A lane whose status actually changed gets one short highlight on its
+    // status cell (CSS removes it under prefers-reduced-motion).
+    changed.forEach(function (laneId) {
+      var details = root.querySelector("details[data-manage-lane='" + CSS.escape(laneId) + "']");
+      var row = details && details.closest ? details.closest("tr") : null;
+      var cell = row ? row.querySelector("td[data-status]") : null;
+      if (cell && cell.classList) cell.classList.add("status-changed");
+    });
+  }
+
+  document.getElementById("lane-summary").addEventListener("click", function (event) {
+    var tile = event.target.closest("button[data-filter]");
+    if (!tile) return;
+    var key = tile.getAttribute("data-filter");
+    laneFilter = laneFilter === key ? null : key;
+    if (lastLanes) render(lastLanes);
+  });
+  document.getElementById("root").addEventListener("click", function (event) {
+    if (!event.target.closest("button[data-clear-filter]")) return;
+    laneFilter = null;
+    if (lastLanes) render(lastLanes);
+    var tile = document.querySelector("#lane-summary button");
+    if (tile && typeof tile.focus === "function") tile.focus();
+  });
+
+  document.getElementById("root").addEventListener("focusout", function () {
+    if (pendingLanes) setTimeout(function () { if (pendingLanes) render(pendingLanes); }, 0);
+  });
+
+  // Live status pill in the top bar: SSE connected, polling fallback, or offline.
+  var liveState = "connecting";
+  var liveDetail = "";
+  function setLive(state) {
+    liveState = state;
+    paintLive();
+  }
+  function setLiveDetail(detail) {
+    liveDetail = detail;
+    paintLive();
+  }
+  function paintLive() {
+    var pill = document.getElementById("live-indicator");
+    if (!pill) return;
+    pill.setAttribute("data-state", liveState);
+    var label = { connecting: "Connecting", live: "Live", polling: "Polling every 5s", offline: "Offline" }[liveState] || liveState;
+    document.getElementById("live-text").textContent = label + (liveDetail ? " · " + liveDetail : "");
   }
 
   // PANT-827: event-driven refresh. GET /events (SSE) pushes
@@ -1186,6 +1379,7 @@ export function renderDashboardHtml(activeTheme: string = "mission-control", age
   // SSE is unavailable or the stream is given up on.
   var fallbackPollTimer = null;
   function startFallbackPoll() {
+    setLive("polling");
     if (fallbackPollTimer === null) fallbackPollTimer = setInterval(poll, 5000);
   }
 
@@ -1198,6 +1392,7 @@ export function renderDashboardHtml(activeTheme: string = "mission-control", age
     var connected = false;
     source.addEventListener("open", function () {
       connected = true;
+      setLive("live");
       poll();
     });
     source.addEventListener("lane.status_changed", function () { poll(); });
@@ -1218,7 +1413,9 @@ export function renderDashboardHtml(activeTheme: string = "mission-control", age
       .then(render)
       .catch(function (err) {
         var root = document.getElementById("root");
-        root.innerHTML = "<div class=\\"empty-state\\">Failed to load lane status: " + escapeHtml(err) + "</div>";
+        setLive("offline");
+        root.innerHTML = "<div class='empty-state' style='padding:24px 20px;'><strong>Cannot reach Heimdall.</strong> " + escapeHtml(err) +
+          ". Check that the service is running, then <a href='/'>reload</a>.</div>";
       });
   }
 
@@ -1240,8 +1437,18 @@ export function renderDashboardHtml(activeTheme: string = "mission-control", age
         headers: { "content-type": "application/json" },
         body: JSON.stringify({ state: state, reason: reason, until: until })
       })
-        .then(poll)
-        .catch(function () { overrideBtn.disabled = false; });
+        .then(function (res) {
+          if (res && res.ok === false) {
+            overrideBtn.disabled = false;
+            return failureText(res).then(function (why) { showToast("Couldn't set " + laneId + " to " + state + ": " + why, "error"); });
+          }
+          showToast(laneId + (state === "auto" ? " is back on automatic sensing" : " is now forced " + (state === "enabled" ? "on" : "off")));
+          return poll();
+        })
+        .catch(function (err) {
+          overrideBtn.disabled = false;
+          showToast("Couldn't reach Heimdall to change " + laneId + ": " + err, "error");
+        });
       return;
     }
 
@@ -1258,8 +1465,17 @@ export function renderDashboardHtml(activeTheme: string = "mission-control", age
         headers: { "content-type": "application/json" },
         body: JSON.stringify({ enabled: toggle === "on" ? true : toggle === "off" ? false : null, until: modelUntil })
       })
-        .then(poll)
-        .catch(function () { modelBtn.disabled = false; });
+        .then(function (res) {
+          if (res && res.ok === false) {
+            modelBtn.disabled = false;
+            return failureText(res).then(function (why) { showToast("Couldn't change " + modelId + " on " + modelLaneId + ": " + why, "error"); });
+          }
+          return poll();
+        })
+        .catch(function (err) {
+          modelBtn.disabled = false;
+          showToast("Couldn't reach Heimdall to change " + modelId + ": " + err, "error");
+        });
       return;
     }
 
@@ -1294,7 +1510,7 @@ export function renderDashboardHtml(activeTheme: string = "mission-control", age
     var saveBtn = event.target.closest("button[data-reset-save]");
     if (saveBtn) {
       var saveLaneId = saveBtn.getAttribute("data-lane");
-      var input = document.querySelector('input[type="datetime-local"][data-lane="' + CSS.escape(saveLaneId) + '"]');
+      var input = document.querySelector('input[data-reset-input][data-lane="' + CSS.escape(saveLaneId) + '"]');
       if (!input || !input.value) return;
       var isoValue = new Date(input.value).toISOString();
       saveBtn.disabled = true;
@@ -1563,9 +1779,9 @@ export function renderDashboardHtml(activeTheme: string = "mission-control", age
     var button = event.target.closest("button[data-use-model]");
     if (!button) return;
     var form = document.getElementById("add-lane-form");
+    openAddLane();
     form.provider.value = button.getAttribute("data-use-provider");
     form.model.value = button.getAttribute("data-use-model");
-    form.scrollIntoView({ behavior: "smooth", block: "center" });
     form.lane_id.focus();
   });
 
@@ -1647,7 +1863,7 @@ export function renderDashboardHtml(activeTheme: string = "mission-control", age
     each("heimdall_probe_duration_seconds_count", function (l, v) { lane(l.lane).durCount += v; });
     each("heimdall_scheduler_start_failures_total", function (l, v) { lane(l.lane).schedFailures += v; });
     if (laneOrder.length === 0) return "";
-    var html = "<h3>Sensing</h3><table><thead><tr><th>Lane</th><th>Probes</th><th>Last probe</th>" +
+    var html = "<h3>Sensing</h3><div class='table-wrap'><table><thead><tr><th>Lane</th><th>Probes</th><th>Last probe</th>" +
       "<th>Transitions</th><th>Mean probe</th><th>Scheduler start failures</th></tr></thead><tbody>";
     laneOrder.forEach(function (id) {
       var e = lanes[id];
@@ -1658,7 +1874,7 @@ export function renderDashboardHtml(activeTheme: string = "mission-control", age
         "</td><td>" + e.transitions + "</td><td>" + escapeHtml(mean) + "</td><td>" +
         (e.schedFailures > 0 ? "<strong>" + e.schedFailures + "</strong>" : "0") + "</td></tr>";
     });
-    html += "</tbody></table>";
+    html += "</tbody></table></div>";
     return html;
   }
 
@@ -1678,13 +1894,14 @@ export function renderDashboardHtml(activeTheme: string = "mission-control", age
       root.innerHTML = "<div class=\\"empty-state\\">No telemetry recorded yet.</div>";
       return;
     }
-    var html = renderSensingSummary(parsed) + "<table><thead><tr><th>Metric</th><th>Labels</th><th>Value</th></tr></thead><tbody>";
+    var html = renderSensingSummary(parsed) + "<details class='disclosure'><summary>All metrics (" + rows.length + " series)</summary>" +
+      "<div class='table-wrap'><table><thead><tr><th>Metric</th><th>Labels</th><th>Value</th></tr></thead><tbody>";
     rows.forEach(function (row) {
       html +=
         "<tr><td>" + escapeHtml(row.name) + "</td><td>" + escapeHtml(row.labels) +
         "</td><td>" + escapeHtml(row.value) + "</td></tr>";
     });
-    html += "</tbody></table>";
+    html += "</tbody></table></div></details>";
     root.innerHTML = html;
   }
 
@@ -1747,15 +1964,15 @@ export function renderDashboardHtml(activeTheme: string = "mission-control", age
   // Settings — theme + desktop icon (hdl-unified-dashboard /
   // hdl-desktop-icon-settings). Same "loaded once, not on the 5s poll"
   // reasoning as every other config panel above.
-  var THEME_LABELS = { "mission-control": "Mission Control", "harbor-watch": "Harbor Watch", "terminal": "Terminal" };
+  var THEME_LABELS = { "mission-control": "Mission Control", "system": "Match system", "harbor-watch": "Harbor Watch", "terminal": "Terminal" };
 
   function renderThemePicker(data) {
     var picker = document.getElementById("theme-picker");
     picker.innerHTML = data.available
       .map(function (name) {
         var activeClass = name === data.active ? " active" : "";
-        return "<button type=\\"button\\" class=\\"theme-option" + activeClass + "\\" data-theme-choice=\\"" +
-          escapeHtml(name) + "\\">" + escapeHtml(THEME_LABELS[name] || name) + "</button>";
+        return "<button type='button' aria-pressed='" + (name === data.active) + "' class='theme-option" + activeClass + "' data-theme-choice='" +
+          escapeHtml(name) + "'>" + escapeHtml(THEME_LABELS[name] || name) + "</button>";
       })
       .join("");
   }
@@ -1768,14 +1985,23 @@ export function renderDashboardHtml(activeTheme: string = "mission-control", age
     var btn = event.target.closest("button[data-theme-choice]");
     if (!btn) return;
     var theme = btn.getAttribute("data-theme-choice");
+    var rect = btn.getBoundingClientRect();
+    var x = Math.round(rect.left + rect.width / 2), y = Math.round(rect.top + rect.height / 2);
     fetch("/theme", {
       method: "POST",
       headers: { "content-type": "application/json" },
       body: JSON.stringify({ theme: theme })
     })
-      .then(function (res) { return res.json(); })
-      .then(function (result) {
-        if (!result.active) return;
+      .then(function (res) {
+        return res.json().then(function (body) { return { ok: res.ok, status: res.status, body: body || {} }; },
+          function () { return { ok: res.ok, status: res.status, body: {} }; });
+      })
+      .then(function (reply) {
+        var result = reply.body;
+        if (!reply.ok || !result.active) {
+          showToast("Couldn't change the theme: " + (result.error || result.message || "HTTP " + reply.status), "error");
+          return;
+        }
         // Applied immediately, client-side -- no reload needed. Mission
         // Control needs the attribute REMOVED, not set to
         // "mission-control" (the CSS's bare :root already IS Mission
@@ -1783,13 +2009,30 @@ export function renderDashboardHtml(activeTheme: string = "mission-control", age
         // even exist, so setting it would just silently do nothing wrong,
         // but removing it matches how the server-rendered HTML itself
         // decides whether to emit the attribute at all).
-        if (result.active === "mission-control") {
-          document.documentElement.removeAttribute("data-theme");
-        } else {
-          document.documentElement.setAttribute("data-theme", result.active);
-        }
-        renderThemePicker({ active: result.active, available: Object.keys(THEME_LABELS) });
-      });
+        var apply = function () {
+          if (result.active === "mission-control") {
+            document.documentElement.removeAttribute("data-theme");
+          } else {
+            document.documentElement.setAttribute("data-theme", result.active);
+          }
+          renderThemePicker({ active: result.active, available: Object.keys(THEME_LABELS) });
+        };
+        // A circular wipe from the pressed button (View Transitions); a plain
+        // swap when unsupported or when the operator prefers reduced motion.
+        if (typeof document.startViewTransition !== "function" || prefersReducedMotion()) { apply(); return; }
+        var root = document.documentElement;
+        root.classList.add("theme-wipe");
+        var transition = document.startViewTransition(apply);
+        transition.ready.then(function () {
+          var r = Math.hypot(Math.max(x, window.innerWidth - x), Math.max(y, window.innerHeight - y));
+          root.animate(
+            { clipPath: ["circle(0px at " + x + "px " + y + "px)", "circle(" + r + "px at " + x + "px " + y + "px)"] },
+            { duration: 460, easing: "cubic-bezier(0.2, 0, 0, 1)", pseudoElement: "::view-transition-new(root)" }
+          );
+        });
+        transition.finished.then(function () { root.classList.remove("theme-wipe"); });
+      })
+      .catch(function (err) { showToast("Couldn't reach Heimdall to change the theme: " + err, "error"); });
   });
 
   var ICON_LABELS = { "watchtower": "Watchtower", "routing-lanes": "Routing Mark", "signal-horn": "Signal Horn" };
@@ -1824,9 +2067,16 @@ export function renderDashboardHtml(activeTheme: string = "mission-control", age
       headers: { "content-type": "application/json" },
       body: JSON.stringify({ icon: icon })
     })
-      .then(function (res) { return res.json(); })
-      .then(function (result) {
-        if (!result.active) return;
+      .then(function (res) {
+        return res.json().then(function (body) { return { ok: res.ok, status: res.status, body: body || {} }; },
+          function () { return { ok: res.ok, status: res.status, body: {} }; });
+      })
+      .then(function (reply) {
+        var result = reply.body;
+        if (!reply.ok || !result.active) {
+          showToast("Couldn't change the app icon: " + (result.error || result.message || "HTTP " + reply.status), "error");
+          return;
+        }
         renderIconPicker({ active: result.active, available: Object.keys(ICON_LABELS) });
         // hdl-desktop-icon-settings: honest about the real Tauri v2/macOS
         // limitation -- there is no supported way to swap a running app's
@@ -1836,7 +2086,8 @@ export function renderDashboardHtml(activeTheme: string = "mission-control", age
         // "restart_required" pattern the Add lane form already uses.
         document.getElementById("icon-settings-note").textContent =
           "Preference saved. Tray icon updates next time you launch Heimdall; Dock icon needs a rebuild: cd app && cargo tauri build";
-      });
+      })
+      .catch(function (err) { showToast("Couldn't reach Heimdall to change the app icon: " + err, "error"); });
   });
 
   // Probe backoff (hdl-bp-06) — named-preset framing over the pluggable
@@ -1872,14 +2123,11 @@ export function renderDashboardHtml(activeTheme: string = "mission-control", age
     var picker = document.getElementById("backoff-preset-picker");
     picker.innerHTML = BACKOFF_PRESETS.map(function (preset) {
       var activeClass = preset.policy === active ? " active" : "";
-      return "<button type=\\"button\\" class=\\"theme-option" + activeClass + "\\" data-backoff-preset=\\"" +
-        escapeHtml(preset.policy) + "\\">" + escapeHtml(preset.label) + "</button>";
+      return "<button type='button' aria-pressed='" + (preset.policy === active) + "' class='theme-option" + activeClass + "' data-backoff-preset='" +
+        escapeHtml(preset.policy) + "'><strong>" + escapeHtml(preset.label) + (preset.policy === active ? " (active)" : "") + "</strong><span>" +
+        escapeHtml(preset.description) + "</span></button>";
     }).join("");
-    document.getElementById("backoff-preset-descriptions").innerHTML = BACKOFF_PRESETS.map(function (preset) {
-      var weight = preset.policy === active ? "font-weight:600;" : "";
-      return "<div class=\\"settings-note\\" style=\\"" + weight + "\\"><strong>" + escapeHtml(preset.label) +
-        ":</strong> " + escapeHtml(preset.description) + "</div>";
-    }).join("");
+    document.getElementById("backoff-preset-descriptions").innerHTML = "";
   }
 
   function loadBackoffPolicy() {
@@ -1906,14 +2154,8 @@ export function renderDashboardHtml(activeTheme: string = "mission-control", age
       .catch(function () { btn.disabled = false; });
   });
 
-  // Advanced toggle — reveals the raw levelCap/multiplier/ceilingMs values
-  // behind the Balanced/Aggressive presets above, directly editable.
-  document.getElementById("backoff-advanced-toggle").addEventListener("click", function () {
-    var panel = document.getElementById("backoff-advanced-panel");
-    var showing = panel.style.display === "none";
-    panel.style.display = showing ? "block" : "none";
-    document.getElementById("backoff-advanced-toggle").textContent = showing ? "Hide advanced" : "Show advanced";
-  });
+  // Advanced values (levelCap / multiplier / ceilingMs) sit in a native
+  // <details id="backoff-advanced"> now: no toggle script needed.
 
   function loadBackoffAdvancedValues() {
     fetch("/backoff-policy/progressive-level-cap")
@@ -1970,7 +2212,7 @@ export function renderDashboardHtml(activeTheme: string = "mission-control", age
   function renderBackoffProviderOverrides(rows) {
     var html = "<table><thead><tr><th>Provider</th><th>Effective</th><th>Override</th></tr></thead><tbody>";
     rows.forEach(function (row) {
-      var options = "<option value=\\"\\">(none — use global)</option>" + Object.keys(BACKOFF_POLICY_LABELS).map(function (policy) {
+      var options = "<option value=''>use global</option>" + Object.keys(BACKOFF_POLICY_LABELS).map(function (policy) {
         var selected = row.override === policy ? " selected" : "";
         return "<option value=\\"" + policy + "\\"" + selected + ">" + BACKOFF_POLICY_LABELS[policy] + "</option>";
       }).join("");
@@ -1979,7 +2221,7 @@ export function renderDashboardHtml(activeTheme: string = "mission-control", age
       html +=
         "<tr><td>" + escapeHtml(row.provider) + "</td>" +
         "<td>" + escapeHtml(effectiveLabel) + manualBadge + "</td>" +
-        "<td><select data-provider-select=\\"1\\" data-provider=\\"" + escapeHtml(row.provider) + "\\">" + options + "</select> " +
+        "<td><select aria-label='Backoff override for " + escapeHtml(row.provider) + "' data-provider-select='1' data-provider='" + escapeHtml(row.provider) + "'>" + options + "</select> " +
         "<button type=\\"button\\" data-provider-save=\\"" + escapeHtml(row.provider) + "\\">Save</button></td></tr>";
     });
     html += "</tbody></table>";
@@ -2046,6 +2288,114 @@ export function renderDashboardHtml(activeTheme: string = "mission-control", age
       document.getElementById("agent-onboarding-expanded").style.display = "block";
     });
   });
+
+  // Add lane lives in a dialog, opened from the Lanes and Models headers and
+  // by a model's "Create route" button.
+  function openAddLane() {
+    var dialog = document.getElementById("add-lane-dialog");
+    if (dialog && typeof dialog.showModal === "function" && dialog.open !== true) dialog.showModal();
+    // The token always opens masked, whatever it was left as last time.
+    var secretToggle = dialog && dialog.querySelector ? dialog.querySelector("[data-toggle-secret]") : null;
+    if (secretToggle && secretToggle.getAttribute("aria-pressed") === "true") secretToggle.click();
+  }
+  function closeAddLane() {
+    var dialog = document.getElementById("add-lane-dialog");
+    if (dialog && typeof dialog.close === "function") dialog.close();
+  }
+  document.addEventListener("click", function (event) {
+    var target = event.target;
+    if (!target || typeof target.closest !== "function") return;
+    if (target.closest("[data-open-add-lane]")) {
+      openAddLane();
+      var form = document.getElementById("add-lane-form");
+      if (form && form.lane_id) form.lane_id.focus();
+      return;
+    }
+    var secretToggle = target.closest("[data-toggle-secret]");
+    if (secretToggle) {
+      var secretInput = secretToggle.parentNode.querySelector("input");
+      var show = secretInput.type === "password";
+      secretInput.type = show ? "text" : "password";
+      secretToggle.textContent = show ? "Hide" : "Show";
+      secretToggle.setAttribute("aria-pressed", String(show));
+      secretToggle.setAttribute("aria-label", show ? "Hide token" : "Show token");
+      return;
+    }
+    if (target.closest("[data-close-add-lane]")) {
+      closeAddLane();
+      return;
+    }
+    // Client-side view switch for the top-bar links (each view also has a
+    // real URL the server renders, so reload and deep links work).
+    var link = target.closest("a[data-view-link]");
+    if (!link || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || event.button) return;
+    event.preventDefault();
+    switchView(link.getAttribute("data-view-link"), true);
+  });
+
+  var VIEW_TITLES = { lanes: "Lanes", fleet: "Fleet", models: "Models", routing: "Routing", settings: "Settings" };
+  function viewPath(view) { return view === "lanes" ? "/" : "/dashboard/" + view; }
+  function viewFromPath(pathname) {
+    var match = /^\\/dashboard\\/([a-z]+)\\/?$/.exec(String(pathname || ""));
+    return match && VIEW_TITLES[match[1]] ? match[1] : "lanes";
+  }
+  function showView(view, push) {
+    var sections = document.querySelectorAll("main > section.view");
+    for (var i = 0; i < sections.length; i++) sections[i].hidden = sections[i].getAttribute("data-view") !== view;
+    var links = document.querySelectorAll("a[data-view-link]");
+    for (var j = 0; j < links.length; j++) {
+      if (links[j].getAttribute("data-view-link") === view) links[j].setAttribute("aria-current", "page");
+      else links[j].removeAttribute("aria-current");
+    }
+    document.body.setAttribute("data-view", view);
+    document.title = VIEW_TITLES[view] + " · Heimdall";
+    if (push) window.history.pushState({ view: view }, "", viewPath(view));
+  }
+  function switchView(view, push) {
+    if (!VIEW_TITLES[view]) view = "lanes";
+    if (typeof document.startViewTransition === "function" && !prefersReducedMotion()) {
+      document.startViewTransition(function () { showView(view, push); });
+    } else {
+      showView(view, push);
+    }
+    window.scrollTo(0, 0);
+    var main = document.getElementById("main");
+    if (main && typeof main.focus === "function") main.focus({ preventScroll: true });
+  }
+  window.addEventListener("popstate", function () {
+    switchView(viewFromPath(window.location && window.location.pathname), false);
+  });
+
+  // Keyboard: g then l / f / m / r / s jumps between views (ignored while typing).
+  var VIEW_KEYS = { l: "lanes", f: "fleet", m: "models", r: "routing", s: "settings" };
+  var gPressedAt = 0;
+  document.addEventListener("keydown", function (event) {
+    if (event.metaKey || event.ctrlKey || event.altKey) return;
+    var t = event.target;
+    if (t && (/^(INPUT|SELECT|TEXTAREA)$/.test(String(t.tagName)) || t.isContentEditable === true)) return;
+    if (event.key === "g") { gPressedAt = Date.now(); return; }
+    var view = VIEW_KEYS[event.key];
+    var armed = gPressedAt && Date.now() - gPressedAt < 1500;
+    gPressedAt = 0;
+    if (view && armed) {
+      event.preventDefault();
+      switchView(view, true);
+    }
+  });
+
+  // Fleet scope sweep: runs only while the radar is on screen and the tab is visible.
+  var scopeStage = document.getElementById("scope-stage");
+  var scopeOnScreen = true;
+  function paintScopePause() {
+    if (scopeStage && scopeStage.classList) scopeStage.classList.toggle("scope-paused", !scopeOnScreen || document.hidden === true);
+  }
+  if (typeof IntersectionObserver === "function" && scopeStage) {
+    new IntersectionObserver(function (entries) {
+      scopeOnScreen = entries[entries.length - 1].isIntersecting;
+      paintScopePause();
+    }).observe(scopeStage);
+  }
+  document.addEventListener("visibilitychange", paintScopePause);
 
   loadRoutingStrategy();
   loadModelCatalog();
