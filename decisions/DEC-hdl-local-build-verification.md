@@ -1,13 +1,25 @@
+---
+title: DEC-hdl-local-build-verification
+parent: Decision Records
+nav_order: 1
+---
+
 # DEC-hdl-local-build-verification
 
-**Status:** Accepted (2026-08-12)
+**Status:** Superseded (2026-12-08, PANT-828). The repo is public, so
+GitHub Actions minutes are free; the `pull_request` trigger in
+`.github/workflows/ci.yml` is restored and CI is the merge gate again.
+`scripts/hive-verify.sh` has been removed (Pantheon no longer builds on the
+hive box). The record below is kept for history.
+
+Originally accepted 2026-08-12.
 
 ## Decision
 
 GitHub Actions is no longer the merge gate for this repo. The build box is
 **the hive** (`<build-box-user>@<build-box-ip>` / `<build-box-host>`) — a
 dedicated, build-only checkout at `/path/to/hive-ci/heimdall`, verified via
-[`scripts/hive-verify.sh`](../../scripts/hive-verify.sh) (`git reset --hard`
+[`scripts/hive-verify.sh`](https://github.com/mdostal/heimdall/blob/dev/scripts/hive-verify.sh) (`git reset --hard`
 to the target ref → `npm ci` → `npm run build` → `npm test`). A `PASS` from
 that script is what gates a merge to `main` now, not a GitHub Actions check.
 

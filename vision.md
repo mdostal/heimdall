@@ -1,3 +1,8 @@
+---
+title: Vision
+nav_order: 11
+---
+
 # Heimdall — Vision
 
 Heimdall is the **health-aware lane gateway and router** for [Pantheon](https://github.com/mdostal/pantheon-v2).
@@ -51,15 +56,28 @@ git (an OSS install has its own real provider access). `GET /available-route`
 and `POST /route` both substitute automatically when a declared model is
 disabled or has vanished from the live catalog.
 
-**Scheduling.** Pluggable per-lane `Scheduler`: `MulticaAutopilotScheduler`
-(default, coarse cron registered as a **Multica autopilot** — honoring the "no
-local box runners" rule) and `InProcessScheduler` (fine ~5s, suspect-lanes only,
-backs off immediately on recovery, reset_at-aware when a real recovery time is
-known). The flat ~5s cadence for suspect lanes with an *unknown* reset_at is
+**Scheduling.** Pluggable per-lane `Scheduler`, with one backend:
+`InProcessScheduler` (probes never-probed lanes at startup, fine ~5s while a
+lane is suspect, periodic while healthy, backs off immediately on recovery,
+reset_at-aware when a real recovery time is known). It runs inside the Heimdall
+process, so there is no local box runner. The earlier Multica-autopilot cron
+backend was removed (PANT-2106): every trigger dispatched a full LLM session
+just to check health. The flat ~5s cadence for suspect lanes with an *unknown* reset_at is
 **load-bearing for the 10-second SLA**, not an arbitrary default — the SLA
 harness's own finding is that a scheduler ticking slower than ~5s risks missing
 the 2-tick corroboration window. Backing this off further trades away a shipped,
 tested guarantee and isn't a routine tuning pass (see "Goals" below).
+
+**Event-triggered probes first; timers are the declared backstop.** Heimdall
+doesn't poll for status changes ("nothing polls", PANT-827). The probe timers
+above are the one sanctioned exception, because providers can't push their own
+health. Even so, events come first. A reported route outcome, a pushed lane
+status (`PATCH /lanes/:id`, e.g. the Multica quota-failure watcher), or a
+dispatch that hits a suspect lane probes that lane at once, without waiting
+for a timer tick. The timers stay as the backstop that keeps the 10-second SLA
+when no event arrives. Dispatch probes are throttled to one per ~5s and respect
+the auth_failed and reset_at deferrals. See
+`docs/decisions/DEC-hdl-event-triggered-probes.md` (PANT-828 Q1, PANT-2105).
 
 **Actuation — status-only, by design.** Heimdall senses and reports; it no
 longer actuates Multica directly. Multica's real API has no lever that can
@@ -153,11 +171,11 @@ error handling for the curl-to-bash path.
   Portunus now has a real path: `PantheonSecretCredentialSource` (opt-in via
   `HEIMDALL_CREDENTIAL_SOURCE=pantheon`) calls Pantheon Core's own secrets
   facade, never Portunus directly. `DEC-hdl-portunus-deferral.md`'s
-  prerequisite is fully met; the real shared-volume wiring between
-  Portunus's container and wherever this credential source runs is the
-  remaining, separately-tracked follow-up (`pantheon-v2`'s
-  `pantheon-secret-resolution-facade` epic, story C) — not assumed complete
-  by this class existing alone.
+  prerequisite is fully met, and the shared `pantheon-secrets` volume is
+  wired between Portunus, core-api and Heimdall in `pantheon-v2`'s
+  `docker-compose.yml` (808b8c0, activated in pantheon-v2#196). Live-verified
+  on hive 2026-10-11 (PANT-1001): every lane, including the two separate
+  Claude accounts, reads `credential_state: "resolved"`.
 
 ---
 
@@ -169,13 +187,12 @@ defaults) are done — closed by the `hdl-backoff-policies` epic: a pluggable
 per-provider overridable) replaces the flat cadence, and headroom/cost-tier
 are now live-editable per-lane settings instead of env-var-only.
 
-- **Automatic headroom inference**, explicitly deferred by that same epic as
-  its natural follow-on: whether a cheap, automatic headroom signal (e.g.
-  inferred from recent `out_of_credit` frequency) should feed the
-  now-existing live-editable headroom setting, rather than requiring an
-  operator to set it by hand. Needs an operator call on the actual inference
-  approach, not a routine pass — manual tunability (already shipped) is the
-  real prerequisite for this, not a blocker to it.
+- **Automatic headroom inference: done (PANT-2107).** The operator chose to
+  infer headroom from the limits providers report (PANT-828 Q4, option A,
+  2026-12-08). The configured budget is scaled by the share left on the
+  tightest live account-wide limit, usage from a window whose `resets_at`
+  has passed is ignored, and the manual (or default) value applies wherever
+  the provider reports nothing. See `docs/routing.md#headroom-inferred-manual-default`.
 
 ---
 
@@ -199,18 +216,21 @@ outcome feedback.
   continuously proving that routing decisions honor per-lane correctness and
   latency guarantees.
 - **Per-account long-lived tokens via Portunus** — the prerequisite that makes
-  cross-account sharing real. Minting and storing them harness-side is blocking
-  for cross-account routing and is tracked as a dependency, not owned here.
+  cross-account sharing real. Delivery is done: each lane's `credential_ref`
+  is a Portunus tag filter (e.g. `provider=anthropic,project=ffevents`),
+  resolved through core-api's `/api/secrets/inject` into the shared
+  `pantheon-secrets` volume. Live on hive since pantheon-v2#196, verified
+  2026-10-11 (PANT-1001). Minting new account tokens and storing them in
+  Portunus stays harness-side, not owned here.
 - **Two distribution modes, always.** Like every Pantheon god, Heimdall is
   open-source and ships **standalone** — now a real installable desktop app
   (`app/`), carrying its own dashboard/docs UI, usable from any harness that
   can spin up multiple agents — *and* as a **Pantheon plugin** (config through
   Vesta/Multica). Same core, two front doors — the descriptor is registered,
   the standalone side is real and dogfoodable, and plugin-side credential
-  resolution has a real path now (`PantheonSecretCredentialSource`,
-  `DEC-hdl-portunus-deferral.md`); the remaining blocker is the real
-  shared-volume wiring between Portunus's container and wherever this
-  credential source runs, tracked in `pantheon-v2`.
+  resolution is live (`PantheonSecretCredentialSource` over the shared
+  `pantheon-secrets` volume, `DEC-hdl-portunus-deferral.md`), per account,
+  on hive.
 
 Platform-wide, this rides Pantheon's core principle: **everything is swappable.**
 Any language, model, plugin, or god can be toggled on/off and compared on metrics
