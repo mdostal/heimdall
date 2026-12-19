@@ -8,6 +8,7 @@ nav_order: 1
 
 **Status:** Accepted (2026-12-19)
 **Supersedes:** [`DEC-hdl-multica-disable-contract.md`](DEC-hdl-multica-disable-contract.md) (the "Heimdall is a pure sensor, Pantheon decides and acts" contract). Its findings about Multica's API stay true and are still the reference for lever mechanics.
+**Related:** [`heimdall#132`](https://github.com/mdostal/heimdall/issues/132) (route verdicts, Auriga boundary), [`heimdall#141`](https://github.com/mdostal/heimdall/issues/141) and [`heimdall#142`](https://github.com/mdostal/heimdall/issues/142) (failover and limits), [`heimdall#176`](https://github.com/mdostal/heimdall/issues/176), [`pantheon-v2#994`](https://github.com/mdostal/pantheon-v2/issues/994).
 **Trigger:** [`heimdall#125`](https://github.com/mdostal/heimdall/issues/125) (PANT-2960). The intended design is that Heimdall controls which provider routes Pantheon uses, but the code and docs describe it as a sensor.
 
 ## Decision
@@ -105,7 +106,9 @@ and its own policy for that lane is a fallback only.
    `failoverCandidates()` are deleted and the lane-runner file keeps only
    the runner and runtime mapping.
 
-The tracking issues for steps 1 to 3 are linked from heimdall#125.
+Tracked in [`heimdall#176`](https://github.com/mdostal/heimdall/issues/176)
+(step 1) and [`pantheon-v2#994`](https://github.com/mdostal/pantheon-v2/issues/994)
+(steps 2 and 3).
 
 ## Consequences
 
