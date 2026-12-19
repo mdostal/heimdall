@@ -50,6 +50,7 @@ STATIC = {
 }
 
 LINK = re.compile(r"(\]\()([^)\s]+)(\))")
+HTML_REF = re.compile(r'(\b(?:src|href)=")([^"]*)(")')
 
 
 def _root(config) -> Path:
@@ -62,30 +63,56 @@ def on_files(files, config):
         src = root / repo_path
         if not src.is_file():
             raise FileNotFoundError(f"docs hook: {repo_path} is listed for the site but does not exist")
-        files.append(File.generated(config, site_path, abs_src_path=str(src)))
+        if site_path.endswith(".html"):
+            # Static HTML is not link-checked by mkdocs, so rewrite (and check) its references here.
+            html = src.read_text(encoding="utf-8")
+            html = HTML_REF.sub(
+                lambda m: m.group(1) + _rewrite_link(m.group(2), repo_path, site_path, root, html=True) + m.group(3),
+                html,
+            )
+            files.append(File.generated(config, site_path, content=html))
+        else:
+            files.append(File.generated(config, site_path, abs_src_path=str(src)))
     return files
 
 
-def _rewrite_link(target: str, repo_path: str) -> str:
+def _rewrite_link(target: str, repo_path: str, site_path: str, root: Path, html: bool = False) -> str:
+    """Point a relative reference written for the repo layout at the same thing on the site, or on GitHub.
+
+    repo_path is where the source lives in the repo, site_path where it is published. Targets under docs/ or in
+    the published set link within the site; anything else links to the file on GitHub. A target that does not
+    exist in the repo fails the build rather than publishing a dead link.
+    """
     if re.match(r"^[a-z][a-z0-9+.-]*:", target, re.I) or target.startswith(("#", "/")):
         return target
     path, _, anchor = target.partition("#")
+    if not path:
+        return target
+    suffix = f"#{anchor}" if anchor else ""
     resolved = posixpath.normpath(posixpath.join(posixpath.dirname(repo_path), path))
+    if not (root / resolved).exists():
+        raise FileNotFoundError(f"docs hook: {repo_path} links to {target}, which is not in the repo ({resolved})")
+    reverse = {v: k for k, v in {**PAGES, **STATIC}.items()}
     if resolved.startswith("docs/"):
         site = resolved[len("docs/"):]
-        return posixpath.relpath(site, "process/x") + (f"#{anchor}" if anchor else "")
-    reverse = {v: k for k, v in PAGES.items()}
-    if resolved in reverse:
-        return posixpath.relpath(reverse[resolved], "process/x") + (f"#{anchor}" if anchor else "")
-    return REPO_BLOB + resolved + (f"#{anchor}" if anchor else "")
+    elif resolved in reverse:
+        site = reverse[resolved]
+    else:
+        return REPO_BLOB + resolved + suffix
+    if html and site.endswith(".md"):
+        site = site[: -len(".md")] + ".html"
+    return posixpath.relpath(site, posixpath.dirname(site_path)) + suffix
 
 
 def on_page_markdown(markdown, page, config, files):
     repo_path = PAGES.get(page.file.src_uri)
     if not repo_path:
         return markdown
-    # Pages live one or two levels below process/; relpath above assumes process/<dir>/page.md.
-    markdown = LINK.sub(lambda m: m.group(1) + _rewrite_link(m.group(2), repo_path) + m.group(3), markdown)
+    root = _root(config)
+    site_path = page.file.src_uri
+    markdown = LINK.sub(
+        lambda m: m.group(1) + _rewrite_link(m.group(2), repo_path, site_path, root) + m.group(3), markdown
+    )
     note = (
         '!!! note "Design record"\n'
         f"    Published from [`{repo_path}`]({REPO_BLOB}{repo_path}). It records the thinking at the time it "
