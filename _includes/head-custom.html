@@ -4,6 +4,18 @@
 <link rel="icon" type="image/svg+xml" href="{{ '/assets/brand/favicon.svg' | relative_url }}">
 <link rel="apple-touch-icon" href="{{ '/assets/brand/apple-touch-icon.png' | relative_url }}">
 <meta name="theme-color" content="#101e38">
+<link rel="stylesheet" href="{{ '/assets/docs.css' | relative_url }}">
+<link rel="stylesheet" href="{{ '/assets/motion-kit.css' | relative_url }}">
+<script>
+  // Colour scheme before first paint, the same choice as the home page: saved, else the OS setting.
+  (function () {
+    var saved = null;
+    try { saved = localStorage.getItem("heimdall-scheme"); } catch (e) {}
+    var dark = saved ? saved === "dark" : window.matchMedia("(prefers-color-scheme: dark)").matches;
+    document.documentElement.setAttribute("data-scheme", dark ? "dark" : "light");
+  })();
+</script>
+<script type="module" src="{{ '/assets/motion.js' | relative_url }}"></script>
 <style>
   .page-header { background-color: #101e38; background-image: linear-gradient(120deg, #101e38 0%, #1b3a8f 100%); }
   .page-header .project-name::before {
