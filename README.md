@@ -9,7 +9,9 @@ triple like `claude@demo-lane`, `codex`, or `gemini-3-pro` — reports whether
 each one is **up, down, out of credit, or degraded**, and actuates on that signal
 by disabling or re-enabling a lane's mapped Multica agents.
 
-📖 **[Read the Documentation Site](https://mdostal.github.io/heimdall/)**
+📖 **[Read the Documentation Site](https://mdostal.github.io/heimdall/)**: usage docs, plus
+[how Heimdall was designed](https://mdostal.github.io/heimdall/process/index.html) (the planning
+briefs, design discussions and decision records behind it). Rebuilt on every release.
 
 ```
 curl -fsSL https://mdostal.github.io/heimdall/install.sh | bash
