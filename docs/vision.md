@@ -79,15 +79,15 @@ when no event arrives. Dispatch probes are throttled to one per ~5s and respect
 the auth_failed and reset_at deferrals. See
 `docs/decisions/DEC-hdl-event-triggered-probes.md` (PANT-828 Q1, PANT-2105).
 
-**Actuation — status-only, by design.** Heimdall senses and reports; it no
-longer actuates Multica directly. Multica's real API has no lever that can
-stop new dispatch to an agent without cancelling its in-flight work (see
-`docs/decisions/DEC-hdl-multica-disable-contract.md`), so `heimdall#83`'s
-disable lever was retired rather than patched. Every lane's `ControlAdapter`
-is `StubControlAdapter` (loud logging via `ActuationStub`, never a silent
-no-op); `GET /lanes` reports `multica_agent_ids` per lane so a downstream
-actuator — Pantheon's own facade — can build the real lever against
-Multica's real constraints.
+**Control plane — Heimdall decides, core-api actuates.** Heimdall owns route
+policy: which lanes take work, where a lane's runners fail over, which tier
+serves which work. Pantheon's core-api applies those decisions to Multica
+with the levers Multica really has, and Heimdall never calls Multica itself
+(`docs/decisions/DEC-hdl-control-plane.md`, superseding the pure-sensor
+contract in `DEC-hdl-multica-disable-contract.md`). Today every lane's
+`ControlAdapter` is `StubControlAdapter` (loud logging via `ActuationStub`)
+and core-api still derives the decision from `GET /lanes` itself; the next
+step is Heimdall publishing each lane's desired state there.
 
 **Routing — pluggable, scored, and closed-loop.** Route selection sits behind a
 `RoutingStrategy` interface: `priority` (default), `round-robin`, `scored`

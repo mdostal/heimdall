@@ -6,8 +6,9 @@
 
 Heimdall watches every LLM/runtime *lane* — a `provider × account × runtime`
 triple like `claude@demo-lane`, `codex`, or `gemini-3-pro` — reports whether
-each one is **up, down, out of credit, or degraded**, and actuates on that signal
-by disabling or re-enabling a lane's mapped Multica agents.
+each one is **up, down, out of credit, or degraded**, and decides which lanes
+Pantheon may route work to. Pantheon's core-api applies those decisions to the
+lane's Multica agents ([`DEC-hdl-control-plane`](docs/decisions/DEC-hdl-control-plane.md)).
 
 📖 **[Read the Documentation Site](https://mdostal.github.io/heimdall/)**
 
@@ -22,13 +23,14 @@ others sit idle, a runtime silently breaks (the classic codex OAuth hang) and
 keeps accepting work it can't finish, or an agent keeps calling a model
 generation the provider already deprecated. A `--version` check is not proof a
 lane is alive; only a real signal is. Heimdall exists as its own service so
-that this sensing-and-actuation loop lives in **one** place with **one**
+that this sensing-and-routing-policy loop lives in **one** place with **one**
 contract, instead of being re-implemented ad hoc inside every orchestrator,
 script, and daemon.
 
 Today Heimdall is the **gateway plus advisory-router half** of that vision: it
 *senses* lane health across 6 providers (Claude, Codex, Gemini, Kimi K3,
-OpenRouter, Ollama), *actuates* by toggling Multica agent concurrency, keeps
+OpenRouter, Ollama), *decides* which lanes take work (core-api actuates it on
+Multica), keeps
 each installation's own live model catalog so agents stop calling deprecated
 models, and answers "given this task, which healthy lane should I use?"
 through a pluggable, swappable routing strategy. See
@@ -39,7 +41,8 @@ through a pluggable, swappable routing strategy. See
 ```mermaid
 flowchart TB
     subgraph Pantheon
-        Auriga["Auriga (router / orchestrator)"]
+        Auriga["Auriga (dispatcher)"]
+        CoreAPI["core-api\n(actuator, holds Multica PAT)"]
         Vesta["Vesta (config)"]
         Portunus["Portunus (secrets — future)"]
         Argus["Argus (OTEL observability)"]
@@ -58,7 +61,7 @@ flowchart TB
         Model["status-model\n(4-state resolve +\ncorroboration)"]
         Store["State Store\n(node:sqlite)"]
         Route["Route Selector\n(pluggable strategy)"]
-        Ctrl["ControlAdapter\nMulticaControlAdapter | StubControlAdapter"]
+        Ctrl["Lane policy\n(ControlAdapter: decides desired\nrunner state per lane)"]
         API["Query surfaces\nHTTP · CLI · MCP · Dashboard"]
     end
 
@@ -74,7 +77,9 @@ flowchart TB
     Store --> Route
     Route --> API
     Store --> Ctrl
-    Ctrl -->|max_concurrent_tasks 0/N| Multica
+    Ctrl --> API
+    CoreAPI -->|GET /lanes| API
+    CoreAPI -->|pause / throttle / archive / rebind| Multica
     Auriga -->|GET /lanes, GET /available-route| API
     Sched -. cron trigger .-> Multica
     Multica -. POST /lanes/:id/refresh .-> API
@@ -86,8 +91,9 @@ layered **signals** (passive observation, provider status-page piggybacking, spa
 active probes) → **status-model** resolves them into one of four states with a
 corroboration guard against provider false-positives → the result is persisted to
 the **SQLite state store** → the shared status-watcher calls the lane's
-**ControlAdapter** to reconcile Multica agent concurrency. Every tick, status flip,
-and actuation attempt emits OTEL to Argus.
+**ControlAdapter**, which records the lane's policy decision. Pantheon's core-api
+reads it from `GET /lanes` and applies it to Multica. Every tick and status flip
+emits OTEL to Argus.
 
 For full architectural details, see [`docs/architecture.md`](docs/architecture.md).
 
@@ -273,12 +279,14 @@ Other scripts: `npm test` (Node built-in test runner via `tsx`),
 (status-correctness SLA harness; the only thing that rewrites the tracked
 `test/sla-harness/report.md`).
 
-**Actuation** (v2) is enabled per-lane by mapping it to Multica agents via
-`HEIMDALL_LANE_<N>_MULTICA_AGENT_IDS` plus `MULTICA_BASE_URL` /
-`MULTICA_WORKSPACE_ID` / `MULTICA_PAT_TOKEN`. Mapped lanes get the real
-`MulticaControlAdapter`; everything else falls back to a loud `StubControlAdapter`
-(log-only, never a silent no-op). See [`.env.example`](.env.example) for every
-knob.
+**Control plane.** Heimdall owns route policy; Pantheon's core-api actuates it
+on Multica, and Heimdall itself never calls Multica or holds its credentials
+([`DEC-hdl-control-plane`](docs/decisions/DEC-hdl-control-plane.md)).
+`HEIMDALL_LANE_<N>_MULTICA_AGENT_IDS` maps a lane to its Multica agents and is
+reported on `GET /lanes` as `multica_agent_ids` for the actuator. Every lane's
+in-process adapter is `StubControlAdapter` (log-only, never a silent no-op)
+until it publishes the lane's desired state. See [`.env.example`](.env.example)
+for every knob.
 
 ## Support & OSS
 
