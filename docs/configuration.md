@@ -94,6 +94,30 @@ OLLAMA_DUMMY=local
 | `HEIMDALL_FLEET_FILE` | _(unset)_ | YAML or JSON file declaring the worker fleet: machines (with an optional spin policy) and workers (runtime on a machine, bound to a lane). No secrets. See [Worker Fleet](fleet.md). |
 | `HEIMDALL_FLEET_JSON` | _(unset)_ | The same structure as JSON in one variable; its entries replace the file's entries with the same id. |
 
+## Agent failover (PANT-2954)
+
+| Variable | Default | Description |
+|---|---|---|
+| `HEIMDALL_AGENT_FAILOVER_JSON` | _(unset)_ | Failover bindings for Multica agents, served by `GET /agent-failover`. |
+| `HEIMDALL_AGENT_FAILOVER_PATH` | _(unset)_ | The same JSON from a file; used when `HEIMDALL_AGENT_FAILOVER_JSON` is unset. |
+
+```json
+{
+  "lane_env": {
+    "claude-api@second": { "CLAUDE_CONFIG_DIR": "/home/node/.claude-api-2" },
+    "claude@subscription": { "CLAUDE_CONFIG_DIR": "/home/node/.claude" }
+  },
+  "agents": [
+    { "agent_id": "<multica agent id>", "name": "flayr-build-claude-api-2",
+      "lanes": ["claude-api@second", "claude@subscription"], "min_level": "premium" }
+  ]
+}
+```
+
+`lanes` lists the preferred lane first, then the fallbacks in order. Every listed lane needs a `lane_env` entry. `min_level` defaults to `premium`. A fallback lane needs a level: either a `tier` on its model (`HEIMDALL_LANE_<N>_MODELS=claude-opus-5-5=premium`) or a binding in the routing policy's `levels`.
+
+`lane_env` is served over HTTP, so it may hold paths and names only. A key containing `KEY`, `TOKEN`, `SECRET`, `PASSWORD` or `CREDENTIAL` is rejected. Invalid config makes `GET /agent-failover` return 503 `invalid_failover_config`.
+
 ## Write authentication (PANT-2108)
 
 Every write endpoint (any `POST`, `PATCH`, `PUT` or `DELETE`) needs the Pantheon operator token. Reads stay open. See [Security](security.md).
