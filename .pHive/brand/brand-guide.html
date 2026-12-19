@@ -1,0 +1,43 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Heimdall brand guide</title><style>body{margin:0;font-family:system-ui,-apple-system,"Segoe UI",sans-serif;background:#f4f7fc;color:#101e38;line-height:1.5}
+main{max-width:1040px;margin:0 auto;padding:40px 24px 80px}h1{font-size:40px;letter-spacing:-.02em;margin:0 0 4px}h2{font-size:24px;margin:48px 0 12px;border-top:1px solid #d5deec;padding-top:28px}
+.muted{color:#475775}.row{display:flex;flex-wrap:wrap;gap:16px}.sw{width:150px;border:1px solid #d5deec;border-radius:12px;overflow:hidden;background:#fff;font-size:13px}
+.sw div{height:72px}.sw p{margin:8px 10px}.tile{border:1px solid #d5deec;border-radius:12px;padding:20px;background:#fff;display:grid;place-items:center;min-width:160px;min-height:140px}
+.dark{background:#0a1122}.theme{border:1px solid #d5deec;border-radius:12px;padding:14px;margin:10px 0;background:#fff}.chips{display:flex;flex-wrap:wrap;gap:6px}
+.chip{display:inline-flex;align-items:center;gap:6px;font:12px ui-monospace,monospace;border:1px solid #d5deec;border-radius:6px;padding:3px 6px}.chip i{width:14px;height:14px;border-radius:3px;border:1px solid rgba(0,0,0,.15)}
+code{font-family:ui-monospace,monospace;font-size:.9em}table{border-collapse:collapse}td,th{padding:6px 12px;border-bottom:1px solid #d5deec;text-align:left;font-size:14px}</style></head><body><main>
+<svg width="264" height="64" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 264 64" role="img" aria-label="Heimdall">
+  <title>Heimdall</title>
+  <path fill="#101e38" d="M12 12h7v40h-7zM45 12h7v40h-7z"/>
+  <path fill="#2452cc" d="M12 33h14v7H12zM38 26h14v7H38z"/>
+  <path fill="#50ebc3" d="M26 33h2l7-7h3v7h-2l-7 7h-3z"/>
+  <text x="66" y="43" fill="#101e38" font-family="system-ui, -apple-system, 'Segoe UI', Arial, sans-serif" font-size="30" font-weight="700" letter-spacing="-0.5">Heimdall</text>
+</svg>
+
+<p class="muted" style="font-size:18px">Heimdall watches LLM lanes and shows operators where work can go.</p>
+<h2>1. Personality</h2><p><strong>Vigilant, composed, exact.</strong> Lead with status, explain the cause, name the next action. Plain words over internals: "out of credit until 14:00", not "REQ-07 fallback".</p>
+<h2>2. Colour</h2><div class="row"><div class="sw"><div style="background:#101e38"></div><p><strong>ink</strong> #101e38<br><span class="muted">Headings, rails of the mark, navigation on light surfaces</span></p></div><div class="sw"><div style="background:#2452cc"></div><p><strong>signal</strong> #2452cc<br><span class="muted">Active routes and primary actions</span></p></div><div class="sw"><div style="background:#7d9bff"></div><p><strong>signal-bright</strong> #7d9bff<br><span class="muted">Signal on dark surfaces (links, focus)</span></p></div><div class="sw"><div style="background:#50ebc3"></div><p><strong>mint</strong> #50ebc3<br><span class="muted">Healthy signal; the lane-change junction in the mark</span></p></div><div class="sw"><div style="background:#f4f7fc"></div><p><strong>ice</strong> #f4f7fc<br><span class="muted">Workspace background on light surfaces</span></p></div></div><p class="muted">Status colours keep one meaning everywhere: Mint/green up, amber degraded, pink out of credit, red down, slate no signal. Full per-theme palettes are in <a href="tokens-preview.html">tokens-preview.html</a>.</p>
+<h2>3. Typography</h2><p>System UI for interface and prose (works offline in the dashboard and desktop shell), monospace for lane ids, models and commands, tabular figures for telemetry. Scale: 12 · 13 · 14 · 16 · 20 · 24 · 32 px. Weights 400 / 600 / 700.</p>
+<h2>4. Spacing and shape</h2><p>4 px base: 4 · 8 · 12 · 16 · 24 · 32 · 48 · 64. Radius 6 px for controls, 12 px for panels, full for pills.</p>
+<h2>5. Logo</h2>
+<div class="row"><div class="tile"><svg width="96" height="96" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="Heimdall">
+  <title>Heimdall</title>
+  <path fill="#101e38" d="M12 12h7v40h-7zM45 12h7v40h-7z"/>
+  <path fill="#2452cc" d="M12 33h14v7H12zM38 26h14v7H38z"/>
+  <path fill="#50ebc3" d="M26 33h2l7-7h3v7h-2l-7 7h-3z"/>
+</svg>
+</div><div class="tile dark"><svg width="96" height="96" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="Heimdall">
+  <title>Heimdall</title>
+  <path fill="#e9eef8" d="M12 12h7v40h-7zM45 12h7v40h-7z"/>
+  <path fill="#5b84ff" d="M12 33h14v7H12zM38 26h14v7H38z"/>
+  <path fill="#50ebc3" d="M26 33h2l7-7h3v7h-2l-7 7h-3z"/>
+</svg>
+</div><div class="tile"><svg width="64" height="64" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <rect width="64" height="64" rx="14" fill="#101e38"/>
+  <path fill="#e9eef8" d="M14 13h7v38h-7zM43 13h7v38h-7z"/>
+  <path fill="#5b84ff" d="M14 33h12v7H14zM38 26h12v7H38z"/>
+  <path fill="#50ebc3" d="M26 33h2l7-7h3v7h-2l-7 7h-3z"/>
+</svg>
+</div><div class="tile"><img src="../../docs/assets/brand/favicon-32.png" width="32" height="32" alt="32 px favicon"></div></div>
+<p>The <strong>split-rail H</strong>: two rails (the gateposts Heimdall watches) joined by a lane that steps across through a Mint junction, work moving to a healthier lane. Drawn on a 64-unit grid; keep one rail width of clear space; never recolour the junction; on dark surfaces the rails turn Ice and the lanes Signal Bright. Files: <code>docs/assets/brand/</code>. Chosen from the image exploration in <a href="logo-explorations/20261218T032628Z/contact-sheet.html">logo-explorations/20261218T032628Z</a> (<code>selected.yaml</code>: direction 1, candidate 2).</p>
+<h2>6. In use</h2><p>The dashboard top bar carries the mark with the word Heimdall; the favicon is the mark on an Ink tile. The default dashboard theme, Mission Control, is the brand's dark expression; Daylight, its light expression, ships behind the opt-in "Match system" theme. The Pages site follows the visitor's light or dark preference with the same palette.</p>
+</main></body></html>

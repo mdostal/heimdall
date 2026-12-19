@@ -51,5 +51,5 @@ test("renderDocPageHtml includes the mermaid vendor script and highlights the ac
   const doc = getDocBySlug("vision")!;
   const html = renderDocPageHtml(doc, "<h1>Test</h1>");
   assert.match(html, /\/vendor\/mermaid\.min\.js/);
-  assert.match(html, /class="active" href="\/docs\/vision"/);
+  assert.match(html, /href="\/docs\/vision" aria-current="page"/);
 });

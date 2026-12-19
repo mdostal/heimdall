@@ -32,7 +32,9 @@ import { LANES_LIST_TOOL_NAME } from "../../src/api/mcp-server.js";
 import type { LaneStatus } from "../../src/core/status-model.js";
 
 const REPO_ROOT = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
-const READY_TIMEOUT_MS = 10_000;
+// The service can take 8-10 s to start on a loaded runtime (PANT-2325), so
+// 10 s was flaky; 30 s still fails fast on a real startup hang.
+const READY_TIMEOUT_MS = 30_000;
 const READY_POLL_INTERVAL_MS = 100;
 
 const UP_LANE = {
@@ -153,9 +155,31 @@ test("Minerva route-selection handshake vs live :PORT with >=2 declared lanes", 
   const port = await getFreePort();
   const env = childEnv({ PORT: String(port), HEIMDALL_DB_PATH: dbPath });
 
+  // Both transports read the same seeded DB. Isolate it from live provider
+  // discovery, which otherwise changes the catalog between the two reads.
+  // External requests stay pending rather than failing: a failed (e.g. 503)
+  // probe rewrites the seeded "up" lane as degraded with reset_at null, and
+  // the scheduler's first probe (~5 s after start) can land before the MCP
+  // child reads the DB on a loaded runtime (PANT-2325). A pending probe
+  // never writes, so both reads see the seed. An aborted request still
+  // rejects so nothing waits on it forever.
+  const offlineProviders = `data:text/javascript,${encodeURIComponent(`
+    const realFetch = globalThis.fetch;
+    globalThis.fetch = (input, init) => {
+      const host = new URL(typeof input === "string" || input instanceof URL ? input : input.url).hostname;
+      const local = host === "localhost" || host === "127.0.0.1";
+      if (local) return realFetch(input, init);
+      return new Promise((_resolve, reject) => {
+        const signal = init?.signal;
+        if (signal?.aborted) reject(signal.reason);
+        else signal?.addEventListener("abort", () => reject(signal.reason), { once: true });
+      });
+    };
+  `)}`;
+
   const httpChild = spawn(
     process.execPath,
-    ["--experimental-sqlite", "--import", "tsx", "src/main.ts"],
+    ["--experimental-sqlite", "--import", "tsx", "--import", offlineProviders, "src/main.ts"],
     // stderr inherited so a startup failure's stack trace shows up directly
     // in the test runner's output instead of being swallowed.
     { cwd: REPO_ROOT, env, stdio: ["ignore", "pipe", "inherit"] },

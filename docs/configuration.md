@@ -1,0 +1,156 @@
+---
+title: Configuration Reference
+nav_order: 3
+---
+
+# Configuration Reference
+{: .no_toc }
+
+Startup configuration is supplied through environment variables (optionally loaded from `.env`). API-created lanes are also loaded from the state DB.
+
+<details open markdown="block">
+  <summary>Table of contents</summary>
+  {: .text-delta }
+1. TOC
+{:toc}
+</details>
+
+## Lane declaration
+
+Lanes are declared as **contiguous numbered triples** starting at 1. Loading stops at the first missing `HEIMDALL_LANE_<N>_ID`.
+
+| Variable | Required | Description |
+|---|---|---|
+| `HEIMDALL_LANE_<N>_ID` | Yes | Unique lane identifier. Convention: `provider@account` (e.g. `claude@mathew.dostal`). |
+| `HEIMDALL_LANE_<N>_PROVIDER` | Yes | Provider name: `claude`, `codex`, `gemini`, `kimi`, `openrouter`, `ollama`. |
+| `HEIMDALL_LANE_<N>_MODEL` | Yes | Model identifier (e.g. `claude-sonnet`, `gpt-codex`, `gemini-2-pro`). |
+| `HEIMDALL_LANE_<N>_CREDENTIAL_REF` | Yes | Name of *another* env var that holds the actual secret. The indirection keeps secrets out of lane declarations. |
+| `HEIMDALL_LANE_<N>_HEADROOM` | No | Scoring input — the lane's token budget. Default: `10000`. When the provider reports usage on an account-wide limit, routing scales this by the share left (see `docs/routing.md#headroom-inferred-manual-default`). |
+| `HEIMDALL_LANE_<N>_COST_TIER` | No | `low` \| `medium` \| `high`. Used by the scored strategy. Default: `medium`. |
+| `HEIMDALL_LANE_<N>_PRIORITY` | No | Integer rank for the priority strategy. Lower = higher priority. Unset = treated as last. |
+| `HEIMDALL_LANE_<N>_MODELS` | No | The models this lane can serve, as comma-separated `id[=tier]` entries, e.g. `claude-fable-5-2=premium,claude-opus-5-5=premium`. `tier` is passed through as reported, nothing in Heimdall acts on it yet. Each model gets an operator toggle and a limit-derived `available` (see `docs/api-reference.md#lane-models-heimdall142`). Unset: the lane lists its `MODEL` plus the provider's enabled catalog models. |
+| `HEIMDALL_LANE_<N>_MULTICA_AGENT_IDS` | No | Comma-separated Multica agent IDs bound to this lane. Reported on `GET /lanes` for downstream actuators. |
+
+### Unbounded JSON declarations
+
+`HEIMDALL_LANES_JSON` accepts an array with `lane_id`, `provider`,
+`credential_ref`, and optional `model`, `models`, `priority`, `headroom`, `cost_tier`.
+`models` is an array of model ids or `{ "id": "...", "tier": "..." }` objects
+(same meaning as `HEIMDALL_LANE_<N>_MODELS`).
+It removes the need for a numbered compose slot per lane:
+
+```dotenv
+HEIMDALL_LANES_JSON='[{"lane_id":"sixth","provider":"gemini","model":"gemini-pro","credential_ref":"GEMINI_TOKEN"}]'
+```
+
+JSON declarations override numbered env declarations with the same ID (the last
+JSON occurrence wins). Both override persisted API declarations with the same ID.
+Malformed JSON or invalid JSON lane fields fail startup with a configuration error.
+API declarations and tokens are stored in SQLite and loaded after a restart; keep
+`HEIMDALL_DB_PATH` on persistent storage. See [Lane Management](lane-management.md).
+The `HEIMDALL_API_LANE_` credential-ref prefix is reserved for API credentials.
+
+### Example
+
+```dotenv
+HEIMDALL_LANE_1_ID=claude@primary
+HEIMDALL_LANE_1_PROVIDER=claude
+HEIMDALL_LANE_1_MODEL=claude-opus
+HEIMDALL_LANE_1_CREDENTIAL_REF=CLAUDE_PRIMARY_TOKEN
+HEIMDALL_LANE_1_HEADROOM=50000
+HEIMDALL_LANE_1_COST_TIER=high
+HEIMDALL_LANE_1_MULTICA_AGENT_IDS=abc123,def456
+CLAUDE_PRIMARY_TOKEN=sk-ant-...
+
+HEIMDALL_LANE_2_ID=claude@secondary
+HEIMDALL_LANE_2_PROVIDER=claude
+HEIMDALL_LANE_2_MODEL=claude-sonnet
+HEIMDALL_LANE_2_CREDENTIAL_REF=CLAUDE_SECONDARY_TOKEN
+CLAUDE_SECONDARY_TOKEN=sk-ant-...
+
+HEIMDALL_LANE_3_ID=ollama-local
+HEIMDALL_LANE_3_PROVIDER=ollama
+HEIMDALL_LANE_3_MODEL=llama3
+HEIMDALL_LANE_3_CREDENTIAL_REF=OLLAMA_DUMMY
+OLLAMA_DUMMY=local
+```
+
+## Service settings
+
+| Variable | Default | Description |
+|---|---|---|
+| `PORT` | `4870` | HTTP server port. |
+| `HEIMDALL_DB_PATH` | `~/.local/share/heimdall/heimdall.db` | SQLite state store path. Set to `:memory:` for ephemeral (tests only). |
+| `HEIMDALL_RETENTION_DAYS` | `30` | Days of `lane_status_history` and `telemetry_events` to keep. Older rows are pruned at startup and daily; each lane's latest status row is always kept. Non-positive or non-numeric values fall back to the default. |
+| `HEIMDALL_HOME` | `~/.heimdall` | Root directory for Heimdall local state (token registry, etc). |
+| `HEIMDALL_TOKEN_REGISTRY_PATH` | `$HEIMDALL_HOME/token-registry.json` | Path to the multi-account token registry file. |
+| `HEIMDALL_CODEX_HOME_ROOT` | `$HEIMDALL_HOME/codex` | Where Heimdall keeps its own `CODEX_HOME` for each ChatGPT-login codex lane. Put it on a persistent volume. See [Codex credentials](#codex-credentials). |
+| `HEIMDALL_SIGNAL_STALE_MULTIPLIER` | `3` | A lane's `signal_state` becomes `stale` when its last observation is older than this many × its expected probe interval (PANT-823). With the default 5-minute interval that is 15 min. |
+| `HEIMDALL_CLAUDE_MODEL_ALIASES` | _(empty)_ | Maps model display names in Claude limit messages to model ids, as comma-separated `name=model_id` pairs, e.g. `fable=claude-fable-5-2,opus=claude-opus-5-5`. Names match case-insensitively. "You've reached your Fable limit" then records the limit `weekly_model:claude-fable-5-2`. An unmapped name is kept as its lowercase display name (`weekly_model:fable`). See heimdall#142. |
+| `HEIMDALL_ALERT_LEVELS` | `premium` | Comma-separated levels whose models raise an operator alert when they become unavailable (`premium`, `standard`, `economy`; unknown names are ignored). See heimdall#142 slice 6. |
+| `HEIMDALL_ALERT_EVAL_INTERVAL_MS` | `30000` | How often alerts are re-evaluated besides on every limit change (catches resets passing). Values under 1000 fall back to the default. |
+| `HEIMDALL_ALERT_WEBHOOK_URL` | _(unset)_ | When set, each new operator alert is POSTed here as JSON. Treated as a secret: never logged or printed. |
+| `HEIMDALL_READINESS_STALENESS_MS` | `900000` (15 min) | `GET /readyz` reports `degraded` if no lane has been observed within this window. |
+| `HEIMDALL_FLEET_FILE` | _(unset)_ | YAML or JSON file declaring the worker fleet: machines (with an optional spin policy) and workers (runtime on a machine, bound to a lane). No secrets. See [Worker Fleet](fleet.md). |
+| `HEIMDALL_FLEET_JSON` | _(unset)_ | The same structure as JSON in one variable; its entries replace the file's entries with the same id. |
+
+## Write authentication (PANT-2108)
+
+Every write endpoint (any `POST`, `PATCH`, `PUT` or `DELETE`) needs the Pantheon operator token. Reads stay open. See [Security](security.md).
+
+| Variable | Default | Description |
+|---|---|---|
+| `PANTHEON_OPERATOR_TOKEN` | _(unset)_ | The operator token, given directly. Wins over every other source. Standalone installs and the desktop app set it here (or in `.env`). Never logged. |
+| `HEIMDALL_CREDENTIAL_SOURCE` | _(unset)_ | With `pantheon` and no `PANTHEON_OPERATOR_TOKEN`, Heimdall reads the token through core-api (`POST /api/secrets/inject`, tags `provider=pantheon,kind=operator-token`, file target on the shared secrets volume), the same way Janus, Hermes and pantheon-app do. It is re-read at most once a minute after a miss or a mismatch, so a rotation needs no restart. |
+| `PANTHEON_API_URL` | `http://core-api:3012` | core-api base URL for that read. |
+| `PANTHEON_SECRETS_SHARED_DIR` | `/pantheon-secrets` | The shared secrets volume core-api writes the token file to. Heimdall deletes the file after reading it. |
+| `HEIMDALL_ALLOW_UNAUTHENTICATED_WRITES` | _(unset)_ | Local development only. With `1` / `true` / `yes` / `on` **and no token configured**, writes are accepted without a token, and Heimdall warns at startup. Ignored when a token source is set. Without a token and without this flag, every write answers `503 {"error":"operator token not configured"}` (fail closed). |
+
+## Argus / OTEL telemetry
+
+| Variable | Default | Description |
+|---|---|---|
+| `ARGUS_OTLP_PROTOCOL` | `grpc` | `grpc` or `http`. |
+| `ARGUS_OTLP_HOST` | `localhost` | OTEL collector host. |
+| `ARGUS_OTLP_GRPC_PORT` | `4327` | gRPC collector port. |
+| `ARGUS_OTLP_HTTP_PORT` | `4328` | HTTP collector port. |
+
+Heimdall emits spans and metrics to this endpoint. If no collector is reachable, telemetry is silently dropped — the service continues operating.
+
+## OpenRouter sub-routes
+
+OpenRouter lanes nest multiple independently-toggled routes under one credential. Declare with `HEIMDALL_LANE_<N>_PROVIDER=openrouter`. The lane's `MODEL` is the OpenRouter model slug. Each OpenRouter lane is a separate entry in the registry — they share no state.
+
+## Codex credentials
+
+A `codex` lane's credential can take one of two shapes. Heimdall picks the probe from the shape:
+
+| Credential | How it is probed |
+|---|---|
+| OpenAI Platform API key (`sk-...`) | `GET https://api.openai.com/v1/models`. Free. |
+| A full Codex CLI `auth.json` (JSON with `tokens.id_token`, `access_token`, `refresh_token`) | Runs the real `codex` CLI: `codex exec --ephemeral "reply with the single word OK"`. It spends a small amount of inference, like Claude subscription lanes. |
+
+A bare ChatGPT access token (`eyJ...`) is reported `down`/`auth_failed` without making a network call. `api.openai.com` rejects it (403 `Missing scopes: api.model.read`), and the CLI can't run on it without the id and refresh tokens.
+
+**Give Heimdall its own login.** Codex refreshes the session in `auth.json` itself, and each refresh token can be used once. If Heimdall's probe and another runtime (for example Multica's codex agents) share one session, whichever refreshes second fails with `refresh token was already used`. Create a separate session for Heimdall and vault that file:
+
+```bash
+CODEX_HOME="$(mktemp -d)" codex login --device-auth
+jq -c . "$CODEX_HOME/auth.json"   # store this one line as the lane's secret, then delete the directory
+```
+
+Store it on one line: `HEIMDALL_CREDENTIAL_SOURCE=pantheon` reads the secret back from a `VALUE=<secret>` line.
+
+Never store a copy of another runtime's `~/.codex/auth.json`.
+
+Heimdall writes the seed once to `$HEIMDALL_CODEX_HOME_ROOT/<hash of seed>/auth.json` (mode 600). After that the CLI owns the file and keeps its refreshed tokens there. Probes of one session run one at a time. A new seed (a new login) gets a new directory. If that directory is lost, the original seed is written again, and its refresh token may already have been spent. The lane then reports `auth_failed` with a re-provision hint until you vault a fresh login.
+
+The `codex` CLI must be on `PATH` (`npm install -g @openai/codex`).
+
+## Credential security
+
+- Writes need the Pantheon operator token; see [Write authentication](#write-authentication-pant-2108) and [Security](security.md).
+- Env lanes resolve credentials through the configured credential backend. API-created lane tokens are stored in the state DB, never returned by any Heimdall API. Restrict access to the DB and its backups.
+- The `credential_ref` indirection means lane IDs (logged, reported) never contain the secret itself.
+- `HEIMDALL_TOKEN_REGISTRY_PATH` is chmod 600 by `scripts/setup-token-registry.sh`.
+- Never commit `.env` — it is in `.gitignore`.

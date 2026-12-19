@@ -1,0 +1,13 @@
+direction: 1
+candidate: 2
+notes: >-
+  Picked the split-rail H (direction 1, candidate 2, Gemini Nano Banana 3). It is the only
+  candidate that reads as a letterform at 16px and also says what Heimdall does: two rails
+  (the gateposts Heimdall watches) joined by a lane that steps across through a mint junction,
+  i.e. work moving to a healthier lane. The eye and watchtower directions were literal and
+  fell apart below 32px (fine lines, text baked into the art); the beacon-gate marks lost the
+  H. Redrawn by hand on a 64-unit grid as three flat paths (rails Ink, lanes Signal, junction
+  Mint) with no tracing; the bars were thickened to 7 units so the step survives at favicon
+  size. Shipped as docs/assets/brand/heimdall-mark.svg (+ -dark variant, lockup, favicon.svg,
+  favicon-32.png, icon-192/512.png, apple-touch-icon.png, favicon.ico) and inline in the
+  dashboard (src/api/ui/brand-mark.ts). The desktop app's three tray icon sets are unchanged.

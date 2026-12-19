@@ -6,11 +6,18 @@
 import { getScoredRoute, reportRouteOutcome, parseTaskType } from "../core/route-selector.js";
 import type { LaneRegistry } from "../core/lane-registry.js";
 import type { StateStore } from "../core/state-store.js";
+import { describeCause } from "../core/model-swap.js";
+import { getModelMixReport } from "../core/route-selector.js";
+import { parseComplexity } from "../core/routing/complexity.js";
+import { MAX_REPORT_DAYS, parseReportDays, renderModelMixReport } from "../core/routing/model-mix-report.js";
 
 export function runRouteCommand(args: string[], registry: LaneRegistry, store: StateStore): void {
   let taskId = "";
   let rawTaskType = "";
   let estimatedCost: number | undefined;
+  let workClass: string | undefined;
+  let rawComplexity: string | undefined;
+  let workspace: string | undefined;
   let jsonMode = false;
 
   for (let i = 0; i < args.length; i++) {
@@ -29,11 +36,23 @@ export function runRouteCommand(args: string[], registry: LaneRegistry, store: S
       estimatedCost = Number(arg.split("=")[1]);
     } else if (arg === "--estimated-cost") {
       estimatedCost = Number(args[++i]);
+    } else if (arg.startsWith("--work-class=")) {
+      workClass = arg.split("=")[1] || undefined;
+    } else if (arg === "--work-class") {
+      workClass = args[++i] || undefined;
+    } else if (arg.startsWith("--complexity=")) {
+      rawComplexity = arg.split("=")[1];
+    } else if (arg === "--complexity") {
+      rawComplexity = args[++i];
+    } else if (arg.startsWith("--workspace=")) {
+      workspace = arg.split("=")[1] || undefined;
+    } else if (arg === "--workspace") {
+      workspace = args[++i] || undefined;
     }
   }
 
   if (!taskId || !rawTaskType) {
-    console.error("Usage: heimdall route --task-type=<type> --task-id=<id> [--estimated-cost=<cost>] [--json]");
+    console.error("Usage: heimdall route --task-type=<type> --task-id=<id> [--work-class=<class>] [--complexity=standard|complex] [--workspace=<name>] [--estimated-cost=<cost>] [--json]");
     process.exit(1);
   }
 
@@ -43,13 +62,24 @@ export function runRouteCommand(args: string[], registry: LaneRegistry, store: S
     process.exit(1);
   }
 
-  const result = getScoredRoute({ task_id: taskId, task_type: taskType, estimated_cost: estimatedCost }, registry, store);
+  const complexity = parseComplexity(rawComplexity);
+  if (complexity === null) {
+    console.error(`Invalid complexity: ${rawComplexity} (expected standard or complex)`);
+    process.exit(1);
+  }
+
+  const result = getScoredRoute({ task_id: taskId, task_type: taskType, estimated_cost: estimatedCost, work_class: workClass, complexity, workspace }, registry, store);
 
   if (jsonMode) {
     console.error(JSON.stringify(result, null, 2));
     console.log(result.chosen_lane ?? "null");
   } else {
     console.log(`Chosen Lane: ${result.chosen_lane ?? "None"}`);
+    if (result.model) {
+      const swap = result.model_swap ? ` (swapped from ${result.preferred_model}: ${describeCause(result.model_swap.cause)})` : "";
+      console.log(`Model: ${result.model}${swap}`);
+    }
+    if (result.verdict === "queue") console.log(`Verdict: queue until ${result.resets_at ?? "unknown"}`);
     console.log(`Rationale: ${result.rationale}`);
   }
 }
@@ -90,4 +120,31 @@ export function runRouteOutcomeCommand(args: string[]): void {
     process.exit(1);
   }
   console.log(`Outcome recorded for decision ${decisionId}.`);
+}
+
+// PANT-2325: `heimdall report model-mix [--days N] [--format table|json]` —
+// the same getModelMixReport() GET /reports/model-mix serves. Returns the exit code.
+export function runReportCommand(args: string[], log: (line: string) => void = console.log, error: (line: string) => void = console.error): number {
+  const [kind, ...rest] = args;
+  if (kind !== "model-mix") {
+    error("Usage: heimdall report model-mix [--days=<1-90>] [--format=table|json]");
+    return 1;
+  }
+  let rawDays: string | undefined;
+  let format = "json";
+  for (let i = 0; i < rest.length; i++) {
+    const arg = rest[i];
+    if (arg.startsWith("--days=")) rawDays = arg.split("=")[1];
+    else if (arg === "--days") rawDays = rest[++i];
+    else if (arg.startsWith("--format=")) format = arg.split("=")[1];
+    else if (arg === "--format") format = rest[++i] ?? "json";
+  }
+  const days = parseReportDays(rawDays);
+  if (days === null) {
+    error(`Invalid --days: ${rawDays} (expected an integer from 1 to ${MAX_REPORT_DAYS})`);
+    return 1;
+  }
+  const report = getModelMixReport(days);
+  log(format === "table" ? renderModelMixReport(report) : JSON.stringify(report, null, 2));
+  return 0;
 }
