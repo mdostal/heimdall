@@ -3,8 +3,8 @@
 // Uses GET https://api.subq.ai/v1/models as the minimal-cost real call, the
 // same list-models liveness check active-probe/kimi.ts and grok.ts use.
 // Bearer auth. Checked against the live service 2026-10-16: 200 with one
-// model, `subq-snap-preview`. The credential is Portunus `provider=subq,
-// project=ffevents`, injected as SUBQ_API_KEY.
+// model, `subq-snap-preview`. The credential comes from Portunus
+// (`provider=subq`), injected as SUBQ_API_KEY.
 //
 // Only the statuses that could be confirmed are mapped:
 //   200            -> up
