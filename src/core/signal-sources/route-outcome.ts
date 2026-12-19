@@ -9,7 +9,7 @@
 // - RouteOutcomeTracker: the most recent unconsumed outcome per lane, read by
 //   LanePipeline through RefreshDeps.lastPassiveResponse.
 
-import { parseClaudeCapSignal, type ClaudeCapKind } from "../error-parser.js";
+import { parseClaudeCapSignal, parseCreditExhaustion, type ClaudeCapKind } from "../error-parser.js";
 import type { ErrorCode } from "../status-model.js";
 import { isModelScopedCap, limitFromClaudeCapSignal } from "../limits.js";
 import type { PassiveSignalValue, ResponseLike } from "./passive.js";
@@ -42,6 +42,20 @@ export function routeOutcomeToPassiveResponse(report: RouteOutcomeReport, now: D
     return { ok: true, classifiedStatus: "up" };
   }
   if (!FAILURE_OUTCOMES.has(outcome)) return null;
+
+  // PANT-2954: "Credit balance is too low" is a 400, not a cap, so the cap
+  // parser below never saw it and the lane kept reading `up`. It is billing:
+  // no reset time, recovers only once the key is topped up.
+  const credit = parseCreditExhaustion(report.metadata?.error);
+  if (credit) {
+    return {
+      ok: false,
+      classifiedStatus: "out_of_credit",
+      errorCode: "billing_error",
+      resetAt: null,
+      message: `route outcome: ${credit.reason}`,
+    };
+  }
 
   const cap = parseClaudeCapSignal(report.metadata?.error, now);
   if (!cap) return null;

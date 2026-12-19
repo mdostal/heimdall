@@ -69,3 +69,21 @@ test("heimdall#142: a failure outcome with a Fable limit keeps the lane up and c
   assert.equal(response.limits?.[0]?.scope, "model");
   assert.equal(response.limits?.[0]?.resets_at, "2026-11-20T19:00:00.000Z");
 });
+
+test("PANT-2954: a task that failed with 'Credit balance is too low' marks the lane out_of_credit / billing_error", () => {
+  const text =
+    'API Error: 400 {"type":"error","error":{"type":"invalid_request_error","message":"Your credit balance is too low to access the Anthropic API. Please go to Plans & Billing to upgrade or purchase credits."}}';
+  for (const error of [text, { message: text }, { status: 400, body: JSON.parse(text.slice(15)) }]) {
+    const signal = observePassiveSignal(routeOutcomeToPassiveResponse({ outcome: "failure", metadata: { error } }, NOW));
+    assert.equal(signal?.status, "out_of_credit");
+    assert.equal(signal?.error_code, "billing_error");
+    assert.equal(signal?.reset_at, null, "credit has no reset time");
+    assert.match(signal?.reason ?? "", /credit balance is too low/i);
+  }
+});
+
+test("PANT-2954: a bare 402 failure is billing too", () => {
+  const signal = observePassiveSignal(routeOutcomeToPassiveResponse({ outcome: "error", metadata: { error: { status: 402 } } }, NOW));
+  assert.equal(signal?.status, "out_of_credit");
+  assert.equal(signal?.error_code, "billing_error");
+});

@@ -729,6 +729,28 @@ export class StateStore {
     );
   }
 
+  /**
+   * PANT-2954: true while the lane has a billing_error with no `up` recorded
+   * after it. Later non-billing rows (an inconclusive probe, a push with other
+   * error text) don't clear it; only an `up` does.
+   */
+  hasOpenBillingError(laneId: string): boolean {
+    return (
+      this.db
+        .prepare(
+          `SELECT 1 FROM lane_status_history b
+           WHERE b.lane_id = ? AND b.error_code = 'billing_error'
+             AND NOT EXISTS (
+               SELECT 1 FROM lane_status_history u
+               WHERE u.lane_id = b.lane_id AND u.status = 'up'
+                 AND (u.observed_at > b.observed_at OR (u.observed_at = b.observed_at AND u.rowid > b.rowid))
+             )
+           LIMIT 1`,
+        )
+        .get(laneId) !== undefined
+    );
+  }
+
   /** Timestamp of the most recent status entry recorded from a specific
    * signal source for this lane, or null if none exists yet. Used by
    * escalation.ts (via lane-pipeline.ts) to decide staleness per source. */

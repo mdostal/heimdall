@@ -51,7 +51,8 @@ import type { LaneStatus, LaneStatusValue } from "../core/status-model.js";
 import { LANE_STATUS_VALUES } from "../core/status-model.js";
 import type { LaneAgentResolver } from "../core/actuation/lane-agent-resolver.js";
 import { getLaneSignal, type SignalState } from "../core/signal-state.js";
-import { parseClaudeCapSignal } from "../core/error-parser.js";
+import { parseClaudeCapSignal, parseCreditExhaustion } from "../core/error-parser.js";
+import { FailoverTransitionLog, loadAgentFailoverConfig, planAgentFailover, type AgentFailoverPlan } from "../core/agent-failover.js";
 import { getLaneModels, listLaneModels, setLaneModelEnabled, type LaneModel } from "../core/lane-models.js";
 import { getMaxUsageReport, getMaxUsageStatus, setMaxUsage, type MaxUsageStatus } from "../core/max-usage.js";
 import { isModelScopedCap, limitFromClaudeCapSignal, type LaneLimit, type LimitObservation } from "../core/limits.js";
@@ -922,18 +923,55 @@ export function pushLaneStatus(
     const current = store.getCurrentStatus(laneId)?.status ?? (rawStatus as LaneStatusValue);
     return { ok: true, lane_id: laneId, status: current, signal_source: "passive", limit };
   }
+  // PANT-2954: "Credit balance is too low" arrives as a 400, which observers
+  // tend to push as down or degraded. It is a billing error: record it as
+  // out_of_credit so failover sees it, and so the probe that follows checks
+  // credit instead of the credit-blind model list.
+  const credit = rawStatus !== "up" && typeof rawError === "string" ? parseCreditExhaustion(rawError) : null;
+  const status: LaneStatusValue = credit ? "out_of_credit" : (rawStatus as LaneStatusValue);
   store.recordStatus({
     lane_id: laneId,
-    status: rawStatus as LaneStatusValue,
+    status,
     reset_at: cap && cap.reset_at_known !== false && rawStatus !== "up" ? cap.reset_at : null,
-    reason: cap ? `pushed by external observer: ${cap.reason}` : "pushed by external observer",
+    reason: credit
+      ? `pushed by external observer: ${credit.reason}`
+      : cap ? `pushed by external observer: ${cap.reason}` : "pushed by external observer",
+    ...(credit ? { error_code: "billing_error" as const } : {}),
     signal_source: "passive",
     observed_at: observedAt,
   });
   // PANT-2105: a pushed status is an event signal — probe the lane now
   // rather than at its scheduler's next tick (no-op outside composeService).
   requestProbe(laneId, "status_push");
-  return { ok: true, lane_id: laneId, status: rawStatus as LaneStatusValue, signal_source: "passive", limit };
+  return { ok: true, lane_id: laneId, status, signal_source: "passive", limit };
+}
+
+export type AgentFailoverResult =
+  | { ok: true; configured: boolean; policy_error: string | null; agents: AgentFailoverPlan[] }
+  | { ok: false; error: "invalid_failover_config"; message: string };
+
+/**
+ * PANT-2954: the failover plan for every configured agent. A routing policy
+ * that fails to load only drops its level bindings, which can make a
+ * fallback ineligible but never eligible, so the plan still stands and
+ * policy_error says why.
+ */
+export function getAgentFailover(registry: LaneRegistry, store: StateStore, env: NodeJS.ProcessEnv = process.env): AgentFailoverResult {
+  let config;
+  try {
+    config = loadAgentFailoverConfig(env);
+  } catch (error) {
+    return { ok: false, error: "invalid_failover_config", message: error instanceof Error ? error.message : String(error) };
+  }
+  if (!config) return { ok: true, configured: false, policy_error: null, agents: [] };
+  let levels = null;
+  let policyError: string | null = null;
+  try {
+    levels = PolicyLoader.load().levels;
+  } catch (error) {
+    policyError = error instanceof Error ? error.message : String(error);
+  }
+  return { ok: true, configured: true, policy_error: policyError, agents: planAgentFailover(config, registry, store, levels) };
 }
 
 export type ClearLimitResult =
@@ -993,6 +1031,7 @@ export function createHttpServer(
   operatorToken: OperatorTokenGuard = createOperatorTokenGuard(process.env),
 ): Server {
   const eventStreams = new Set<ServerResponse>();
+  const failoverTransitions = new FailoverTransitionLog();
   const multicaHealthLifetime = new AbortController();
   const refreshMulticaHealth = createMulticaHealthRefresh(registry, store, pantheonApiUrl, fetchImpl ?? fetch, multicaHealthLifetime.signal, {
     watches: () => fleet.watchesRuntimes(),
@@ -1743,6 +1782,18 @@ export function createHttpServer(
         res.writeHead(503, { "content-type": "application/json" });
         res.end(JSON.stringify({ error: "policy_unavailable", message }));
       }
+      return;
+    }
+
+    // PANT-2954 (heimdall#141): which lane each configured agent should be
+    // on now, and the env that puts it there. Read-only: core-api's actuator
+    // applies it (PUT /api/agents/{id}/env). Config is re-read per request,
+    // like the routing policy above.
+    if (req.method === "GET" && req.url === "/agent-failover") {
+      const result = getAgentFailover(registry, store);
+      if (result.ok) failoverTransitions.observe(result.agents);
+      res.writeHead(result.ok ? 200 : 503, { "content-type": "application/json" });
+      res.end(JSON.stringify(result.ok ? { configured: result.configured, policy_error: result.policy_error, agents: result.agents } : { error: result.error, message: result.message }));
       return;
     }
 
