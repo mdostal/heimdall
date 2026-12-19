@@ -35,7 +35,7 @@ steps:
     depends_on: [implement]
 
 context:
-  codebase: /Users/mdostal/Documents/work/pantheon/heimdall
+  codebase: /path/to/heimdall
   key_files:
     - path: src/core/routing/route-ledger.ts
       purpose: needs a new getDecisionCounts() aggregate query method

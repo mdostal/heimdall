@@ -19,8 +19,8 @@ their tests deleted.
 record and issue closure (Slice 3).
 
 **Verified by:** `npm test` (rewritten `main.test.ts` cases green, no
-compile errors from the deleted classes anywhere); `ssh dostal@100.75.161.82
-/Users/dostal/hive-ci/verify-heimdall.sh <sha>`.
+compile errors from the deleted classes anywhere); `ssh operator@192.0.2.10
+/Users/example/hive-ci/verify-heimdall.sh <sha>`.
 
 **Commit represents:** the actual bug is gone — Heimdall can no longer
 attempt the call that's been 400ing since hda-03 shipped.

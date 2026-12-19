@@ -56,7 +56,7 @@ steps:
     depends_on: [test]
 
 context:
-  codebase: /Users/mdostal/Documents/work/pantheon/heimdall
+  codebase: /path/to/heimdall
   key_files:
     - path: src/core/routing/route-ledger.ts
       purpose: own DatabaseSync connection to the same DB file as StateStore — confirmed coexists safely

@@ -18,7 +18,7 @@ function captureWarnings<T>(fn: () => T): { result: T; warnings: string[] } {
 
 test("loadLaneDeclarations reads contiguous HEIMDALL_LANE_N_* triples", () => {
   const env = {
-    HEIMDALL_LANE_1_ID: "claude@mathew.dostal",
+    HEIMDALL_LANE_1_ID: "claude@demo-lane",
     HEIMDALL_LANE_1_PROVIDER: "claude",
     HEIMDALL_LANE_1_CREDENTIAL_REF: "CLAUDE_TOKEN",
     HEIMDALL_LANE_1_HEADROOM: "2500",
@@ -30,7 +30,7 @@ test("loadLaneDeclarations reads contiguous HEIMDALL_LANE_N_* triples", () => {
   const declarations = loadLaneDeclarations(env);
   assert.equal(declarations.length, 2);
   assert.deepEqual(declarations[0], {
-    lane_id: "claude@mathew.dostal",
+    lane_id: "claude@demo-lane",
     provider: "claude",
     credential_ref: "CLAUDE_TOKEN",
     headroom: 2500,
@@ -82,7 +82,7 @@ test("loadLaneDeclarations skips invalid cost tier metadata", () => {
 
 test("stops at the first gap in numbering", () => {
   const env = {
-    HEIMDALL_LANE_1_ID: "claude@mathew.dostal",
+    HEIMDALL_LANE_1_ID: "claude@demo-lane",
     HEIMDALL_LANE_1_PROVIDER: "claude",
     HEIMDALL_LANE_1_CREDENTIAL_REF: "CLAUDE_TOKEN",
     // no HEIMDALL_LANE_2_*
@@ -92,12 +92,12 @@ test("stops at the first gap in numbering", () => {
   };
   const declarations = loadLaneDeclarations(env);
   assert.equal(declarations.length, 1);
-  assert.equal(declarations[0].lane_id, "claude@mathew.dostal");
+  assert.equal(declarations[0].lane_id, "claude@demo-lane");
 });
 
 test("skips a malformed declaration (missing provider) without crashing", () => {
   const env = {
-    HEIMDALL_LANE_1_ID: "claude@mathew.dostal",
+    HEIMDALL_LANE_1_ID: "claude@demo-lane",
     // no HEIMDALL_LANE_1_PROVIDER
     HEIMDALL_LANE_1_CREDENTIAL_REF: "CLAUDE_TOKEN",
   };
@@ -107,13 +107,13 @@ test("skips a malformed declaration (missing provider) without crashing", () => 
 
 test("LaneRegistry resolves credentials for declared lanes", () => {
   const declarations = [
-    { lane_id: "claude@mathew.dostal", provider: "claude", credential_ref: "CLAUDE_TOKEN" },
+    { lane_id: "claude@demo-lane", provider: "claude", credential_ref: "CLAUDE_TOKEN" },
   ];
   const registry = new LaneRegistry(
     declarations,
     new EnvCredentialSource({ CLAUDE_TOKEN: "secret" }),
   );
-  const lane = registry.get("claude@mathew.dostal");
+  const lane = registry.get("claude@demo-lane");
   assert.ok(lane);
   assert.equal(lane?.credential, "secret");
   assert.equal(lane?.headroom, 10000);
@@ -122,10 +122,10 @@ test("LaneRegistry resolves credentials for declared lanes", () => {
 
 test("LaneRegistry reports null credential for missing/invalid ref (REQ-07: no crash)", () => {
   const declarations = [
-    { lane_id: "claude@mathew.dostal", provider: "claude", credential_ref: "MISSING_TOKEN" },
+    { lane_id: "claude@demo-lane", provider: "claude", credential_ref: "MISSING_TOKEN" },
   ];
   const registry = new LaneRegistry(declarations, new EnvCredentialSource({}));
-  const lane = registry.get("claude@mathew.dostal");
+  const lane = registry.get("claude@demo-lane");
   assert.ok(lane);
   assert.equal(lane?.credential, null);
 });
@@ -174,7 +174,7 @@ test("hdl-or-04: an invalid HEIMDALL_LANE_N_PRIORITY (non-integer, negative) fal
 
 test("hdl-or-04: a lane with no HEIMDALL_LANE_N_PRIORITY declared has no priority field at all", () => {
   const declarations = loadLaneDeclarations({
-    HEIMDALL_LANE_1_ID: "claude@mathew.dostal",
+    HEIMDALL_LANE_1_ID: "claude@demo-lane",
     HEIMDALL_LANE_1_PROVIDER: "claude",
     HEIMDALL_LANE_1_CREDENTIAL_REF: "CLAUDE_TOKEN",
   });

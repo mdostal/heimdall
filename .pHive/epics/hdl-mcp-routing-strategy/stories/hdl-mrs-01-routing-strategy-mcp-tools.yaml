@@ -42,7 +42,7 @@ steps:
     depends_on: [review]
 
 context:
-  codebase: /Users/mdostal/Documents/work/pantheon/heimdall
+  codebase: /path/to/heimdall
   tech_stack:
     language: typescript
     runtime: node

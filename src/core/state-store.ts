@@ -307,7 +307,7 @@ export class StateStore {
 
   constructor(path: string = ":memory:") {
     // node:sqlite's default for foreign-key enforcement varies by Node
-    // version (observed OFF on Node 22.9, ON on the hive's Node build) —
+    // version (observed OFF on Node 22.9, ON on the build host's Node build) —
     // pinned explicitly so behavior is deterministic across environments.
     this.db = new DatabaseSync(path, { enableForeignKeyConstraints: true });
     // PANT-829: the HTTP server, MCP and CLI processes share this one WAL

@@ -60,7 +60,7 @@ Heimdall keeps its SQLite history; Argus receives the stream.
 - **Multica's native cron** (`ComputeNextRun`, 1-min floor) was originally reused
   as a coarse ticker; that backend was removed in PANT-2106 because each trigger
   dispatched a full LLM session.
-- **dostal-swarm monitoring** = Grafana/Prometheus/Claudometer (infra+cost) —
+- **example-swarm monitoring** = Grafana/Prometheus/Claudometer (infra+cost) —
   telemetry, not lane-health.
 - Provider-lane liveness ("is the Claude/Codex lane up / down / out-of-credit
   right now") is **unclaimed** — genuinely Heimdall's.

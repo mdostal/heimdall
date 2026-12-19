@@ -1,6 +1,6 @@
 name: hdl-model-catalog-dashboard
 title: Dashboard model-catalog panel — slice 2 of 3 (visibility)
-target_codebase: /Users/mdostal/Documents/work/pantheon/heimdall
+target_codebase: /path/to/heimdall
 methodology: classic
 version_bump: minor
 sidecar_retention: transient

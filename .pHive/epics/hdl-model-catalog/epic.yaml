@@ -1,6 +1,6 @@
 name: hdl-model-catalog
 title: Live, local model catalog — slice 1 of 3 (fetch, store, defaults, query)
-target_codebase: /Users/mdostal/Documents/work/pantheon/heimdall
+target_codebase: /path/to/heimdall
 methodology: classic
 version_bump: minor
 sidecar_retention: transient

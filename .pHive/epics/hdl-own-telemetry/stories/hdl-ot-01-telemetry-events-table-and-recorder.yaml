@@ -45,7 +45,7 @@ steps:
     depends_on: [implement]
 
 context:
-  codebase: /Users/mdostal/Documents/work/pantheon/heimdall
+  codebase: /path/to/heimdall
   key_files:
     - path: src/core/telemetry/argus-client.ts
       purpose: the ArgusEmitter interface both LocalTelemetryRecorder and CompositeTelemetryEmitter implement

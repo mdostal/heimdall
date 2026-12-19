@@ -11,7 +11,7 @@ function tmpEnvPath(): string {
 
 test("deriveCredentialRef sanitizes lane_id into a TOKEN-suffixed env var name", () => {
   assert.equal(deriveCredentialRef("gemini@ops"), "GEMINI_OPS_TOKEN");
-  assert.equal(deriveCredentialRef("claude@mathew.dostal"), "CLAUDE_MATHEW_DOSTAL_TOKEN");
+  assert.equal(deriveCredentialRef("claude@demo-lane"), "CLAUDE_DEMO_LANE_TOKEN");
   assert.equal(deriveCredentialRef("codex"), "CODEX_TOKEN");
   assert.equal(deriveCredentialRef("  weird--lane__id  "), "WEIRD_LANE_ID_TOKEN");
 });
@@ -24,7 +24,7 @@ test("highestLaneIndex finds the highest declared HEIMDALL_LANE_<N>_ID, not just
   const envPath = tmpEnvPath();
   fs.writeFileSync(
     envPath,
-    "HEIMDALL_LANE_1_ID=claude@mathew.dostal\nHEIMDALL_LANE_2_ID=codex\nHEIMDALL_LANE_3_ID=gemini\n",
+    "HEIMDALL_LANE_1_ID=claude@demo-lane\nHEIMDALL_LANE_2_ID=codex\nHEIMDALL_LANE_3_ID=gemini\n",
   );
   try {
     assert.equal(highestLaneIndex(envPath), 3);
@@ -59,7 +59,7 @@ test("appendLane appends the next index and never touches existing lines", () =>
   const envPath = tmpEnvPath();
   fs.writeFileSync(
     envPath,
-    "HEIMDALL_LANE_1_ID=claude@mathew.dostal\nHEIMDALL_LANE_1_PROVIDER=claude\nHEIMDALL_LANE_1_MODEL=claude-sonnet\nHEIMDALL_LANE_1_CREDENTIAL_REF=CLAUDE_MATHEW_DOSTAL_TOKEN\nCLAUDE_MATHEW_DOSTAL_TOKEN=already-here\n",
+    "HEIMDALL_LANE_1_ID=claude@demo-lane\nHEIMDALL_LANE_1_PROVIDER=claude\nHEIMDALL_LANE_1_MODEL=claude-sonnet\nHEIMDALL_LANE_1_CREDENTIAL_REF=CLAUDE_DEMO_LANE_TOKEN\nCLAUDE_DEMO_LANE_TOKEN=already-here\n",
   );
   try {
     const before = fs.readFileSync(envPath, "utf8");
@@ -82,7 +82,7 @@ test("appendLane appends the next index and never touches existing lines", () =>
 
 test("appendLane handles a file missing its trailing newline without corrupting the boundary line", () => {
   const envPath = tmpEnvPath();
-  fs.writeFileSync(envPath, "HEIMDALL_LANE_1_ID=claude@mathew.dostal"); // no trailing newline
+  fs.writeFileSync(envPath, "HEIMDALL_LANE_1_ID=claude@demo-lane"); // no trailing newline
   try {
     appendLane(envPath, {
       lane_id: "codex",
@@ -92,7 +92,7 @@ test("appendLane handles a file missing its trailing newline without corrupting 
       token: "codex-secret",
     });
     const content = fs.readFileSync(envPath, "utf8");
-    assert.match(content, /^HEIMDALL_LANE_1_ID=claude@mathew\.dostal$/m, "the pre-existing line must not be merged with the new block");
+    assert.match(content, /^HEIMDALL_LANE_1_ID=claude@demo-lane$/m, "the pre-existing line must not be merged with the new block");
     assert.match(content, /^HEIMDALL_LANE_2_ID=codex$/m);
   } finally {
     fs.rmSync(envPath, { force: true });
@@ -101,7 +101,7 @@ test("appendLane handles a file missing its trailing newline without corrupting 
 
 test("appendLane preserves pre-existing comments untouched", () => {
   const envPath = tmpEnvPath();
-  fs.writeFileSync(envPath, "# a comment about lanes\nHEIMDALL_LANE_1_ID=claude@mathew.dostal\n");
+  fs.writeFileSync(envPath, "# a comment about lanes\nHEIMDALL_LANE_1_ID=claude@demo-lane\n");
   try {
     appendLane(envPath, {
       lane_id: "codex",

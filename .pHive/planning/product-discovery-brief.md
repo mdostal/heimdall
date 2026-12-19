@@ -1,7 +1,7 @@
 ## Product Discovery Brief
 
 ### Problem Statement
-Mathew (and, by extension, any operator running a multi-agent AI fleet) hand-manages which provider account/runtime handles which task across a growing set of "lanes" (provider × account × runtime — e.g. `claude@mathew.dostal`, `codex`, `gemini-3-pro`, `openrouter/grok`, `ollama-local`). This doesn't scale: work piles onto one lane while others sit idle, a lane silently breaks (e.g. a Codex OAuth hang) or hits its cap, and the fleet stalls because routing isn't health-aware.
+Mathew (and, by extension, any operator running a multi-agent AI fleet) hand-manages which provider account/runtime handles which task across a growing set of "lanes" (provider × account × runtime — e.g. `claude@demo-lane`, `codex`, `gemini-3-pro`, `openrouter/grok`, `ollama-local`). This doesn't scale: work piles onto one lane while others sit idle, a lane silently breaks (e.g. a Codex OAuth hang) or hits its cap, and the fleet stalls because routing isn't health-aware.
 
 ### Target Users
 - **Primary persona:** Mathew, running a bursty multi-agent fleet across multiple workstations, provider accounts, and CLI runtimes (Claude Code, Codex, Gemini, OpenRouter, Kimi K3, Ollama), scaling from a handful of agents today toward 30+ consistently and up to ~300 at peak as more compute/workstations are attached.

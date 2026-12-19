@@ -19,7 +19,7 @@ useTestOperatorToken();
 
 const FABLE = "claude-fable-5-2";
 const OPUS = "claude-opus-5-5";
-const LANE = "claude@ff.events";
+const LANE = "claude@demo-work";
 const NOW = new Date("2026-11-15T04:31:00Z");
 const FABLE_MESSAGE = "You've reached your Fable limit · resets Fri 1pm (America/Chicago). /upgrade or switch to Opus to continue.";
 

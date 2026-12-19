@@ -15,19 +15,19 @@
 
 ## External system findings (verified via direct repo inspection, 2026-07-25)
 
-**Multica** (`/Users/mdostal/Code/multica`, real Go CLI+daemon):
+**Multica** (`/path/to/multica`, real Go CLI+daemon):
 - Real CLI verb: `multica autopilot trigger-add <autopilot-id> --kind schedule --cron "<5-field-cron>" --timezone <tz>` (note: **hyphenated `trigger-add`**, the constraints doc's "trigger add" wording is a minor typo to fix).
 - Cron floor is **exactly 1 minute**, standard 5-field cron (no seconds), enforced by `ComputeNextRun` in `server/internal/service/cron.go` using `github.com/robfig/cron/v3`.
 - Config schema: `.pHive/multica/autopilots.yaml` (see `plugin-hive/hive/references/multica-autopilots-schema.md`) — `autopilots[]`, each with `name`, `title` (idempotency key), `mode` (`create_issue`|`run_only`), `agent`, `triggers[]` (`kind: schedule|webhook`, `cron`, `label`). Reconciler upserts by `title`, never auto-deletes orphans.
 - **Critical shape fact:** an autopilot trigger dispatches an **agent** (`mode: run_only, agent: <name>`), not a bare shell command. This means `MulticaAutopilotScheduler` needs a lightweight dispatched agent/script whose only job is to invoke Heimdall's CLI/HTTP refresh trigger — **this is the open design question raised in this epic's design discussion**, not yet resolved by the operator.
 
 **Argus** (Pantheon's observability god):
-- **Remote, not local** — runs on a separate host (Tailscale `100.75.161.82`), not `/Users/mdostal/Code/argus*` (doesn't exist locally).
-- Stack: `otelcol-contrib v0.157` + Langfuse (traces/cost, live at `http://100.75.161.82:3088`) + SigNoz (infra, own collector on 4317/18).
+- **Remote, not local** — runs on a separate host (Tailscale `192.0.2.10`), not `/path/to/argus*` (doesn't exist locally).
+- Stack: `otelcol-contrib v0.157` + Langfuse (traces/cost, live at `http://192.0.2.10:3088`) + SigNoz (infra, own collector on 4317/18).
 - Host-facing OTLP ingestion: **4327 gRPC / 4328 HTTP** — matches the constraints doc exactly.
 - **No Node.js/TypeScript OTLP client exists anywhere in Pantheon.** This epic is the first to author one — using the standard `@opentelemetry/*` SDK packages (official OTEL packages, not a Pantheon-specific library), not building OTEL protocol handling from scratch.
 
-**`/Users/mdostal/Code/monitoring`** (older, separate telemetry stack):
+**`/path/to/monitoring`** (older, separate telemetry stack):
 - Has `src/patterns/BackoffStrategy.js` — a small, pure, dependency-free delay-calculator (`exponential`/`linear`/`jitter` + `shouldRetry`). Reusable *pattern* (not directly importable — different repo/package) for the in-process ticker's potential backoff behavior when a lane stays healthy (constraints doc: "backs off when the lane is healthy").
 - Confirmed **not** Argus, not a scheduler abstraction — just a distinct pre-existing stack. No conflict/overlap with this epic's scope.
 

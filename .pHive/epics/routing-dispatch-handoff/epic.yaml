@@ -6,7 +6,7 @@ description: >
   every transport returns a dispatch-ready handle without leaking credentials,
   outcomes can be reported back into the RouteLedger, and an end-to-end
   operator smoke verifies Auriga/Minerva can consume the contract.
-target_codebase: /Users/mdostal/Code/heimdall
+target_codebase: /path/to/heimdall
 methodology: classic
 version_bump: minor
 sidecar_retention: committed

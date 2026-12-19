@@ -57,7 +57,7 @@ steps:
     depends_on: [review]
 
 context:
-  codebase: /Users/mdostal/Documents/work/pantheon/heimdall
+  codebase: /path/to/heimdall
   key_files:
     - path: src/api/http-server.ts
       purpose: owns getLaneStatuses() (line ~536) and the GET /lanes handler (line ~711) being extended

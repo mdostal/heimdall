@@ -1,6 +1,6 @@
 name: hdl-lane-override
 title: Manual lane override — enable/disable through the existing ControlAdapter path
-target_codebase: /Users/mdostal/Documents/work/pantheon/heimdall
+target_codebase: /path/to/heimdall
 methodology: classic
 version_bump: minor
 sidecar_retention: transient

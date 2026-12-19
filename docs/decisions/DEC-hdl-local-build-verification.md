@@ -10,7 +10,7 @@ nav_order: 1
 GitHub Actions minutes are free; the `pull_request` trigger in
 `.github/workflows/ci.yml` is restored and CI is the merge gate again.
 `scripts/hive-verify.sh` has been removed (Pantheon no longer builds on the
-hive box). The record below is kept for history.
+build host). The record below is kept for history.
 
 Originally accepted 2026-08-12.
 
@@ -36,7 +36,7 @@ not a one-off workaround.
 ## What changed
 
 1. **`scripts/hive-verify.sh`** (new) — the verification script, meant to be
-   run from the hive box (or over SSH from anywhere). Always hard-resets its
+   run from the build host (or over SSH from anywhere). Always hard-resets its
    dedicated build checkout to the target ref first — this directory is
    build-only, never a dev checkout, and the script never pushes or commits.
 2. **`.github/workflows/ci.yml`** — the `pull_request:` trigger is removed;
@@ -62,12 +62,12 @@ not a one-off workaround.
 
 - Before merging a PR to `main`, run `ssh <build-box-user>@<build-box-ip>
   /path/to/hive-ci/verify-heimdall.sh <ref>` (or the equivalent local
-  script at `scripts/hive-verify.sh` if run directly on the hive box) and
+  script at `scripts/hive-verify.sh` if run directly on the build host) and
   confirm `PASS` before merging — this replaces "wait for the green check."
 - If GitHub Actions billing gets resolved later, re-enabling `ci.yml`'s
   `pull_request:` trigger is a one-line revert of this doc's change — the
   workflow file itself is untouched otherwise.
-- The hive-box build checkout (`/path/to/hive-ci/heimdall`) needs the
+- The build host build checkout (`/path/to/hive-ci/heimdall`) needs the
   same Node version Heimdall requires (`>=22.13.0`) — confirmed present via
   `nvm` (`v24.18.1` at time of writing) — `hive-verify.sh` sources `nvm.sh`
   itself so it works whether invoked interactively or over a bare `ssh

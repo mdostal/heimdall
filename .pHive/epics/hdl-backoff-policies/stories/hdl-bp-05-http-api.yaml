@@ -39,7 +39,7 @@ steps:
     agent: developer
 
 context:
-  codebase: /Users/mdostal/Documents/work/pantheon/heimdall
+  codebase: /path/to/heimdall
   key_files:
     - src/api/http-server.ts
   tech_stack: [typescript, node]

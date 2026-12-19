@@ -30,7 +30,7 @@ steps:
     agent: developer
 
 context:
-  codebase: /Users/mdostal/Documents/work/pantheon/heimdall
+  codebase: /path/to/heimdall
   key_files:
     - path: src/core/route-selector.ts
       purpose: take main's version wholesale — dev's copy is stale (no override gating, no model substitution)

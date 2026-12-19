@@ -1,6 +1,6 @@
 name: hdl-multica-status-handoff
 title: Retire broken Multica actuation, complete status handoff for Pantheon to build the real lever
-target_codebase: /Users/mdostal/Documents/work/pantheon/heimdall
+target_codebase: /path/to/heimdall
 methodology: classic
 version_bump: minor
 sidecar_retention: transient
@@ -25,7 +25,7 @@ planning_team:
 description: >
   heimdall#83: MulticaControlAdapter's disable lever (max_concurrent_tasks:
   0) is rejected by Multica's real API — confirmed live against
-  dostal@hive. An Artifact presented four ways to patch the lever itself
+  operator@host-b. An Artifact presented four ways to patch the lever itself
   (throttle-to-floor, archive-based, severity-tiered hybrid, pluggable
   policy). The operator rejected patching it: "your job is to turn off the
   lever not to fix it -- so it seems you need to give back the status and

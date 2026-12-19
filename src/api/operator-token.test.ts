@@ -209,8 +209,8 @@ test("pantheon resolver: core-api refusing or unreachable -> undefined, still cl
 // ---- HTTP: every write route ---------------------------------------------
 
 const FLEET = {
-  machines: [{ machine: "hive", policy: { max_level: 4, quiet_minutes: 0 } }],
-  workers: [{ worker_id: "hive-claude", machine: "hive", lane_id: "claude", runtime: "claude", capacity: 4, agents: [{ name: "a", boards: ["PANT"] }] }],
+  machines: [{ machine: "host-b", policy: { max_level: 4, quiet_minutes: 0 } }],
+  workers: [{ worker_id: "host-b-claude", machine: "host-b", lane_id: "claude", runtime: "claude", capacity: 4, agents: [{ name: "a", boards: ["PANT"] }] }],
 };
 
 async function withServer(guard: OperatorTokenGuard, fn: (base: string) => Promise<void>): Promise<void> {
@@ -257,12 +257,12 @@ const WRITE_ROUTES: [string, string][] = [
   ["POST", "/route"],
   ["POST", "/route/some-decision/outcome"],
   ["POST", "/rotation/claude/rotate"],
-  ["POST", "/fleet/machines/hive/report"],
-  ["POST", "/fleet/machines/hive/override"],
-  ["POST", "/fleet/workers/hive-claude/override"],
+  ["POST", "/fleet/machines/host-b/report"],
+  ["POST", "/fleet/machines/host-b/override"],
+  ["POST", "/fleet/workers/host-b-claude/override"],
   ["POST", "/fleet/workers"],
   ["POST", "/fleet/machines"],
-  ["DELETE", "/fleet/workers/hive-claude"],
+  ["DELETE", "/fleet/workers/host-b-claude"],
   ["PUT", "/lanes/claude"],
 ];
 

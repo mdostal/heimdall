@@ -1,6 +1,6 @@
 name: hdl-desktop-app
 title: Standalone Tauri v2 desktop app -- single-point-of-install dogfooding shell
-target_codebase: /Users/mdostal/Documents/work/pantheon/heimdall
+target_codebase: /path/to/heimdall
 methodology: classic
 version_bump: minor
 sidecar_retention: transient

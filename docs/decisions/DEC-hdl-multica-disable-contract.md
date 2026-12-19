@@ -30,7 +30,7 @@ working version of this feature to restore.
 ## What's actually true about Multica's API (verified live + against real source, not assumed)
 
 Read directly from Multica's own server source
-(`dostal@hive:/Users/hive/Code/spikes/multica`, `server` package) and
+(`operator@host-b:/Users/example/Code/spikes/multica`, `server` package) and
 confirmed against a live 400 from the real instance:
 
 - **Concurrency has a hard floor of 1, not 0.**

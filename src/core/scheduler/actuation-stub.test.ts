@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { ActuationStub } from "./actuation-stub.js";
 
-const LANE = { lane_id: "claude@mathew.dostal", provider: "claude" };
+const LANE = { lane_id: "claude@demo-lane", provider: "claude" };
 
 test("does not fire on the first observation (no prior status to compare against)", () => {
   const stub = new ActuationStub(() => "2026-07-25T00:00:00.000Z", () => {});
@@ -84,7 +84,7 @@ test("reason/reset_at default to null when no context is provided (back-compat, 
 
 test("tracks lanes independently — one lane's transition does not affect another's baseline", () => {
   const stub = new ActuationStub(() => "2026-07-25T00:00:00.000Z", () => {});
-  const laneA = { lane_id: "claude@mathew.dostal", provider: "claude" };
+  const laneA = { lane_id: "claude@demo-lane", provider: "claude" };
   const laneB = { lane_id: "codex", provider: "codex" };
 
   stub.onStatusChange(laneA, "up");
@@ -93,5 +93,5 @@ test("tracks lanes independently — one lane's transition does not affect anoth
 
   const actions = stub.getRecordedActions();
   assert.equal(actions.length, 1);
-  assert.equal(actions[0].laneId, "claude@mathew.dostal");
+  assert.equal(actions[0].laneId, "claude@demo-lane");
 });

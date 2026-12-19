@@ -53,7 +53,7 @@ GET /lanes
 → 200 OK
 [
   {
-    "lane_id": "claude@mathew.dostal",
+    "lane_id": "claude@demo-lane",
     "provider": "claude",
     "status": "up" | "down" | "out_of_credit" | "degraded",
     "reset_at": "2026-07-26T00:00:00Z" | null,

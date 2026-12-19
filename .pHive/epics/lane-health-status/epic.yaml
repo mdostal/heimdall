@@ -8,7 +8,7 @@ description: >
   surfaces, meeting a 10-second status-correctness SLA. No routing/selection
   logic ships in this epic — that's explicitly P1+. Gated by a per-provider
   (Claude + Codex) signal-inventory spike before adapter content is built.
-target_codebase: /Users/mdostal/Code/heimdall
+target_codebase: /path/to/heimdall
 methodology: classic
 version_bump: minor
 sidecar_retention: committed

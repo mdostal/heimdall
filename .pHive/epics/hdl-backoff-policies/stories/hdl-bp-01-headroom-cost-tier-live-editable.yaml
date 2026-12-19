@@ -57,7 +57,7 @@ steps:
     agent: developer
 
 context:
-  codebase: /Users/mdostal/Documents/work/pantheon/heimdall
+  codebase: /path/to/heimdall
   key_files:
     - src/core/state-store.ts
     - src/core/lane-registry.ts

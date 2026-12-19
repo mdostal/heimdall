@@ -60,7 +60,7 @@ Why fail closed: an unconfigured Heimdall that accepted writes would leave the f
 | Dashboard (`GET /`) | Its writes send `X-Pantheon-Operator-Token`. On the first `401` the page asks the operator for the token once, keeps it in that browser's `localStorage` (`heimdall.operatorToken`) and retries. A second `401` forgets the stored token. |
 | MCP server, `heimdall` CLI | Run in-process against the SQLite database, not over HTTP, so they need no token. Access to the database file is the trust boundary there; keep `HEIMDALL_DB_PATH` readable only by the operator. |
 | Desktop app (Tauri) | Runs the same server as a sidecar and only reads `GET /desktop-icon`. Its dashboard writes prompt for the token like the browser. To avoid the prompt, put `PANTHEON_OPERATOR_TOKEN` in the app's `.env`. |
-| Pantheon core-api (route client, lane sync, lane breaker, fleet switches), the autopilot, the hive guard (`hive_scaler.py`) | They live in pantheon-v2 and must send the token on their Heimdall writes before a Heimdall with this guard is deployed. Tracked in PANT-2118. |
+| Pantheon core-api (route client, lane sync, lane breaker, fleet switches), the autopilot, the fleet guard (`hive_scaler.py`) | They live in pantheon-v2 and must send the token on their Heimdall writes before a Heimdall with this guard is deployed. Tracked in PANT-2118. |
 
 ## Other boundaries
 

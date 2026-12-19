@@ -9,9 +9,9 @@ import type { LaneStatusChangedEvent } from "./lane-events.js";
 
 test("a declared lane with no recorded status reports down/unconfigured (REQ-07)", () => {
   const store = new StateStore(":memory:");
-  store.upsertLane({ lane_id: "claude@mathew.dostal", provider: "claude", credential_ref: "CLAUDE_TOKEN" });
+  store.upsertLane({ lane_id: "claude@demo-lane", provider: "claude", credential_ref: "CLAUDE_TOKEN" });
 
-  const status = store.getCurrentStatus("claude@mathew.dostal");
+  const status = store.getCurrentStatus("claude@demo-lane");
   assert.ok(status);
   assert.equal(status?.status, "down");
   assert.match(status?.reason ?? "", /unconfigured/);
@@ -46,7 +46,7 @@ test("recordStatus() never violates the lanes FK, even without a prior upsertLan
 test("hdl-error-taxonomy: error_code round-trips through recordStatus/getCurrentStatus", () => {
   const store = new StateStore(":memory:");
   store.recordStatus({
-    lane_id: "claude@mathew.dostal",
+    lane_id: "claude@demo-lane",
     status: "degraded",
     reset_at: null,
     reason: "rate limited",
@@ -55,14 +55,14 @@ test("hdl-error-taxonomy: error_code round-trips through recordStatus/getCurrent
     observed_at: "2026-07-25T12:00:00.000Z",
   });
 
-  assert.equal(store.getCurrentStatus("claude@mathew.dostal")?.error_code, "rate_limit");
+  assert.equal(store.getCurrentStatus("claude@demo-lane")?.error_code, "rate_limit");
   store.close();
 });
 
 test("hdl-error-taxonomy: error_code defaults to null when the caller omits it entirely (backward-compatible call sites)", () => {
   const store = new StateStore(":memory:");
   store.recordStatus({
-    lane_id: "claude@mathew.dostal",
+    lane_id: "claude@demo-lane",
     status: "up",
     reset_at: null,
     reason: null,
@@ -70,23 +70,23 @@ test("hdl-error-taxonomy: error_code defaults to null when the caller omits it e
     observed_at: "2026-07-25T12:00:00.000Z",
   });
 
-  assert.equal(store.getCurrentStatus("claude@mathew.dostal")?.error_code, null);
+  assert.equal(store.getCurrentStatus("claude@demo-lane")?.error_code, null);
   store.close();
 });
 
 test("hdl-error-taxonomy: a lane with no status recorded yet reports error_code: null (REQ-07 unconfigured fallback)", () => {
   const store = new StateStore(":memory:");
-  store.upsertLane({ lane_id: "claude@mathew.dostal", provider: "claude", credential_ref: "CLAUDE_TOKEN" });
-  assert.equal(store.getCurrentStatus("claude@mathew.dostal")?.error_code, null);
+  store.upsertLane({ lane_id: "claude@demo-lane", provider: "claude", credential_ref: "CLAUDE_TOKEN" });
+  assert.equal(store.getCurrentStatus("claude@demo-lane")?.error_code, null);
   store.close();
 });
 
 test("recordStatus()'s FK guard does not clobber a lane's real provider/credential_ref already on file", () => {
   const store = new StateStore(":memory:");
-  store.upsertLane({ lane_id: "claude@mathew.dostal", provider: "claude", credential_ref: "CLAUDE_TOKEN" });
+  store.upsertLane({ lane_id: "claude@demo-lane", provider: "claude", credential_ref: "CLAUDE_TOKEN" });
 
   store.recordStatus({
-    lane_id: "claude@mathew.dostal",
+    lane_id: "claude@demo-lane",
     status: "up",
     reset_at: null,
     reason: null,
@@ -96,17 +96,17 @@ test("recordStatus()'s FK guard does not clobber a lane's real provider/credenti
 
   const lanes = store.listLanes().map((lane) => ({ ...lane }));
   assert.deepEqual(lanes, [
-    { lane_id: "claude@mathew.dostal", provider: "claude", credential_ref: "CLAUDE_TOKEN" },
+    { lane_id: "claude@demo-lane", provider: "claude", credential_ref: "CLAUDE_TOKEN" },
   ]);
   store.close();
 });
 
 test("current status = latest row per lane_id", () => {
   const store = new StateStore(":memory:");
-  store.upsertLane({ lane_id: "claude@mathew.dostal", provider: "claude", credential_ref: "CLAUDE_TOKEN" });
+  store.upsertLane({ lane_id: "claude@demo-lane", provider: "claude", credential_ref: "CLAUDE_TOKEN" });
 
   store.recordStatus({
-    lane_id: "claude@mathew.dostal",
+    lane_id: "claude@demo-lane",
     status: "up",
     reset_at: null,
     reason: null,
@@ -114,7 +114,7 @@ test("current status = latest row per lane_id", () => {
     observed_at: "2026-07-25T00:00:00.000Z",
   });
   store.recordStatus({
-    lane_id: "claude@mathew.dostal",
+    lane_id: "claude@demo-lane",
     status: "degraded",
     reset_at: null,
     reason: "elevated latency",
@@ -122,7 +122,7 @@ test("current status = latest row per lane_id", () => {
     observed_at: "2026-07-25T00:05:00.000Z",
   });
 
-  const status = store.getCurrentStatus("claude@mathew.dostal");
+  const status = store.getCurrentStatus("claude@demo-lane");
   assert.equal(status?.status, "degraded");
   assert.equal(status?.reason, "elevated latency");
   assert.equal(status?.last_updated, "2026-07-25T00:05:00.000Z");
@@ -135,11 +135,11 @@ test("current status breaks observed_at ties by insertion order (rowid)", () => 
   // tie-break. Regression test for a real bug found via lane-pipeline.test.ts's
   // consecutive-probe corroboration scenario.
   const store = new StateStore(":memory:");
-  store.upsertLane({ lane_id: "claude@mathew.dostal", provider: "claude", credential_ref: "CLAUDE_TOKEN" });
+  store.upsertLane({ lane_id: "claude@demo-lane", provider: "claude", credential_ref: "CLAUDE_TOKEN" });
 
   const sameTimestamp = "2026-07-25T12:00:00.000Z";
   store.recordStatus({
-    lane_id: "claude@mathew.dostal",
+    lane_id: "claude@demo-lane",
     status: "degraded",
     reset_at: null,
     reason: "first",
@@ -147,7 +147,7 @@ test("current status breaks observed_at ties by insertion order (rowid)", () => 
     observed_at: sameTimestamp,
   });
   store.recordStatus({
-    lane_id: "claude@mathew.dostal",
+    lane_id: "claude@demo-lane",
     status: "down",
     reset_at: null,
     reason: "second",
@@ -155,7 +155,7 @@ test("current status breaks observed_at ties by insertion order (rowid)", () => 
     observed_at: sameTimestamp,
   });
 
-  const status = store.getCurrentStatus("claude@mathew.dostal");
+  const status = store.getCurrentStatus("claude@demo-lane");
   assert.equal(status?.reason, "second");
   assert.equal(status?.status, "down");
   store.close();
@@ -163,11 +163,11 @@ test("current status breaks observed_at ties by insertion order (rowid)", () => 
 
 test("getLastObservedAt breaks observed_at ties by insertion order (rowid)", () => {
   const store = new StateStore(":memory:");
-  store.upsertLane({ lane_id: "claude@mathew.dostal", provider: "claude", credential_ref: "CLAUDE_TOKEN" });
+  store.upsertLane({ lane_id: "claude@demo-lane", provider: "claude", credential_ref: "CLAUDE_TOKEN" });
 
   const sameTimestamp = "2026-07-25T12:00:00.000Z";
   store.recordStatus({
-    lane_id: "claude@mathew.dostal",
+    lane_id: "claude@demo-lane",
     status: "up",
     reset_at: null,
     reason: null,
@@ -175,7 +175,7 @@ test("getLastObservedAt breaks observed_at ties by insertion order (rowid)", () 
     observed_at: sameTimestamp,
   });
   store.recordStatus({
-    lane_id: "claude@mathew.dostal",
+    lane_id: "claude@demo-lane",
     status: "up",
     reset_at: null,
     reason: null,
@@ -183,24 +183,24 @@ test("getLastObservedAt breaks observed_at ties by insertion order (rowid)", () 
     observed_at: sameTimestamp,
   });
 
-  assert.equal(store.getLastObservedAt("claude@mathew.dostal", "passive"), sameTimestamp);
+  assert.equal(store.getLastObservedAt("claude@demo-lane", "passive"), sameTimestamp);
   store.close();
 });
 
 test("hasRecordedStatus is false while only the no-status fallback exists, true once a status is recorded", () => {
   const store = new StateStore(":memory:");
-  store.upsertLane({ lane_id: "claude@mathew.dostal", provider: "claude", credential_ref: "CLAUDE_TOKEN" });
+  store.upsertLane({ lane_id: "claude@demo-lane", provider: "claude", credential_ref: "CLAUDE_TOKEN" });
 
-  assert.equal(store.hasRecordedStatus("claude@mathew.dostal"), false);
+  assert.equal(store.hasRecordedStatus("claude@demo-lane"), false);
   store.recordStatus({
-    lane_id: "claude@mathew.dostal",
+    lane_id: "claude@demo-lane",
     status: "up",
     reset_at: null,
     reason: null,
     signal_source: "active_probe",
     observed_at: "2026-07-25T12:00:00.000Z",
   });
-  assert.equal(store.hasRecordedStatus("claude@mathew.dostal"), true);
+  assert.equal(store.hasRecordedStatus("claude@demo-lane"), true);
   store.close();
 });
 
@@ -217,7 +217,7 @@ test("upsertLane updates provider/credential_ref without duplicating the row", (
 
 test("getAllCurrentStatuses returns one entry per declared lane", () => {
   const store = new StateStore(":memory:");
-  store.upsertLane({ lane_id: "claude@mathew.dostal", provider: "claude", credential_ref: "CLAUDE_TOKEN" });
+  store.upsertLane({ lane_id: "claude@demo-lane", provider: "claude", credential_ref: "CLAUDE_TOKEN" });
   store.upsertLane({ lane_id: "codex", provider: "codex", credential_ref: "CODEX_TOKEN" });
 
   const statuses = store.getAllCurrentStatuses();
@@ -227,56 +227,56 @@ test("getAllCurrentStatuses returns one entry per declared lane", () => {
 
 test("getManualOverride defaults to null for a lane with no override set (hdl-lo-01)", () => {
   const store = new StateStore(":memory:");
-  store.upsertLane({ lane_id: "claude@mathew.dostal", provider: "claude", credential_ref: "CLAUDE_TOKEN" });
+  store.upsertLane({ lane_id: "claude@demo-lane", provider: "claude", credential_ref: "CLAUDE_TOKEN" });
 
-  assert.equal(store.getManualOverride("claude@mathew.dostal"), null);
+  assert.equal(store.getManualOverride("claude@demo-lane"), null);
   store.close();
 });
 
 test("setManualOverride persists and getManualOverride reads it back (hdl-lo-01)", () => {
   const store = new StateStore(":memory:");
-  store.upsertLane({ lane_id: "claude@mathew.dostal", provider: "claude", credential_ref: "CLAUDE_TOKEN" });
+  store.upsertLane({ lane_id: "claude@demo-lane", provider: "claude", credential_ref: "CLAUDE_TOKEN" });
 
-  store.setManualOverride("claude@mathew.dostal", "disabled");
-  assert.equal(store.getManualOverride("claude@mathew.dostal"), "disabled");
+  store.setManualOverride("claude@demo-lane", "disabled");
+  assert.equal(store.getManualOverride("claude@demo-lane"), "disabled");
 
-  store.setManualOverride("claude@mathew.dostal", "enabled");
-  assert.equal(store.getManualOverride("claude@mathew.dostal"), "enabled");
+  store.setManualOverride("claude@demo-lane", "enabled");
+  assert.equal(store.getManualOverride("claude@demo-lane"), "enabled");
 
-  store.setManualOverride("claude@mathew.dostal", null);
-  assert.equal(store.getManualOverride("claude@mathew.dostal"), null);
+  store.setManualOverride("claude@demo-lane", null);
+  assert.equal(store.getManualOverride("claude@demo-lane"), null);
   store.close();
 });
 
 test("hdl-override-reason: getOverrideReason defaults to null, setManualOverride persists and reads it back", () => {
   const store = new StateStore(":memory:");
-  store.upsertLane({ lane_id: "claude@mathew.dostal", provider: "claude", credential_ref: "CLAUDE_TOKEN" });
+  store.upsertLane({ lane_id: "claude@demo-lane", provider: "claude", credential_ref: "CLAUDE_TOKEN" });
 
-  assert.equal(store.getOverrideReason("claude@mathew.dostal"), null);
+  assert.equal(store.getOverrideReason("claude@demo-lane"), null);
 
-  store.setManualOverride("claude@mathew.dostal", "disabled", "cost review in progress");
-  assert.equal(store.getOverrideReason("claude@mathew.dostal"), "cost review in progress");
+  store.setManualOverride("claude@demo-lane", "disabled", "cost review in progress");
+  assert.equal(store.getOverrideReason("claude@demo-lane"), "cost review in progress");
   store.close();
 });
 
 test("hdl-override-reason: setManualOverride(laneId, null, reason) discards the reason -- a reason with no active override is meaningless", () => {
   const store = new StateStore(":memory:");
-  store.upsertLane({ lane_id: "claude@mathew.dostal", provider: "claude", credential_ref: "CLAUDE_TOKEN" });
+  store.upsertLane({ lane_id: "claude@demo-lane", provider: "claude", credential_ref: "CLAUDE_TOKEN" });
 
-  store.setManualOverride("claude@mathew.dostal", "disabled", "cost review in progress");
-  store.setManualOverride("claude@mathew.dostal", null, "this should be discarded");
+  store.setManualOverride("claude@demo-lane", "disabled", "cost review in progress");
+  store.setManualOverride("claude@demo-lane", null, "this should be discarded");
 
-  assert.equal(store.getManualOverride("claude@mathew.dostal"), null);
-  assert.equal(store.getOverrideReason("claude@mathew.dostal"), null);
+  assert.equal(store.getManualOverride("claude@demo-lane"), null);
+  assert.equal(store.getOverrideReason("claude@demo-lane"), null);
   store.close();
 });
 
 test("hdl-override-reason: reason defaults to null when omitted", () => {
   const store = new StateStore(":memory:");
-  store.upsertLane({ lane_id: "claude@mathew.dostal", provider: "claude", credential_ref: "CLAUDE_TOKEN" });
+  store.upsertLane({ lane_id: "claude@demo-lane", provider: "claude", credential_ref: "CLAUDE_TOKEN" });
 
-  store.setManualOverride("claude@mathew.dostal", "enabled");
-  assert.equal(store.getOverrideReason("claude@mathew.dostal"), null);
+  store.setManualOverride("claude@demo-lane", "enabled");
+  assert.equal(store.getOverrideReason("claude@demo-lane"), null);
   store.close();
 });
 
@@ -290,26 +290,26 @@ test("setManualOverride works even when the lane was never upserted first (guard
 
 test("setManualOverride does not clobber a lane's provider/credential_ref already on file", () => {
   const store = new StateStore(":memory:");
-  store.upsertLane({ lane_id: "claude@mathew.dostal", provider: "claude", credential_ref: "CLAUDE_TOKEN" });
+  store.upsertLane({ lane_id: "claude@demo-lane", provider: "claude", credential_ref: "CLAUDE_TOKEN" });
 
-  store.setManualOverride("claude@mathew.dostal", "enabled");
+  store.setManualOverride("claude@demo-lane", "enabled");
 
   const lanes = store.listLanes().map((lane) => ({ ...lane }));
   assert.deepEqual(lanes, [
-    { lane_id: "claude@mathew.dostal", provider: "claude", credential_ref: "CLAUDE_TOKEN" },
+    { lane_id: "claude@demo-lane", provider: "claude", credential_ref: "CLAUDE_TOKEN" },
   ]);
   store.close();
 });
 
 test("upsertLane does not clobber a previously-set manual_override (re-upserts happen on every GET /lanes call)", () => {
   const store = new StateStore(":memory:");
-  store.upsertLane({ lane_id: "claude@mathew.dostal", provider: "claude", credential_ref: "CLAUDE_TOKEN" });
-  store.setManualOverride("claude@mathew.dostal", "disabled");
+  store.upsertLane({ lane_id: "claude@demo-lane", provider: "claude", credential_ref: "CLAUDE_TOKEN" });
+  store.setManualOverride("claude@demo-lane", "disabled");
 
   // Simulate a second GET /lanes call re-upserting the same lane.
-  store.upsertLane({ lane_id: "claude@mathew.dostal", provider: "claude", credential_ref: "CLAUDE_TOKEN" });
+  store.upsertLane({ lane_id: "claude@demo-lane", provider: "claude", credential_ref: "CLAUDE_TOKEN" });
 
-  assert.equal(store.getManualOverride("claude@mathew.dostal"), "disabled");
+  assert.equal(store.getManualOverride("claude@demo-lane"), "disabled");
   store.close();
 });
 
@@ -330,9 +330,9 @@ test("a StateStore opened against a DB file created before manual_override exist
   try {
     assert.doesNotThrow(() => {
       const store = new StateStore(dbPath);
-      store.upsertLane({ lane_id: "claude@mathew.dostal", provider: "claude", credential_ref: "CLAUDE_TOKEN" });
-      store.setManualOverride("claude@mathew.dostal", "disabled");
-      assert.equal(store.getManualOverride("claude@mathew.dostal"), "disabled");
+      store.upsertLane({ lane_id: "claude@demo-lane", provider: "claude", credential_ref: "CLAUDE_TOKEN" });
+      store.setManualOverride("claude@demo-lane", "disabled");
+      assert.equal(store.getManualOverride("claude@demo-lane"), "disabled");
       store.close();
     });
   } finally {
@@ -342,21 +342,21 @@ test("a StateStore opened against a DB file created before manual_override exist
 
 test("getManualResetAt defaults to null for a lane with no manual reset_at set (hdl-lm-03)", () => {
   const store = new StateStore(":memory:");
-  store.upsertLane({ lane_id: "claude@mathew.dostal", provider: "claude", credential_ref: "CLAUDE_TOKEN" });
+  store.upsertLane({ lane_id: "claude@demo-lane", provider: "claude", credential_ref: "CLAUDE_TOKEN" });
 
-  assert.equal(store.getManualResetAt("claude@mathew.dostal"), null);
+  assert.equal(store.getManualResetAt("claude@demo-lane"), null);
   store.close();
 });
 
 test("setManualResetAt persists and getManualResetAt reads it back, including clearing (hdl-lm-03)", () => {
   const store = new StateStore(":memory:");
-  store.upsertLane({ lane_id: "claude@mathew.dostal", provider: "claude", credential_ref: "CLAUDE_TOKEN" });
+  store.upsertLane({ lane_id: "claude@demo-lane", provider: "claude", credential_ref: "CLAUDE_TOKEN" });
 
-  store.setManualResetAt("claude@mathew.dostal", "2026-08-13T18:00:00.000Z");
-  assert.equal(store.getManualResetAt("claude@mathew.dostal"), "2026-08-13T18:00:00.000Z");
+  store.setManualResetAt("claude@demo-lane", "2026-08-13T18:00:00.000Z");
+  assert.equal(store.getManualResetAt("claude@demo-lane"), "2026-08-13T18:00:00.000Z");
 
-  store.setManualResetAt("claude@mathew.dostal", null);
-  assert.equal(store.getManualResetAt("claude@mathew.dostal"), null);
+  store.setManualResetAt("claude@demo-lane", null);
+  assert.equal(store.getManualResetAt("claude@demo-lane"), null);
   store.close();
 });
 
@@ -370,15 +370,15 @@ test("setManualResetAt works even when the lane was never upserted first (hdl-lm
 
 test("setManualResetAt does not clobber manual_override or provider/credential_ref already on file (hdl-lm-03)", () => {
   const store = new StateStore(":memory:");
-  store.upsertLane({ lane_id: "claude@mathew.dostal", provider: "claude", credential_ref: "CLAUDE_TOKEN" });
-  store.setManualOverride("claude@mathew.dostal", "disabled");
+  store.upsertLane({ lane_id: "claude@demo-lane", provider: "claude", credential_ref: "CLAUDE_TOKEN" });
+  store.setManualOverride("claude@demo-lane", "disabled");
 
-  store.setManualResetAt("claude@mathew.dostal", "2026-08-13T18:00:00.000Z");
+  store.setManualResetAt("claude@demo-lane", "2026-08-13T18:00:00.000Z");
 
-  assert.equal(store.getManualOverride("claude@mathew.dostal"), "disabled");
+  assert.equal(store.getManualOverride("claude@demo-lane"), "disabled");
   const lanes = store.listLanes().map((lane) => ({ ...lane }));
   assert.deepEqual(lanes, [
-    { lane_id: "claude@mathew.dostal", provider: "claude", credential_ref: "CLAUDE_TOKEN" },
+    { lane_id: "claude@demo-lane", provider: "claude", credential_ref: "CLAUDE_TOKEN" },
   ]);
   store.close();
 });
@@ -401,9 +401,9 @@ test("a StateStore opened against a DB file created before manual_reset_at exist
   try {
     assert.doesNotThrow(() => {
       const store = new StateStore(dbPath);
-      store.upsertLane({ lane_id: "claude@mathew.dostal", provider: "claude", credential_ref: "CLAUDE_TOKEN" });
-      store.setManualResetAt("claude@mathew.dostal", "2026-08-13T18:00:00.000Z");
-      assert.equal(store.getManualResetAt("claude@mathew.dostal"), "2026-08-13T18:00:00.000Z");
+      store.upsertLane({ lane_id: "claude@demo-lane", provider: "claude", credential_ref: "CLAUDE_TOKEN" });
+      store.setManualResetAt("claude@demo-lane", "2026-08-13T18:00:00.000Z");
+      assert.equal(store.getManualResetAt("claude@demo-lane"), "2026-08-13T18:00:00.000Z");
       store.close();
     });
   } finally {
@@ -413,21 +413,21 @@ test("a StateStore opened against a DB file created before manual_reset_at exist
 
 test("getManualHeadroom defaults to null for a lane with no manual headroom set (hdl-bp-01)", () => {
   const store = new StateStore(":memory:");
-  store.upsertLane({ lane_id: "claude@mathew.dostal", provider: "claude", credential_ref: "CLAUDE_TOKEN" });
+  store.upsertLane({ lane_id: "claude@demo-lane", provider: "claude", credential_ref: "CLAUDE_TOKEN" });
 
-  assert.equal(store.getManualHeadroom("claude@mathew.dostal"), null);
+  assert.equal(store.getManualHeadroom("claude@demo-lane"), null);
   store.close();
 });
 
 test("setManualHeadroom persists and getManualHeadroom reads it back, including clearing (hdl-bp-01)", () => {
   const store = new StateStore(":memory:");
-  store.upsertLane({ lane_id: "claude@mathew.dostal", provider: "claude", credential_ref: "CLAUDE_TOKEN" });
+  store.upsertLane({ lane_id: "claude@demo-lane", provider: "claude", credential_ref: "CLAUDE_TOKEN" });
 
-  store.setManualHeadroom("claude@mathew.dostal", 500);
-  assert.equal(store.getManualHeadroom("claude@mathew.dostal"), 500);
+  store.setManualHeadroom("claude@demo-lane", 500);
+  assert.equal(store.getManualHeadroom("claude@demo-lane"), 500);
 
-  store.setManualHeadroom("claude@mathew.dostal", null);
-  assert.equal(store.getManualHeadroom("claude@mathew.dostal"), null);
+  store.setManualHeadroom("claude@demo-lane", null);
+  assert.equal(store.getManualHeadroom("claude@demo-lane"), null);
   store.close();
 });
 
@@ -441,15 +441,15 @@ test("setManualHeadroom works even when the lane was never upserted first (hdl-b
 
 test("setManualHeadroom does not clobber manual_override or provider/credential_ref already on file (hdl-bp-01)", () => {
   const store = new StateStore(":memory:");
-  store.upsertLane({ lane_id: "claude@mathew.dostal", provider: "claude", credential_ref: "CLAUDE_TOKEN" });
-  store.setManualOverride("claude@mathew.dostal", "disabled");
+  store.upsertLane({ lane_id: "claude@demo-lane", provider: "claude", credential_ref: "CLAUDE_TOKEN" });
+  store.setManualOverride("claude@demo-lane", "disabled");
 
-  store.setManualHeadroom("claude@mathew.dostal", 500);
+  store.setManualHeadroom("claude@demo-lane", 500);
 
-  assert.equal(store.getManualOverride("claude@mathew.dostal"), "disabled");
+  assert.equal(store.getManualOverride("claude@demo-lane"), "disabled");
   const lanes = store.listLanes().map((lane) => ({ ...lane }));
   assert.deepEqual(lanes, [
-    { lane_id: "claude@mathew.dostal", provider: "claude", credential_ref: "CLAUDE_TOKEN" },
+    { lane_id: "claude@demo-lane", provider: "claude", credential_ref: "CLAUDE_TOKEN" },
   ]);
   store.close();
 });
@@ -472,9 +472,9 @@ test("a StateStore opened against a DB file created before manual_headroom exist
   try {
     assert.doesNotThrow(() => {
       const store = new StateStore(dbPath);
-      store.upsertLane({ lane_id: "claude@mathew.dostal", provider: "claude", credential_ref: "CLAUDE_TOKEN" });
-      store.setManualHeadroom("claude@mathew.dostal", 500);
-      assert.equal(store.getManualHeadroom("claude@mathew.dostal"), 500);
+      store.upsertLane({ lane_id: "claude@demo-lane", provider: "claude", credential_ref: "CLAUDE_TOKEN" });
+      store.setManualHeadroom("claude@demo-lane", 500);
+      assert.equal(store.getManualHeadroom("claude@demo-lane"), 500);
       store.close();
     });
   } finally {
@@ -484,21 +484,21 @@ test("a StateStore opened against a DB file created before manual_headroom exist
 
 test("getManualCostTier defaults to null for a lane with no manual cost tier set (hdl-bp-01)", () => {
   const store = new StateStore(":memory:");
-  store.upsertLane({ lane_id: "claude@mathew.dostal", provider: "claude", credential_ref: "CLAUDE_TOKEN" });
+  store.upsertLane({ lane_id: "claude@demo-lane", provider: "claude", credential_ref: "CLAUDE_TOKEN" });
 
-  assert.equal(store.getManualCostTier("claude@mathew.dostal"), null);
+  assert.equal(store.getManualCostTier("claude@demo-lane"), null);
   store.close();
 });
 
 test("setManualCostTier persists and getManualCostTier reads it back, including clearing (hdl-bp-01)", () => {
   const store = new StateStore(":memory:");
-  store.upsertLane({ lane_id: "claude@mathew.dostal", provider: "claude", credential_ref: "CLAUDE_TOKEN" });
+  store.upsertLane({ lane_id: "claude@demo-lane", provider: "claude", credential_ref: "CLAUDE_TOKEN" });
 
-  store.setManualCostTier("claude@mathew.dostal", "high");
-  assert.equal(store.getManualCostTier("claude@mathew.dostal"), "high");
+  store.setManualCostTier("claude@demo-lane", "high");
+  assert.equal(store.getManualCostTier("claude@demo-lane"), "high");
 
-  store.setManualCostTier("claude@mathew.dostal", null);
-  assert.equal(store.getManualCostTier("claude@mathew.dostal"), null);
+  store.setManualCostTier("claude@demo-lane", null);
+  assert.equal(store.getManualCostTier("claude@demo-lane"), null);
   store.close();
 });
 
@@ -512,15 +512,15 @@ test("setManualCostTier works even when the lane was never upserted first (hdl-b
 
 test("setManualCostTier does not clobber manual_override or provider/credential_ref already on file (hdl-bp-01)", () => {
   const store = new StateStore(":memory:");
-  store.upsertLane({ lane_id: "claude@mathew.dostal", provider: "claude", credential_ref: "CLAUDE_TOKEN" });
-  store.setManualOverride("claude@mathew.dostal", "disabled");
+  store.upsertLane({ lane_id: "claude@demo-lane", provider: "claude", credential_ref: "CLAUDE_TOKEN" });
+  store.setManualOverride("claude@demo-lane", "disabled");
 
-  store.setManualCostTier("claude@mathew.dostal", "high");
+  store.setManualCostTier("claude@demo-lane", "high");
 
-  assert.equal(store.getManualOverride("claude@mathew.dostal"), "disabled");
+  assert.equal(store.getManualOverride("claude@demo-lane"), "disabled");
   const lanes = store.listLanes().map((lane) => ({ ...lane }));
   assert.deepEqual(lanes, [
-    { lane_id: "claude@mathew.dostal", provider: "claude", credential_ref: "CLAUDE_TOKEN" },
+    { lane_id: "claude@demo-lane", provider: "claude", credential_ref: "CLAUDE_TOKEN" },
   ]);
   store.close();
 });
@@ -543,9 +543,9 @@ test("a StateStore opened against a DB file created before manual_cost_tier exis
   try {
     assert.doesNotThrow(() => {
       const store = new StateStore(dbPath);
-      store.upsertLane({ lane_id: "claude@mathew.dostal", provider: "claude", credential_ref: "CLAUDE_TOKEN" });
-      store.setManualCostTier("claude@mathew.dostal", "low");
-      assert.equal(store.getManualCostTier("claude@mathew.dostal"), "low");
+      store.upsertLane({ lane_id: "claude@demo-lane", provider: "claude", credential_ref: "CLAUDE_TOKEN" });
+      store.setManualCostTier("claude@demo-lane", "low");
+      assert.equal(store.getManualCostTier("claude@demo-lane"), "low");
       store.close();
     });
   } finally {
@@ -579,7 +579,7 @@ test("hdl-error-taxonomy: a StateStore opened against a DB file created before e
     assert.doesNotThrow(() => {
       const store = new StateStore(dbPath);
       store.recordStatus({
-        lane_id: "claude@mathew.dostal",
+        lane_id: "claude@demo-lane",
         status: "degraded",
         reset_at: null,
         reason: "rate limited",
@@ -587,7 +587,7 @@ test("hdl-error-taxonomy: a StateStore opened against a DB file created before e
         signal_source: "active_probe",
         observed_at: "2026-08-16T00:00:00.000Z",
       });
-      assert.equal(store.getCurrentStatus("claude@mathew.dostal")?.error_code, "rate_limit");
+      assert.equal(store.getCurrentStatus("claude@demo-lane")?.error_code, "rate_limit");
       store.close();
     });
   } finally {
@@ -808,7 +808,7 @@ test("hdl-ao-01: StateStore enables WAL journal mode on a real database file", (
 
 test("PANT-829: pruneHistoryOlderThan deletes only rows older than the cutoff", () => {
   const store = new StateStore(":memory:");
-  const lane = "claude@mathew.dostal";
+  const lane = "claude@demo-lane";
   store.upsertLane({ lane_id: lane, provider: "claude", credential_ref: "CLAUDE_TOKEN" });
   const record = (observed_at: string) =>
     store.recordStatus({ lane_id: lane, status: "degraded", reset_at: null, reason: null, signal_source: "active_probe", observed_at });

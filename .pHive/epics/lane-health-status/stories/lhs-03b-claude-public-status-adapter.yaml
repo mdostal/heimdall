@@ -52,7 +52,7 @@ steps:
     depends_on: [review]
 
 context:
-  codebase: /Users/mdostal/Code/heimdall
+  codebase: /path/to/heimdall
   tech_stack:
     languages: [typescript]
   key_files:

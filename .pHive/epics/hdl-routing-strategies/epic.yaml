@@ -1,6 +1,6 @@
 name: hdl-routing-strategies
 title: Pluggable routing strategies — priority, round-robin, off — plus override-gated routing
-target_codebase: /Users/mdostal/Documents/work/pantheon/heimdall
+target_codebase: /path/to/heimdall
 methodology: classic
 version_bump: minor
 sidecar_retention: transient

@@ -47,7 +47,7 @@ steps:
     agent: developer
 
 context:
-  codebase: /Users/mdostal/Documents/work/pantheon/heimdall
+  codebase: /path/to/heimdall
   key_files:
     - src/cli/agent-command.ts
     - src/api/mcp-server.ts

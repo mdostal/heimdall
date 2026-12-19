@@ -8,12 +8,12 @@ depends_on: [hdl-ot-04-dashboard-telemetry-panel]
 
 description: |
   Full npm test + npm run build. CHANGELOG.md entry (version bump 0.20.0 ->
-  0.21.0). Push, hive-verify on the hive box (PASS is the merge gate), open
+  0.21.0). Push, hive-verify on the build host (PASS is the merge gate), open
   PR into dev (not main), merge, re-verify merged dev.
 
 acceptance_criteria:
   - "Given the full test suite, when run, then it passes with zero unexpected failures"
-  - "Given the hive box verify script, when run against the branch SHA, then it returns PASS before merge"
+  - "Given the build host verify script, when run against the branch SHA, then it returns PASS before merge"
   - "Given the merge to dev completes, when the verify script re-runs against merged dev, then it also returns PASS"
 
 steps:
@@ -26,4 +26,4 @@ steps:
     depends_on: [test]
 
 context:
-  codebase: /Users/mdostal/Documents/work/pantheon/heimdall
+  codebase: /path/to/heimdall

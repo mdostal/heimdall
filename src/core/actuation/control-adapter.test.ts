@@ -4,7 +4,7 @@ import { StubControlAdapter } from "./control-adapter.js";
 import type { Lane } from "../lane-registry.js";
 
 const LANE: Lane = {
-  lane_id: "claude@mathew.dostal",
+  lane_id: "claude@demo-lane",
   provider: "claude",
   credential_ref: "CLAUDE_TOKEN",
   credential: "fake",
