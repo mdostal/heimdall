@@ -1,0 +1,30 @@
+/* Heimdall docs pages (Jekyll, cayman): a dark scheme that follows html[data-scheme="dark"], and the theme
+   button. The home page has its own tokens; these rules only touch the cayman markup. */
+.page-header { position: relative; }
+.hd-scheme {
+  position: absolute; top: 14px; right: 16px;
+  display: inline-grid; place-items: center; width: 44px; height: 44px; padding: 0;
+  color: #e9eef8; background: rgba(233, 238, 248, 0.08); border: 1px solid rgba(233, 238, 248, 0.35);
+  border-radius: 999px; cursor: pointer;
+}
+.hd-scheme:hover { border-color: #7d9bff; background: rgba(233, 238, 248, 0.16); }
+.hd-scheme:focus-visible { outline: 2px solid #7d9bff; outline-offset: 3px; }
+.hd-scheme svg { width: 18px; height: 18px; }
+
+:root[data-scheme="dark"] { color-scheme: dark; background: #0a1122; }
+:root[data-scheme="dark"] body { background: #0a1122; color: #a3b1c9; }
+:root[data-scheme="dark"] .main-content h1, :root[data-scheme="dark"] .main-content h2, :root[data-scheme="dark"] .main-content h3,
+:root[data-scheme="dark"] .main-content h4, :root[data-scheme="dark"] .main-content h5, :root[data-scheme="dark"] .main-content h6 { color: #e9eef8; }
+:root[data-scheme="dark"] .main-content a, :root[data-scheme="dark"] .site-footer-owner a, :root[data-scheme="dark"] .site-footer-credits a { color: #7d9bff; }
+:root[data-scheme="dark"] .main-content code { color: #e9eef8; background-color: #16223c; }
+:root[data-scheme="dark"] .main-content pre { color: #e9eef8; background-color: #070d1a; border-color: #2a3a5c; }
+:root[data-scheme="dark"] .main-content pre > code { color: #e9eef8; background: transparent; }
+:root[data-scheme="dark"] .main-content kbd { color: #e9eef8; background-color: #16223c; border-color: #42567f; box-shadow: inset 0 -1px 0 #42567f; }
+:root[data-scheme="dark"] .main-content blockquote { color: #a3b1c9; border-left-color: #2a3a5c; }
+:root[data-scheme="dark"] .main-content table th, :root[data-scheme="dark"] .main-content table td { border-color: #2a3a5c; }
+:root[data-scheme="dark"] .main-content hr { background-color: #2a3a5c; }
+:root[data-scheme="dark"] .site-footer { border-top-color: #2a3a5c; }
+:root[data-scheme="dark"] .site-footer-owner, :root[data-scheme="dark"] .site-footer-credits { color: #a3b1c9; }
+:root[data-scheme="dark"] .page-header { background-image: linear-gradient(120deg, #0a1122 0%, #16316f 100%); }
+/* Mermaid draws in its neutral theme; keep its diagrams on a light card in both schemes so they stay legible. */
+.mermaid { background: #f4f7fc; border-radius: 12px; padding: 1rem; }
