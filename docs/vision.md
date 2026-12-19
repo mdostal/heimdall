@@ -79,15 +79,15 @@ when no event arrives. Dispatch probes are throttled to one per ~5s and respect
 the auth_failed and reset_at deferrals. See
 `docs/decisions/DEC-hdl-event-triggered-probes.md` (PANT-828 Q1, PANT-2105).
 
-**Actuation — status-only, by design.** Heimdall senses and reports; it no
-longer actuates Multica directly. Multica's real API has no lever that can
-stop new dispatch to an agent without cancelling its in-flight work (see
-`docs/decisions/DEC-hdl-multica-disable-contract.md`), so `heimdall#83`'s
-disable lever was retired rather than patched. Every lane's `ControlAdapter`
-is `StubControlAdapter` (loud logging via `ActuationStub`, never a silent
-no-op); `GET /lanes` reports `multica_agent_ids` per lane so a downstream
-actuator — Pantheon's own facade — can build the real lever against
-Multica's real constraints.
+**Control plane — Heimdall decides, core-api actuates.** Heimdall owns route
+policy: which lanes take work, where a lane's runners fail over, which tier
+serves which work. Pantheon's core-api applies those decisions to Multica
+with the levers Multica really has, and Heimdall never calls Multica itself
+(`docs/decisions/DEC-hdl-control-plane.md`, superseding the pure-sensor
+contract in `DEC-hdl-multica-disable-contract.md`). Today every lane's
+`ControlAdapter` is `StubControlAdapter` (loud logging via `ActuationStub`)
+and core-api still derives the decision from `GET /lanes` itself; the next
+step is Heimdall publishing each lane's desired state there.
 
 **Routing — pluggable, scored, and closed-loop.** Route selection sits behind a
 `RoutingStrategy` interface: `priority` (default), `round-robin`, `scored`
@@ -160,12 +160,13 @@ same two steps (global install + `agent init`) with Node-version and PATH
 error handling for the curl-to-bash path.
 
 **Honest gaps.**
-- Heimdall no longer has real Multica actuation to verify end-to-end — it's
-  status-only by design now (`DEC-hdl-multica-disable-contract.md`). The open
-  item is on the Pantheon side: building the real disable lever against
-  Multica's actual constraints, informed by the mapping this repo now
-  exposes on `GET /lanes`. Not tracked here — different repo, different
-  planning.
+- Heimdall's lane decisions are not published yet. Under
+  `DEC-hdl-control-plane.md` Heimdall owns route policy and Pantheon's
+  core-api applies it to Multica, but `GET /lanes` does not carry the
+  per-lane `desired` block yet, so core-api still derives runner state from
+  the reported status itself. Tracked in heimdall#176 (Heimdall publishes
+  `desired`) and pantheon-v2#994 (core-api applies it and drops its own
+  policy).
 - Credentials come from **local env vars** (`.env`) by default — standalone
   mode's behavior, unchanged. Plugin-mode credential resolution through
   Portunus now has a real path: `PantheonSecretCredentialSource` (opt-in via

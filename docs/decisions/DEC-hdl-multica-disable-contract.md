@@ -6,7 +6,8 @@ nav_order: 1
 
 # DEC-hdl-multica-disable-contract
 
-**Status:** Accepted (2026-08-27)
+**Status:** Superseded by [`DEC-hdl-control-plane.md`](DEC-hdl-control-plane.md) (2026-12-19). The "Heimdall is a pure sensor, Pantheon decides and acts" contract below is retired: Heimdall owns route policy and core-api actuates it. The Multica API findings below are still accurate and are the reference for how core-api pulls each lever. Heimdall still never calls Multica.
+**Originally accepted:** 2026-08-27
 **Supersedes (partially):** [`DEC-hdl-role-actuation.md`](DEC-hdl-role-actuation.md) — that decision's "Heimdall is the lane gateway — sense **and** actuate" framing and its `MulticaControlAdapter`/`max_concurrent_tasks: 0` disable lever are retired by this decision. Its other content (the `ControlAdapter`/`StubControlAdapter` split, unmapped-lane logging, flaky-connection hardening as a pattern) is unaffected and still accurate.
 **Trigger:** [`heimdall#83`](https://github.com/mdostal/heimdall/issues/83) — `MulticaControlAdapter.disableAgent()`'s documented lever (`max_concurrent_tasks: 0`) is rejected by Multica's real API.
 

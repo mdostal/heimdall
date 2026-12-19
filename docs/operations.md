@@ -133,7 +133,7 @@ See [Configuration Reference](configuration.md#argus--otel-telemetry) for the fu
 
 Probe scheduling lives inside Heimdall: the in-process scheduler probes every never-probed lane at startup, re-probes suspect lanes every ~5s (with backoff), and refreshes healthy lanes periodically. No Multica configuration is needed for lanes to report real status. (The opt-in Multica-autopilot scheduler was deleted in PANT-2106; `MULTICA_AUTOPILOT_AGENT` and `HEIMDALL_AUTOPILOT_CRON` are now ignored.)
 
-Lane status changes are reported to downstream consumers (like Auriga / Pantheon's control plane) via `GET /lanes` — Heimdall reports `multica_agent_ids` per lane so the facade knows which agents to enable/disable. **Heimdall itself no longer actuates Multica directly** (see [DEC-hdl-multica-disable-contract.md](decisions/DEC-hdl-multica-disable-contract.md) for the rationale).
+Heimdall owns lane policy and publishes it on `GET /lanes`, with `multica_agent_ids` per lane; Pantheon's core-api (the actuator) reads it and applies it to those Multica agents. Auriga reaches Heimdall only through core-api's route facade. **Heimdall never calls Multica itself**: see [DEC-hdl-control-plane.md](decisions/DEC-hdl-control-plane.md) for who decides and who actuates, and [DEC-hdl-multica-disable-contract.md](decisions/DEC-hdl-multica-disable-contract.md) for why Heimdall's own Multica actuation was retired.
 
 ## Backoff policy
 

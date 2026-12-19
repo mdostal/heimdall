@@ -26,11 +26,11 @@ nav_order: 1
 
 - [Architecture](architecture.md) — component diagram and internal flow
 - [Vision](vision.md) — trajectory and roadmap
-- [Role & Actuation](heimdall-role-and-actuation.md) — exactly what Heimdall controls
+- [Role & Actuation](heimdall-role-and-actuation.md) — what Heimdall decides and who actuates it
 - [Decision records](decisions/) — ADRs for key design choices
 
 ## What is a lane?
 
 A *lane* is a `provider × account × runtime` triple — `claude@demo-lane`, `codex`, `gemini-2-pro`, `openrouter/grok`, `ollama-local` — each backed by its own long-lived credential. Heimdall's job is to know which lanes are healthy and to act on that knowledge.
 
-Heimdall runs as a headless Node.js service on **`http://localhost:4870`** (override with `PORT`). Sibling gods: **Auriga** (router/orchestrator, consumes `GET /available-route` / `POST /route`), **Vesta** (config), **Portunus** (secrets — future).
+Heimdall runs as a headless Node.js service on **`http://localhost:4870`** (override with `PORT`). Sibling gods: **Auriga** (dispatcher, consumes `GET /available-route` / `POST /route` through core-api's route facade), **Vesta** (config), **Portunus** (secrets — future).
