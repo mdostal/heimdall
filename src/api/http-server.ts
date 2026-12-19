@@ -52,6 +52,7 @@ import { LANE_STATUS_VALUES } from "../core/status-model.js";
 import type { LaneAgentResolver } from "../core/actuation/lane-agent-resolver.js";
 import { getLaneSignal, type SignalState } from "../core/signal-state.js";
 import { parseClaudeCapSignal, parseCreditExhaustion } from "../core/error-parser.js";
+import { FailoverTransitionLog, loadAgentFailoverConfig, planAgentFailover, type AgentFailoverPlan } from "../core/agent-failover.js";
 import { getLaneModels, listLaneModels, setLaneModelEnabled, type LaneModel } from "../core/lane-models.js";
 import { getMaxUsageReport, getMaxUsageStatus, setMaxUsage, type MaxUsageStatus } from "../core/max-usage.js";
 import { isModelScopedCap, limitFromClaudeCapSignal, type LaneLimit, type LimitObservation } from "../core/limits.js";
@@ -945,6 +946,34 @@ export function pushLaneStatus(
   return { ok: true, lane_id: laneId, status, signal_source: "passive", limit };
 }
 
+export type AgentFailoverResult =
+  | { ok: true; configured: boolean; policy_error: string | null; agents: AgentFailoverPlan[] }
+  | { ok: false; error: "invalid_failover_config"; message: string };
+
+/**
+ * PANT-2954: the failover plan for every configured agent. A routing policy
+ * that fails to load only drops its level bindings, which can make a
+ * fallback ineligible but never eligible, so the plan still stands and
+ * policy_error says why.
+ */
+export function getAgentFailover(registry: LaneRegistry, store: StateStore, env: NodeJS.ProcessEnv = process.env): AgentFailoverResult {
+  let config;
+  try {
+    config = loadAgentFailoverConfig(env);
+  } catch (error) {
+    return { ok: false, error: "invalid_failover_config", message: error instanceof Error ? error.message : String(error) };
+  }
+  if (!config) return { ok: true, configured: false, policy_error: null, agents: [] };
+  let levels = null;
+  let policyError: string | null = null;
+  try {
+    levels = PolicyLoader.load().levels;
+  } catch (error) {
+    policyError = error instanceof Error ? error.message : String(error);
+  }
+  return { ok: true, configured: true, policy_error: policyError, agents: planAgentFailover(config, registry, store, levels) };
+}
+
 export type ClearLimitResult =
   | { ok: true; lane_id: string; kind: string; limits: LaneLimit[] }
   | { ok: false; error: "unknown_lane"; lane_id: string }
@@ -1002,6 +1031,7 @@ export function createHttpServer(
   operatorToken: OperatorTokenGuard = createOperatorTokenGuard(process.env),
 ): Server {
   const eventStreams = new Set<ServerResponse>();
+  const failoverTransitions = new FailoverTransitionLog();
   const multicaHealthLifetime = new AbortController();
   const refreshMulticaHealth = createMulticaHealthRefresh(registry, store, pantheonApiUrl, fetchImpl ?? fetch, multicaHealthLifetime.signal, {
     watches: () => fleet.watchesRuntimes(),
@@ -1752,6 +1782,18 @@ export function createHttpServer(
         res.writeHead(503, { "content-type": "application/json" });
         res.end(JSON.stringify({ error: "policy_unavailable", message }));
       }
+      return;
+    }
+
+    // PANT-2954 (heimdall#141): which lane each configured agent should be
+    // on now, and the env that puts it there. Read-only: core-api's actuator
+    // applies it (PUT /api/agents/{id}/env). Config is re-read per request,
+    // like the routing policy above.
+    if (req.method === "GET" && req.url === "/agent-failover") {
+      const result = getAgentFailover(registry, store);
+      if (result.ok) failoverTransitions.observe(result.agents);
+      res.writeHead(result.ok ? 200 : 503, { "content-type": "application/json" });
+      res.end(JSON.stringify(result.ok ? { configured: result.configured, policy_error: result.policy_error, agents: result.agents } : { error: result.error, message: result.message }));
       return;
     }
 

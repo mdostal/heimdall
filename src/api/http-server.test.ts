@@ -16,6 +16,7 @@ import {
   setBackoffPolicy,
   setBackoffPolicyOverride,
   pushLaneStatus,
+  getAgentFailover,
   MAX_REQUEST_BODY_BYTES,
   endEventStreams,
 } from "./http-server.js";
@@ -4196,6 +4197,55 @@ test("PANT-1567: GET /model-roles, /model-roles/:role (404 unknown_role) and /ba
     assert.deepEqual(bakeoff.runs, []);
   } finally {
     server.close();
+    store.close();
+  }
+});
+
+test("PANT-2954: GET /agent-failover moves an agent off an out_of_credit lane and reports the env to set", async () => {
+  const env = { CLAUDE_TOKEN: "secret", SUB_TOKEN: "t" };
+  const registry = new LaneRegistry(
+    [
+      { lane_id: "claude@demo-lane", provider: "claude", credential_ref: "CLAUDE_TOKEN", models: [{ id: "claude-opus-5-5", tier: "premium" }] },
+      { lane_id: "claude@sub", provider: "claude", credential_ref: "SUB_TOKEN", models: [{ id: "claude-opus-5-5", tier: "premium" }] },
+    ],
+    new EnvCredentialSource(env),
+  );
+  const store = new StateStore(":memory:");
+  pushLaneStatus(registry, store, "claude@demo-lane", "down", "Credit balance is too low");
+  store.recordStatus({ lane_id: "claude@sub", status: "up", reset_at: null, reason: null, signal_source: "active_probe", observed_at: new Date().toISOString() });
+  const previous = process.env.HEIMDALL_AGENT_FAILOVER_JSON;
+  process.env.HEIMDALL_AGENT_FAILOVER_JSON = JSON.stringify({
+    lane_env: { "claude@demo-lane": { CLAUDE_CONFIG_DIR: "/home/node/.claude-api-2" }, "claude@sub": { CLAUDE_CONFIG_DIR: "/home/node/.claude" } },
+    agents: [{ agent_id: "agent-1", lanes: ["claude@demo-lane", "claude@sub"] }],
+  });
+  const server = createHttpServer(registry, store);
+  await new Promise<void>((resolve) => server.listen(0, resolve));
+  const { port } = server.address() as AddressInfo;
+  try {
+    const res = await fetch(`http://localhost:${port}/agent-failover`);
+    assert.equal(res.status, 200);
+    const body = await res.json();
+    assert.equal(body.configured, true);
+    assert.equal(body.agents[0].assigned_lane, "claude@sub");
+    assert.equal(body.agents[0].failed_over, true);
+    assert.deepEqual(body.agents[0].env, { CLAUDE_CONFIG_DIR: "/home/node/.claude" });
+  } finally {
+    if (previous === undefined) delete process.env.HEIMDALL_AGENT_FAILOVER_JSON;
+    else process.env.HEIMDALL_AGENT_FAILOVER_JSON = previous;
+    server.close();
+    store.close();
+  }
+});
+
+test("PANT-2954: getAgentFailover reports unconfigured, and a bad config as invalid_failover_config", () => {
+  const registry = registryWithOneConfiguredLane();
+  const store = new StateStore(":memory:");
+  try {
+    assert.deepEqual(getAgentFailover(registry, store, {}), { ok: true, configured: false, policy_error: null, agents: [] });
+    const bad = getAgentFailover(registry, store, { HEIMDALL_AGENT_FAILOVER_JSON: "{not json" });
+    assert.equal(bad.ok, false);
+    if (!bad.ok) assert.equal(bad.error, "invalid_failover_config");
+  } finally {
     store.close();
   }
 });
