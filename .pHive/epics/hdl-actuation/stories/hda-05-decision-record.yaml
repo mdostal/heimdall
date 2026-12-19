@@ -56,7 +56,7 @@ steps:
     depends_on: [review]
 
 context:
-  codebase: /Users/mdostal/Code/heimdall
+  codebase: /path/to/heimdall
   tech_stack: {}
   key_files:
     - path: docs/heimdall-role-and-actuation.md

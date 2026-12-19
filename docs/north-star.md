@@ -5,7 +5,7 @@ nav_order: 12
 
 # Heimdall — North Star
 
-Heimdall is the Pantheon's **health-aware LLM/lane router.** It automates what Mathew does by hand today: spreading agent work across providers AND accounts by available headroom. Every lane = provider × account × runtime, each with its own long-lived creds: `claude@mathew.dostal`, `claude@dostalmathew`, `fable`, `codex`, `gemini-3-pro`, `openrouter/grok`, `ollama-local`.
+Heimdall is the Pantheon's **health-aware LLM/lane router.** It automates what Mathew does by hand today: spreading agent work across providers AND accounts by available headroom. Every lane = provider × account × runtime, each with its own long-lived creds: `claude@demo-lane`, `claude@demo-lane`, `fable`, `codex`, `gemini-3-pro`, `openrouter/grok`, `ollama-local`.
 
 ## Problem it solves
 - Work piles onto one lane while others sit idle; a lane hits its weekly cap or a runtime silently breaks (codex OAuth hang) and the fleet stalls — because routing isn't health-aware.

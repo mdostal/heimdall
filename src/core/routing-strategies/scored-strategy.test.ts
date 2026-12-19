@@ -153,21 +153,21 @@ test("heimdall#123: lanes withheld upstream by excluded_lanes are named in the r
   try {
     const result = strategy.selectRoute({
       taskType: "build",
-      candidates: [lane("claude@ffevents", "claude", 500)],
+      candidates: [lane("claude@demo-work", "claude", 500)],
       store,
-      excludedLanes: ["claude@mathew.dostal"],
+      excludedLanes: ["claude@demo-lane"],
     });
     assert.equal(result.lane, null);
-    assert.deepEqual(result.detail?.excludedLanes, ["claude@mathew.dostal"]);
-    assert.match(result.detail?.rationale ?? "", /no route chosen\. Withheld by policy excluded_lanes: claude@mathew\.dostal\.$/);
+    assert.deepEqual(result.detail?.excludedLanes, ["claude@demo-lane"]);
+    assert.match(result.detail?.rationale ?? "", /no route chosen\. Withheld by policy excluded_lanes: claude@demo-lane\.$/);
     strategy.closeLedger();
 
     const ledger = new RouteLedger(ledgerPath);
     try {
       const decision = ledger.getDecision("dec-excluded");
       assert.equal(decision?.result, "no_route");
-      assert.deepEqual(decision?.requestSummary, { task_type: "build", constraints: { excluded_lanes: ["claude@mathew.dostal"] } });
-      assert.deepEqual(decision?.candidateScores.map((c) => c.lane_id), ["claude@ffevents"]);
+      assert.deepEqual(decision?.requestSummary, { task_type: "build", constraints: { excluded_lanes: ["claude@demo-lane"] } });
+      assert.deepEqual(decision?.candidateScores.map((c) => c.lane_id), ["claude@demo-work"]);
     } finally {
       ledger.close();
     }

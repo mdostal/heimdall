@@ -1,6 +1,6 @@
 name: hdl-policy-path-fix
 title: Fix PolicyLoader's default path against the desktop app's cwd redirection
-target_codebase: /Users/mdostal/Documents/work/pantheon/heimdall
+target_codebase: /path/to/heimdall
 methodology: classic
 version_bump: minor
 sidecar_retention: transient

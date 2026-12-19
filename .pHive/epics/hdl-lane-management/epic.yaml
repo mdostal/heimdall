@@ -1,6 +1,6 @@
 name: hdl-lane-management
 title: Lane management — add, configure, and adjust recovery timing
-target_codebase: /Users/mdostal/Documents/work/pantheon/heimdall
+target_codebase: /path/to/heimdall
 methodology: classic
 version_bump: minor
 sidecar_retention: transient

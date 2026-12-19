@@ -30,7 +30,7 @@ steps:
     depends_on: [implement]
 
 context:
-  codebase: /Users/mdostal/Documents/work/pantheon/heimdall
+  codebase: /path/to/heimdall
   key_files:
     - path: src/core/routing/route-ledger.ts
       purpose: reportOutcome() already exists and is tested — this story only wires it up

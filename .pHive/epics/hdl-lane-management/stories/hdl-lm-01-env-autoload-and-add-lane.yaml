@@ -47,7 +47,7 @@ steps:
     depends_on: [review]
 
 context:
-  codebase: /Users/mdostal/Documents/work/pantheon/heimdall
+  codebase: /path/to/heimdall
   tech_stack:
     language: typescript
     runtime: node
@@ -72,17 +72,17 @@ code_examples:
   - title: The format new lines must match exactly
     file: .env.example
     snippet: |
-      HEIMDALL_LANE_1_ID=claude@mathew.dostal
+      HEIMDALL_LANE_1_ID=claude@demo-lane
       HEIMDALL_LANE_1_PROVIDER=claude
       HEIMDALL_LANE_1_MODEL=claude-sonnet
-      HEIMDALL_LANE_1_CREDENTIAL_REF=CLAUDE_MATHEW_DOSTAL_TOKEN
-      CLAUDE_MATHEW_DOSTAL_TOKEN=
+      HEIMDALL_LANE_1_CREDENTIAL_REF=CLAUDE_DEMO_LANE_TOKEN
+      CLAUDE_DEMO_LANE_TOKEN=
 
 design_decisions:
   - decision: No automatic process restart on add-lane.
     rationale: "Per the add-lane-design-options artifact's Option 1 risk analysis: automating restart depends on a process supervisor this standalone setup doesn't assume, and a bad restart would turn 'add a lane' into 'the service is down.' The response tells the operator exactly what to run."
   - decision: credential_ref is derived deterministically from lane_id, not operator-chosen.
-    rationale: Removes a field from the add-lane form and guarantees no collision with an existing credential_ref naming scheme, matching the existing examples' CLAUDE_MATHEW_DOSTAL_TOKEN / CODEX_TOKEN style closely enough to stay readable.
+    rationale: Removes a field from the add-lane form and guarantees no collision with an existing credential_ref naming scheme, matching the existing examples' CLAUDE_DEMO_LANE_TOKEN / CODEX_TOKEN style closely enough to stay readable.
 
 cross_cutting:
   - concern: documentation

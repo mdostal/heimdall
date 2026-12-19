@@ -4,17 +4,17 @@ import { StaticLaneAgentResolver, loadStaticLaneAgentMappings } from "./lane-age
 
 test("resolves comma-separated agent IDs for a mapped lane", () => {
   const env = {
-    HEIMDALL_LANE_1_ID: "claude@mathew.dostal",
+    HEIMDALL_LANE_1_ID: "claude@demo-lane",
     HEIMDALL_LANE_1_MULTICA_AGENT_IDS: "agent-a, agent-b",
   };
   const resolver = new StaticLaneAgentResolver(env);
-  assert.deepEqual(resolver.resolve("claude@mathew.dostal"), ["agent-a", "agent-b"]);
+  assert.deepEqual(resolver.resolve("claude@demo-lane"), ["agent-a", "agent-b"]);
 });
 
 test("returns an empty array for an unmapped lane — not an error, not undefined", () => {
-  const env = { HEIMDALL_LANE_1_ID: "claude@mathew.dostal" };
+  const env = { HEIMDALL_LANE_1_ID: "claude@demo-lane" };
   const resolver = new StaticLaneAgentResolver(env);
-  assert.deepEqual(resolver.resolve("claude@mathew.dostal"), []);
+  assert.deepEqual(resolver.resolve("claude@demo-lane"), []);
 });
 
 test("returns an empty array for a lane_id that was never declared at all", () => {
@@ -24,19 +24,19 @@ test("returns an empty array for a lane_id that was never declared at all", () =
 
 test("handles multiple declared lanes independently", () => {
   const env = {
-    HEIMDALL_LANE_1_ID: "claude@mathew.dostal",
+    HEIMDALL_LANE_1_ID: "claude@demo-lane",
     HEIMDALL_LANE_1_MULTICA_AGENT_IDS: "agent-a",
     HEIMDALL_LANE_2_ID: "codex",
     // lane 2 intentionally unmapped
   };
   const resolver = new StaticLaneAgentResolver(env);
-  assert.deepEqual(resolver.resolve("claude@mathew.dostal"), ["agent-a"]);
+  assert.deepEqual(resolver.resolve("claude@demo-lane"), ["agent-a"]);
   assert.deepEqual(resolver.resolve("codex"), []);
 });
 
 test("stops at the first gap in HEIMDALL_LANE_<N>_ID numbering (matches lane-registry.ts convention)", () => {
   const env = {
-    HEIMDALL_LANE_1_ID: "claude@mathew.dostal",
+    HEIMDALL_LANE_1_ID: "claude@demo-lane",
     HEIMDALL_LANE_1_MULTICA_AGENT_IDS: "agent-a",
     // no HEIMDALL_LANE_2_*
     HEIMDALL_LANE_3_ID: "codex",
@@ -44,15 +44,15 @@ test("stops at the first gap in HEIMDALL_LANE_<N>_ID numbering (matches lane-reg
   };
   const mappings = loadStaticLaneAgentMappings(env);
   assert.equal(mappings.size, 1);
-  assert.deepEqual(mappings.get("claude@mathew.dostal"), ["agent-a"]);
+  assert.deepEqual(mappings.get("claude@demo-lane"), ["agent-a"]);
   assert.equal(mappings.has("codex"), false);
 });
 
 test("an empty MULTICA_AGENT_IDS value is treated as unmapped, not a single empty-string agent", () => {
   const env = {
-    HEIMDALL_LANE_1_ID: "claude@mathew.dostal",
+    HEIMDALL_LANE_1_ID: "claude@demo-lane",
     HEIMDALL_LANE_1_MULTICA_AGENT_IDS: "",
   };
   const resolver = new StaticLaneAgentResolver(env);
-  assert.deepEqual(resolver.resolve("claude@mathew.dostal"), []);
+  assert.deepEqual(resolver.resolve("claude@demo-lane"), []);
 });

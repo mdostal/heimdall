@@ -17,7 +17,7 @@ useRouteLedgerPath(":memory:");
 const FABLE = "claude-fable-5-2";
 const OPUS = "claude-opus-5-5";
 const SONNET = "claude-sonnet-5-5";
-const LANE = "ff.events";
+const LANE = "demo-work";
 
 const LEVELS_POLICY = `
 levels:
@@ -51,7 +51,7 @@ function withStore(fn: (store: StateStore) => void): void {
   }
 }
 
-function ffEvents(): LaneDeclaration {
+function demoWork(): LaneDeclaration {
   return { lane_id: LANE, provider: "claude", credential_ref: "FF_EVENTS_TOKEN", model: FABLE, models: [FABLE, OPUS, SONNET].map((id) => ({ id })) };
 }
 
@@ -63,10 +63,10 @@ function up(store: StateStore, lane_id: string): void {
   store.recordStatus({ lane_id, status: "up", reset_at: null, reason: null, signal_source: "active_probe", observed_at: new Date().toISOString() });
 }
 
-test("status view: the ff.events lane shows limit type, state and reset, models with level, mode and last swaps", () => {
+test("status view: the demo-work lane shows limit type, state and reset, models with level, mode and last swaps", () => {
   withPolicy(() => {
     withStore((store) => {
-      const registry = registryOf([ffEvents()]);
+      const registry = registryOf([demoWork()]);
       up(store, LANE);
       const now = new Date();
       const resetsAt = new Date(now.getTime() + 5 * 3_600_000).toISOString();
@@ -110,7 +110,7 @@ test("status view: the ff.events lane shows limit type, state and reset, models 
       assert.equal(view.alerts.open[0]!.limit_kind, `weekly_model:${FABLE}`);
 
       const text = renderStatusText(view);
-      assert.match(text, /ff\.events \(claude\) status up/);
+      assert.match(text, /demo-work \(claude\) status up/);
       assert.match(text, /weekly_model:claude-fable-5-2: exhausted, unknown %, resets /);
       assert.match(text, /max usage on until /);
       assert.match(text, /swap claude-fable-5-2 -> claude-opus-5-5/);
@@ -124,7 +124,7 @@ test("status view: the ff.events lane shows limit type, state and reset, models 
 test("status view: without levels, models read unbound and mode reads off", () => {
   withPolicy(() => {
     withStore((store) => {
-      const registry = registryOf([ffEvents()]);
+      const registry = registryOf([demoWork()]);
       const view = getStatusView(registry, store);
       assert.equal(view.levels, "not_configured");
       const account = view.accounts[0]!;

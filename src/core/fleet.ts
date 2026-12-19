@@ -1,8 +1,8 @@
 // PANT-1948: the worker fleet across machines.
 //
 // A *worker* is one runtime on one machine, bound to a credential lane:
-// "the Claude runtime on dragon using claude@ffevents", "the Opencode runtime
-// on hive using grok". Lanes stay the single source of provider health
+// "the Claude runtime on host-a using claude@demo-work", "the Opencode runtime
+// on host-b using grok". Lanes stay the single source of provider health
 // (up / down / out_of_credit and the reset time); the fleet adds where the
 // work runs, how many tasks fit there, and whether the machine may run any.
 //
@@ -450,7 +450,7 @@ function mergeConfig(target: FleetConfig, source: FleetConfig): void {
 function parseSignals(raw: unknown): FleetSignals {
   const signals: FleetSignals = {};
   if (!isRecord(raw)) return signals;
-  // flayr_cpu_pct is the name the hive guard has always used for the
+  // flayr_cpu_pct is the name the host-b guard has always used for the
   // priority user's CPU.
   const cpu = raw.priority_cpu_pct ?? raw.flayr_cpu_pct;
   if (finiteNumber(raw.free_mem_pct)) signals.free_mem_pct = raw.free_mem_pct;

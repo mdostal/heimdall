@@ -5,7 +5,7 @@
 `heimdall#83` (filed 2026-08-27 from pantheon-v2's dogfood-loop epic, PR #87):
 `MulticaControlAdapter.disableAgent()` calls `restClient.updateAgent(agentId, {
 max_concurrent_tasks: 0 })`. Confirmed live against a real, self-hosted Multica
-instance (`dostal@hive`): the call 400s with
+instance (`operator@host-b`): the call 400s with
 `{"error":"max_concurrent_tasks must be between 1 and 50"}`. The documented
 disable lever has never been valid on this backend.
 
@@ -26,7 +26,7 @@ merged, `core/api/runners.ts`). This epic's job is the Heimdall-side half only:
 retire the broken lever, make sure everything Pantheon needs to actuate
 correctly is actually exposed.
 
-## 3. What Multica's real source confirms (read live, `dostal@hive:/Users/hive/Code/spikes/multica`, server package, dev checkout — grounds the "why" for retiring rather than patching)
+## 3. What Multica's real source confirms (read live, `operator@host-b:/Users/example/Code/spikes/multica`, server package, dev checkout — grounds the "why" for retiring rather than patching)
 
 - `server/internal/agentconfig/concurrency.go`: `MinMaxConcurrentTasks = 1`,
   `MaxMaxConcurrentTasks = 50`, hard-validated, no exception path. Zero was

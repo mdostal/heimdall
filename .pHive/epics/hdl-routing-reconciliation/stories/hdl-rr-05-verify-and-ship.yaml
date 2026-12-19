@@ -12,13 +12,13 @@ description: |
   widened routing-strategies interface, the scored strategy + its backward-compatible
   POST /route surface, rotation-controller wiring (and the explicit token-registry
   drop + live-call-path integration deferral). Push the branch, run
-  scripts/hive-verify.sh (or the remote hive-box equivalent per this project's
+  scripts/hive-verify.sh (or the remote build host equivalent per this project's
   standing merge gate) against the branch SHA, confirm PASS, open and merge the PR
   into dev (not main), then re-verify against merged dev.
 
 acceptance_criteria:
   - "Given the full test suite, when run, then it passes with zero unexpected failures"
-  - "Given the hive box verify script, when run against the branch SHA, then it returns PASS before merge"
+  - "Given the build host verify script, when run against the branch SHA, then it returns PASS before merge"
   - "Given the merge to dev completes, when the verify script re-runs against merged dev, then it also returns PASS"
   - "Given CHANGELOG.md, when inspected, then it documents the token-registry drop and the rotation-controller live-call-path deferral explicitly, not silently"
 
@@ -36,4 +36,4 @@ steps:
     depends_on: [review]
 
 context:
-  codebase: /Users/mdostal/Documents/work/pantheon/heimdall
+  codebase: /path/to/heimdall

@@ -30,16 +30,16 @@ function select(strategy: PriorityStrategy, taskType: TaskType, candidates: read
 
 test("hdl-rs-02: PriorityStrategy picks by RUNTIME_PRIORITY.build order (codex first) — matches pre-hdl-rs-02 inline behavior exactly", () => {
   const strategy = new PriorityStrategy();
-  const candidates = [lane("claude@mathew.dostal", "claude"), lane("codex", "codex"), lane("kimi", "kimi")];
+  const candidates = [lane("claude@demo-lane", "claude"), lane("codex", "codex"), lane("kimi", "kimi")];
   const picked = select(strategy, "build", candidates);
   assert.equal(picked?.lane_id, "codex");
 });
 
 test("hdl-rs-02: PriorityStrategy picks by RUNTIME_PRIORITY.planning order (claude first)", () => {
   const strategy = new PriorityStrategy();
-  const candidates = [lane("codex", "codex"), lane("claude@mathew.dostal", "claude"), lane("kimi", "kimi")];
+  const candidates = [lane("codex", "codex"), lane("claude@demo-lane", "claude"), lane("kimi", "kimi")];
   const picked = select(strategy, "planning", candidates);
-  assert.equal(picked?.lane_id, "claude@mathew.dostal");
+  assert.equal(picked?.lane_id, "claude@demo-lane");
 });
 
 test("hdl-rs-02: PriorityStrategy breaks ties by lane_id (alphabetical) when two candidates share the same provider rank", () => {

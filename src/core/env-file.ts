@@ -25,7 +25,7 @@ export interface NewLane {
  * Deterministic credential_ref derivation: uppercase, non-alphanumeric runs
  * collapsed to a single underscore, leading/trailing underscores trimmed,
  * "_TOKEN" suffix. "gemini@ops" -> "GEMINI_OPS_TOKEN", matching the style of
- * the existing CLAUDE_MATHEW_DOSTAL_TOKEN / CODEX_TOKEN examples closely
+ * the existing CLAUDE_DEMO_LANE_TOKEN / CODEX_TOKEN examples closely
  * enough to stay readable, and guaranteeing no naming collision with an
  * operator-chosen scheme.
  */

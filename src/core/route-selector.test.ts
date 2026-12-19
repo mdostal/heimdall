@@ -263,8 +263,8 @@ test("route-selector: reportRouteOutcome rejects an unknown decision id", () => 
 // The repo policy plus an excluded_lanes list. Two lanes of one provider
 // family score identically (weights are per family), so only the exclusion
 // can tell them apart.
-const EXCLUDED = "claude@mathew.dostal";
-const ALLOWED = "claude@ffevents";
+const EXCLUDED = "claude@demo-lane";
+const ALLOWED = "claude@demo-work";
 
 function withExcludedPolicy(fn: () => void, extra = `excluded_lanes:\n  - ${EXCLUDED}\n`): void {
   const path = join(mkdtempSync(join(tmpdir(), "heimdall-excluded-policy-")), "routing-policy.yaml");

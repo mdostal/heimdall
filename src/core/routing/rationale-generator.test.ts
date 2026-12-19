@@ -5,7 +5,7 @@ import type { CandidateScore } from "./scorer.js";
 
 test("generateRationale starts with the chosen lane and score", () => {
   const chosen: CandidateScore = {
-    lane_id: "claude@mathew.dostal",
+    lane_id: "claude@demo-lane",
     score: 120,
     reasons: ["task_type_weight(claude)=100", "headroom_ok"],
   };
@@ -16,12 +16,12 @@ test("generateRationale starts with the chosen lane and score", () => {
   };
 
   const rationale = generateRationale(chosen, [chosen, rejected]);
-  assert.ok(rationale.startsWith("Chose claude@mathew.dostal (score 120)"));
+  assert.ok(rationale.startsWith("Chose claude@demo-lane (score 120)"));
 });
 
 test("generateRationale includes all reasons for the chosen lane", () => {
   const chosen: CandidateScore = {
-    lane_id: "claude@mathew.dostal",
+    lane_id: "claude@demo-lane",
     score: 120,
     reasons: ["task_type_weight(claude)=100", "headroom_ok"],
   };
@@ -33,7 +33,7 @@ test("generateRationale includes all reasons for the chosen lane", () => {
 
 test("generateRationale lists each rejected lane with its score and top rejection reason", () => {
   const chosen: CandidateScore = {
-    lane_id: "claude@mathew.dostal",
+    lane_id: "claude@demo-lane",
     score: 120,
     reasons: ["task_type_weight(claude)=100"],
   };
@@ -57,7 +57,7 @@ test("generateRationale lists each rejected lane with its score and top rejectio
 
 test("generateRationale handles a rejected lane with no reasons", () => {
   const chosen: CandidateScore = {
-    lane_id: "claude@mathew.dostal",
+    lane_id: "claude@demo-lane",
     score: 120,
     reasons: ["task_type_weight(claude)=100"],
   };
@@ -74,7 +74,7 @@ test("generateRationale handles a rejected lane with no reasons", () => {
 
 test("generateRationale handles no rejected candidates gracefully", () => {
   const chosen: CandidateScore = {
-    lane_id: "claude@mathew.dostal",
+    lane_id: "claude@demo-lane",
     score: 120,
     reasons: ["task_type_weight(claude)=100"],
   };
@@ -82,18 +82,18 @@ test("generateRationale handles no rejected candidates gracefully", () => {
   const rationale = generateRationale(chosen, [chosen]);
   assert.strictEqual(
     rationale,
-    "Chose claude@mathew.dostal (score 120). Reasons: task_type_weight(claude)=100.",
+    "Chose claude@demo-lane (score 120). Reasons: task_type_weight(claude)=100.",
   );
   assert.ok(!rationale.includes("Rejected:"));
 });
 
 test("generateRationale handles an empty candidates array gracefully", () => {
   const chosen: CandidateScore = {
-    lane_id: "claude@mathew.dostal",
+    lane_id: "claude@demo-lane",
     score: 120,
     reasons: [],
   };
 
   const rationale = generateRationale(chosen, []);
-  assert.strictEqual(rationale, "Chose claude@mathew.dostal (score 120). Reasons: (none).");
+  assert.strictEqual(rationale, "Chose claude@demo-lane (score 120). Reasons: (none).");
 });

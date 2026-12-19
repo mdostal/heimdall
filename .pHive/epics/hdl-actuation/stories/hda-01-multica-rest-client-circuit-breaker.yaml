@@ -17,7 +17,7 @@ description: |
   Build the hardened HTTP layer Heimdall's actuation calls go through.
   Multica does NOT run on this laptop — the real target is a separate
   instance on "the hive" at :8090 (co-located prod = localhost:8090;
-  remote/dev = http://100.75.161.82:8090 via Tailscale), reached only via
+  remote/dev = http://192.0.2.10:8090 via Tailscale), reached only via
   MULTICA_BASE_URL (required config, never hardcoded, no baked-in default).
   Every /api/agents and runtime call MUST include workspace_id (or
   workspace_slug) as a query param (MULTICA_WORKSPACE_ID, required) — a bare
@@ -94,7 +94,7 @@ steps:
     depends_on: [review]
 
 context:
-  codebase: /Users/mdostal/Code/heimdall
+  codebase: /path/to/heimdall
   tech_stack:
     languages: [typescript]
   key_files:

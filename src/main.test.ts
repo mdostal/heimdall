@@ -19,7 +19,7 @@ useTestOperatorToken();
 
 function testEnv(): NodeJS.ProcessEnv {
   return {
-    HEIMDALL_LANE_1_ID: "claude@mathew.dostal",
+    HEIMDALL_LANE_1_ID: "claude@demo-lane",
     HEIMDALL_LANE_1_PROVIDER: "claude",
     HEIMDALL_LANE_1_CREDENTIAL_REF: "CLAUDE_TOKEN",
     CLAUDE_TOKEN: "sk-ant-fake",
@@ -79,7 +79,7 @@ test("PANT-753: every lane is probed at startup (never left on the all-down fall
   // The InProcessSchedulers' first poll fires at startup (initialDelayMs: 0),
   // not after the 5s interval — wait for both lanes' first real probe.
   const deadline = Date.now() + 2_000;
-  const laneIds = ["claude@mathew.dostal", "codex"];
+  const laneIds = ["claude@demo-lane", "codex"];
   while (Date.now() < deadline) {
     if (laneIds.every((id) => service.store.getCurrentStatus(id)?.signal_source === "active_probe")) break;
     await new Promise((r) => setTimeout(r, 10));
@@ -133,7 +133,7 @@ test("a lane seeded as degraded gets engaged by its InProcessScheduler end-to-en
   });
 
   service.store.recordStatus({
-    lane_id: "claude@mathew.dostal",
+    lane_id: "claude@demo-lane",
     status: "degraded",
     reset_at: null,
     reason: "seeded for test",
@@ -145,7 +145,7 @@ test("a lane seeded as degraded gets engaged by its InProcessScheduler end-to-en
 
   // Fresh status recorded by the real refresh() call driven through the pipeline —
   // mockFetch returns healthy responses, so the lane should resolve to up.
-  const current = service.store.getCurrentStatus("claude@mathew.dostal");
+  const current = service.store.getCurrentStatus("claude@demo-lane");
   assert.equal(current?.status, "up");
 
   service.stopAll();
@@ -153,7 +153,7 @@ test("a lane seeded as degraded gets engaged by its InProcessScheduler end-to-en
 
 test("a gemini-provider lane gets a real pipeline + schedulers wired up, resolving end-to-end", async () => {
   const env = testEnv();
-  env.HEIMDALL_LANE_3_ID = "gemini@mathew.dostal";
+  env.HEIMDALL_LANE_3_ID = "gemini@demo-lane";
   env.HEIMDALL_LANE_3_PROVIDER = "gemini";
   env.HEIMDALL_LANE_3_CREDENTIAL_REF = "GEMINI_TOKEN";
   env.GEMINI_TOKEN = "fake-gemini-key";
@@ -170,7 +170,7 @@ test("a gemini-provider lane gets a real pipeline + schedulers wired up, resolvi
   assert.equal(service.pipelines.size, 3);
 
   service.store.recordStatus({
-    lane_id: "gemini@mathew.dostal",
+    lane_id: "gemini@demo-lane",
     status: "degraded",
     reset_at: null,
     reason: "seeded for test",
@@ -183,7 +183,7 @@ test("a gemini-provider lane gets a real pipeline + schedulers wired up, resolvi
 
   // Fresh status recorded by the real refresh() call, driven through
   // probeGeminiLane/checkGeminiPublicStatus — not a stub.
-  const current = service.store.getCurrentStatus("gemini@mathew.dostal");
+  const current = service.store.getCurrentStatus("gemini@demo-lane");
   assert.equal(current?.status, "up");
 
   service.stopAll();
@@ -191,7 +191,7 @@ test("a gemini-provider lane gets a real pipeline + schedulers wired up, resolvi
 
 test("a kimi-provider lane gets a real pipeline + schedulers wired up, resolving end-to-end", async () => {
   const env = testEnv();
-  env.HEIMDALL_LANE_3_ID = "kimi@mathew.dostal";
+  env.HEIMDALL_LANE_3_ID = "kimi@demo-lane";
   env.HEIMDALL_LANE_3_PROVIDER = "kimi";
   env.HEIMDALL_LANE_3_CREDENTIAL_REF = "KIMI_TOKEN";
   env.KIMI_TOKEN = "fake-kimi-key";
@@ -207,7 +207,7 @@ test("a kimi-provider lane gets a real pipeline + schedulers wired up, resolving
   assert.equal(service.pipelines.size, 3);
 
   service.store.recordStatus({
-    lane_id: "kimi@mathew.dostal",
+    lane_id: "kimi@demo-lane",
     status: "degraded",
     reset_at: null,
     reason: "seeded for test",
@@ -220,7 +220,7 @@ test("a kimi-provider lane gets a real pipeline + schedulers wired up, resolving
 
   // Fresh status recorded by the real refresh() call, driven through
   // probeKimiLane/checkKimiPublicStatus — not a stub.
-  const current = service.store.getCurrentStatus("kimi@mathew.dostal");
+  const current = service.store.getCurrentStatus("kimi@demo-lane");
   assert.equal(current?.status, "up");
 
   service.stopAll();
@@ -390,7 +390,7 @@ test("a lane with a HEIMDALL_LANE_<N>_MULTICA_AGENT_IDS mapping still gets StubC
     port: 0,
   });
 
-  assert.equal(service.controlAdapters.get("claude@mathew.dostal")?.constructor.name, "StubControlAdapter");
+  assert.equal(service.controlAdapters.get("claude@demo-lane")?.constructor.name, "StubControlAdapter");
   assert.equal(service.controlAdapters.get("codex")?.constructor.name, "StubControlAdapter");
 
   service.stopAll();
@@ -407,7 +407,7 @@ test("reconcile() is event-driven: never called across unchanged ticks, exactly 
   // would otherwise record its own statuses underneath the injected ticks.
   for (const s of service.inProcessSchedulers) s.stop();
 
-  const laneId = "claude@mathew.dostal";
+  const laneId = "claude@demo-lane";
   const tick = (status: "up" | "down", observedAt: string) =>
     service.store.recordStatus({
       lane_id: laneId,
@@ -465,14 +465,14 @@ test("POST /lanes/:laneId/refresh works end-to-end against the composed service"
 
   try {
     const res = await fetch(
-      `http://localhost:${port}/lanes/${encodeURIComponent("claude@mathew.dostal")}/refresh`,
+      `http://localhost:${port}/lanes/${encodeURIComponent("claude@demo-lane")}/refresh`,
       { method: "POST" },
     );
     assert.equal(res.status, 200);
 
     const lanesRes = await fetch(`http://localhost:${port}/lanes`);
     const lanes = await lanesRes.json();
-    const claudeLane = lanes.find((l: { lane_id: string }) => l.lane_id === "claude@mathew.dostal");
+    const claudeLane = lanes.find((l: { lane_id: string }) => l.lane_id === "claude@demo-lane");
     assert.equal(claudeLane.status, "up");
   } finally {
     service.stopAll();
@@ -692,7 +692,7 @@ test("PANT-829: an HTTP server 'error' such as EADDRINUSE is reported, not an un
 
 function singleClaudeLaneEnv(dbPath?: string): NodeJS.ProcessEnv {
   return {
-    HEIMDALL_LANE_1_ID: "claude@mathew.dostal",
+    HEIMDALL_LANE_1_ID: "claude@demo-lane",
     HEIMDALL_LANE_1_PROVIDER: "claude",
     HEIMDALL_LANE_1_CREDENTIAL_REF: "CLAUDE_TOKEN",
     CLAUDE_TOKEN: "sk-ant-fake",
@@ -731,7 +731,7 @@ const RATE_LIMIT_FAILURE = {
 };
 
 test("heimdall#96: route outcomes feed lane status as a corroborated passive signal", async () => {
-  const laneId = "claude@mathew.dostal";
+  const laneId = "claude@demo-lane";
   const service = composeService({
     env: singleClaudeLaneEnv(":memory:"),
     fetchImpl: mockFetch(),
@@ -841,7 +841,7 @@ test("PANT-824: a scheduler that fails to start makes GET /readyz report degrade
 
   try {
     // Probe both lanes so freshness passes — the scheduler failure alone must degrade readiness.
-    for (const laneId of ["claude@mathew.dostal", "codex"]) {
+    for (const laneId of ["claude@demo-lane", "codex"]) {
       await fetch(`http://localhost:${port}/lanes/${encodeURIComponent(laneId)}/refresh`, { method: "POST" });
     }
 
@@ -918,9 +918,9 @@ test("PANT-932: started with core-api unreachable, lanes report credential_unava
   await new Promise<void>((resolve) => probe.close(() => resolve()));
 
   const env: NodeJS.ProcessEnv = {
-    HEIMDALL_LANE_1_ID: "claude@ffevents",
+    HEIMDALL_LANE_1_ID: "claude@demo-work",
     HEIMDALL_LANE_1_PROVIDER: "claude",
-    HEIMDALL_LANE_1_CREDENTIAL_REF: "CLAUDE_FFEVENTS_TOKEN",
+    HEIMDALL_LANE_1_CREDENTIAL_REF: "CLAUDE_DEMO_WORK_TOKEN",
     HEIMDALL_CREDENTIAL_SOURCE: "pantheon",
     PANTHEON_API_URL: `http://127.0.0.1:${coreApiPort}`,
     PANTHEON_SECRETS_SHARED_DIR: sharedDir,
@@ -931,7 +931,7 @@ test("PANT-932: started with core-api unreachable, lanes report credential_unava
   try {
     await new Promise<void>((resolve) => service.httpServer.once("listening", resolve));
     const heimdallUrl = `http://127.0.0.1:${(service.httpServer.address() as AddressInfo).port}`;
-    const laneId = "claude@ffevents";
+    const laneId = "claude@demo-work";
 
     const waitFor = async (predicate: () => boolean, what: string): Promise<void> => {
       const deadline = Date.now() + 10_000;
@@ -961,8 +961,8 @@ test("PANT-932: started with core-api unreachable, lanes report credential_unava
         req.on("data", (c) => (body += c));
         req.on("end", () => {
           const p = JSON.parse(body);
-          if (req.url !== "/api/secrets/inject" || p.tags !== "CLAUDE_FFEVENTS_TOKEN") return res.writeHead(404).end();
-          fs.writeFileSync(p.path, p.key + "=sk-ant-ffevents\\n");
+          if (req.url !== "/api/secrets/inject" || p.tags !== "CLAUDE_DEMO_WORK_TOKEN") return res.writeHead(404).end();
+          fs.writeFileSync(p.path, p.key + "=sk-ant-demo-work\\n");
           res.writeHead(200, { "content-type": "application/json" }).end("{}");
         });
       }).listen(${coreApiPort}, "127.0.0.1", () => console.log("ready"));
@@ -993,9 +993,9 @@ function seededDb(status: "up" | "down", errorCode: "rate_limit" | null): { dbPa
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "heimdall-pant2105-"));
   const dbPath = path.join(dir, "heimdall.db");
   const seed = new StateStore(dbPath);
-  seed.upsertLane({ lane_id: "claude@mathew.dostal", provider: "claude", credential_ref: "CLAUDE_TOKEN" });
+  seed.upsertLane({ lane_id: "claude@demo-lane", provider: "claude", credential_ref: "CLAUDE_TOKEN" });
   seed.recordStatus({
-    lane_id: "claude@mathew.dostal",
+    lane_id: "claude@demo-lane",
     status,
     reset_at: null,
     reason: "seeded",
@@ -1018,7 +1018,7 @@ function countingFetch(): { fetchImpl: typeof fetch; probes: () => number } {
 }
 
 test("PANT-2105: a pushed lane status (PATCH /lanes/:id, PANT-185's quota-failure watcher) probes the lane at once, not at the next tick", async () => {
-  const laneId = "claude@mathew.dostal";
+  const laneId = "claude@demo-lane";
   const db = seededDb("up", null);
   const { fetchImpl, probes } = countingFetch();
   const service = composeService({ env: singleClaudeLaneEnv(db.dbPath), fetchImpl, skipHttpListen: true, port: 0 });
@@ -1043,7 +1043,7 @@ test("PANT-2105: a pushed lane status (PATCH /lanes/:id, PANT-185's quota-failur
 });
 
 test("PANT-2105: a dispatch (POST /route) while a lane is suspect probes that lane at once, throttled to one probe per base interval", async () => {
-  const laneId = "claude@mathew.dostal";
+  const laneId = "claude@demo-lane";
   const db = seededDb("down", "rate_limit");
   const { fetchImpl, probes } = countingFetch();
   const service = composeService({ env: singleClaudeLaneEnv(db.dbPath), fetchImpl, skipHttpListen: true, port: 0 });

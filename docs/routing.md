@@ -95,7 +95,7 @@ lane out of routing entirely, list its id under `excluded_lanes` in
 
 ```yaml
 excluded_lanes:
-  - claude@mathew.dostal
+  - claude@demo-lane
 ```
 
 - The exclusion is applied to the candidate list before any strategy runs:

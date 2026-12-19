@@ -78,7 +78,7 @@ function exhaustFable(store: StateStore, laneId: string, resetsAt: string | null
   );
 }
 
-const LANE = "ff.events";
+const LANE = "demo-work";
 
 test("alerts: a simulated Fable limit raises exactly one alert with the choices", () =>
   withPolicy(() => {
@@ -130,8 +130,8 @@ test("alerts: a simulated Fable limit raises exactly one alert with the choices"
       const wait = alert.choices[1]!;
       assert.ok(wait.action === "wait" && wait.until === resetsAt);
       const reset = alert.choices[2]!;
-      assert.ok(reset.action === "human_reset" && reset.path === "/lanes/ff.events/limits/clear" && reset.body.kind === `weekly_model:${FABLE}`);
-      assert.match(alert.message, /claude-fable-5-2 unavailable on ff\.events/);
+      assert.ok(reset.action === "human_reset" && reset.path === "/lanes/demo-work/limits/clear" && reset.body.kind === `weekly_model:${FABLE}`);
+      assert.match(alert.message, /claude-fable-5-2 unavailable on demo-work/);
       assert.match(alert.message, /swap to claude-opus-5-5/);
 
       const telemetry = store.getTelemetryEventCounts("operator_alert");

@@ -38,12 +38,12 @@ const READY_TIMEOUT_MS = 30_000;
 const READY_POLL_INTERVAL_MS = 100;
 
 const UP_LANE = {
-  lane_id: "claude@mathew.dostal",
+  lane_id: "claude@demo-lane",
   provider: "claude",
   credential_ref: "E2E_CLAUDE_TOKEN",
 };
 const OUT_OF_CREDIT_LANE = {
-  lane_id: "codex@mathew.dostal",
+  lane_id: "codex@demo-lane",
   provider: "codex",
   credential_ref: "E2E_CODEX_TOKEN",
 };

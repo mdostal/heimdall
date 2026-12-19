@@ -11,7 +11,7 @@ description: >
   Built + tested locally against a mock HTTP server only; real end-to-end
   verification against the live hive :8090 instance is an operator follow-up
   after this epic ships.
-target_codebase: /Users/mdostal/Code/heimdall
+target_codebase: /path/to/heimdall
 methodology: classic
 version_bump: minor
 sidecar_retention: committed

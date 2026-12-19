@@ -39,7 +39,7 @@ experiments:
 # (request_summary.constraints.excluded_lanes). Example:
 #
 # excluded_lanes:
-#   - claude@mathew.dostal
+#   - claude@demo-lane
 
 # levels and work_classes (heimdall#142 slice 3): bind models and lanes to a
 # level -- premium, standard or economy -- and say which levels each work

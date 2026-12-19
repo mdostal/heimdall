@@ -24,11 +24,11 @@ in this file: a worker names its lane, and the lane holds the credential referen
 
 ```yaml
 machines:
-  - machine: dragon
-    label: mdostal@dragon          # no policy: always on at its workers' capacity
-  - machine: hive
-    label: dostal@hive
-    priority_user: hive            # whose work comes first on this machine
+  - machine: host-a
+    label: operator@host-a          # no policy: always on at its workers' capacity
+  - machine: host-b
+    label: operator@host-b
+    priority_user: host-b            # whose work comes first on this machine
     policy:
       max_level: 8                 # most concurrent tasks Heimdall will allow
       quiet_minutes: 5             # quiet this long before any work starts
@@ -40,23 +40,23 @@ machines:
         priority_cpu_pct_above: 500
         load1_above: 10
 workers:
-  - worker_id: hive-claude
-    machine: hive
-    lane_id: claude@ffevents
+  - worker_id: host-b-claude
+    machine: host-b
+    lane_id: claude@demo-work
     runtime: claude
     runtime_id: f8737250-9bab-44cf-84ee-ca5a89ae4cd9   # Multica runtime, for online/offline
-    account: ff.events
+    account: demo-work
     capacity: 4
     agents:
-      - { name: pantheon-build-hive, role: builder, boards: [PANT] }
-      - { name: flayr-build-hive, role: builder, boards: [FFE] }
-  - worker_id: hive-grok
-    machine: hive
+      - { name: pantheon-build-host-b, role: builder, boards: [PANT] }
+      - { name: flayr-build-host-b, role: builder, boards: [FFE] }
+  - worker_id: host-b-grok
+    machine: host-b
     lane_id: grok
     runtime: opencode
     model: xai/grok-5              # optional pin; otherwise the routed or the lane's model
     capacity: 4
-    agents: [pantheon-build-hive-grok]
+    agents: [pantheon-build-host-b-grok]
 ```
 
 Policy fields: `max_level` (required), `step` (how much the level rises at a time, default
@@ -91,18 +91,18 @@ machine at once, and each of them shows the lane's reset time (`reset_at`, or th
 ## The guard's report
 
 ```bash
-curl -X POST -H "X-Pantheon-Operator-Token: $PANTHEON_OPERATOR_TOKEN" http://localhost:4870/fleet/machines/hive/report \
+curl -X POST -H "X-Pantheon-Operator-Token: $PANTHEON_OPERATOR_TOKEN" http://localhost:4870/fleet/machines/host-b/report \
   -H 'Content-Type: application/json' \
   -d '{"signals":{"free_mem_pct":41,"mem_pressure":1,"priority_cpu_pct":120,"load1":3.2},
-       "workers":{"hive-claude":{"running":2,"online":true}},"reporter":"hive-guard"}'
+       "workers":{"host-b-claude":{"running":2,"online":true}},"reporter":"host-b-guard"}'
 ```
 
 `flayr_cpu_pct` is accepted as another name for `priority_cpu_pct`. The answer is the decision:
 
 ```json
-{ "machine": "hive", "level": 8, "max_level": 8, "action": "run", "reason": "quiet for 5 min",
-  "workers": [ { "worker_id": "hive-claude", "enabled": true, "cap": 4, "reason": null },
-               { "worker_id": "hive-grok", "enabled": true, "cap": 4, "reason": null } ] }
+{ "machine": "host-b", "level": 8, "max_level": 8, "action": "run", "reason": "quiet for 5 min",
+  "workers": [ { "worker_id": "host-b-claude", "enabled": true, "cap": 4, "reason": null },
+               { "worker_id": "host-b-grok", "enabled": true, "cap": 4, "reason": null } ] }
 ```
 
 The guard applies `level` as the runtime's concurrency (0 = stop the daemon when idle, `stop` =
@@ -135,9 +135,9 @@ keep the declared order. `routing` reports the verdict and lane order that were 
 ## Switching things off
 
 ```bash
-curl -X POST -H "X-Pantheon-Operator-Token: $PANTHEON_OPERATOR_TOKEN" http://localhost:4870/fleet/machines/hive/override \
-  -H 'Content-Type: application/json' -d '{"state":"off","reason":"hive is rendering all week"}'
-curl -X POST -H "X-Pantheon-Operator-Token: $PANTHEON_OPERATOR_TOKEN" http://localhost:4870/fleet/workers/hive-grok/override \
+curl -X POST -H "X-Pantheon-Operator-Token: $PANTHEON_OPERATOR_TOKEN" http://localhost:4870/fleet/machines/host-b/override \
+  -H 'Content-Type: application/json' -d '{"state":"off","reason":"host-b is rendering all week"}'
+curl -X POST -H "X-Pantheon-Operator-Token: $PANTHEON_OPERATOR_TOKEN" http://localhost:4870/fleet/workers/host-b-grok/override \
   -H 'Content-Type: application/json' -d '{"state":"auto"}'
 ```
 

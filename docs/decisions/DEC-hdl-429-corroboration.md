@@ -46,9 +46,9 @@ Critically: `resolveWithCorroboration` (`src/core/signal-sources/escalation.ts:6
 
 > multiple reported cases (e.g. anthropics/claude-code#22876) of 429s firing despite the usage dashboard showing available quota, across multi-account (Max) setups specifically. **Implication:** ... should NOT treat a single 429 as unconditionally authoritative for Claude Code lanes ... Recommend a short corroboration window (e.g. one retry after a brief delay) before flagging a Claude Code lane `down` from a 429 alone.
 
-The spike's recommendation was about not jumping to **`down`** from a single 429 — which the shipped code already honors (429 never produces `down` directly, only `degraded`). It did not say what a single 429 should map to instead, and in particular did not address whether `degraded` itself should require corroboration. That gap is exactly what the uncommitted hive-box change is reacting to.
+The spike's recommendation was about not jumping to **`down`** from a single 429 — which the shipped code already honors (429 never produces `down` directly, only `degraded`). It did not say what a single 429 should map to instead, and in particular did not address whether `degraded` itself should require corroboration. That gap is exactly what the uncommitted build host change is reacting to.
 
-### The uncommitted proposal (hive box, not applied anywhere)
+### The uncommitted proposal (build host, not applied anywhere)
 
 ```diff
 -    return { status: "degraded", reset_at: resetAt, reason: "rate limited (429)" };

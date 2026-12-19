@@ -57,7 +57,7 @@ steps:
     agent: tester
 
 context:
-  codebase: /Users/mdostal/Documents/work/pantheon/heimdall
+  codebase: /path/to/heimdall
   key_files:
     - src/core/scheduler/in-process-scheduler.ts
     - src/core/scheduler/in-process-scheduler.test.ts

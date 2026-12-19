@@ -5,7 +5,7 @@ import { StateStore } from "./state-store.js";
 import type { Lane } from "./lane-registry.js";
 
 const CLAUDE_LANE: Lane = {
-  lane_id: "claude@mathew.dostal",
+  lane_id: "claude@demo-lane",
   provider: "claude",
   credential_ref: "CLAUDE_TOKEN",
   credential: "sk-ant-fake",

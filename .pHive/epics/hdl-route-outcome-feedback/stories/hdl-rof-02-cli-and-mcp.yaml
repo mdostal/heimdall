@@ -28,7 +28,7 @@ steps:
     depends_on: [implement]
 
 context:
-  codebase: /Users/mdostal/Documents/work/pantheon/heimdall
+  codebase: /path/to/heimdall
   key_files:
     - path: src/cli/route-command.ts
       purpose: existing CLI flag-parsing style to mirror

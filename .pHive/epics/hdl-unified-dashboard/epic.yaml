@@ -1,6 +1,6 @@
 name: hdl-unified-dashboard
 title: Unified dashboard with a 3-theme token system, Fleet Scope radar, Model Catalog tree, Settings page
-target_codebase: /Users/mdostal/Documents/work/pantheon/heimdall
+target_codebase: /path/to/heimdall
 methodology: classic
 version_bump: minor
 sidecar_retention: transient

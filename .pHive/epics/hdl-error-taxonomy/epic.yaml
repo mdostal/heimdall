@@ -1,6 +1,6 @@
 name: hdl-error-taxonomy
 title: Normalized error codes + native detail across every provider, real timer/action-taking
-target_codebase: /Users/mdostal/Documents/work/pantheon/heimdall
+target_codebase: /path/to/heimdall
 methodology: classic
 version_bump: minor
 sidecar_retention: transient

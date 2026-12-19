@@ -242,15 +242,15 @@ test("PANT-1326: the alerts banner lists the open alert with its choices, and th
   const view = {
     generated_at: "2026-11-24T12:00:00.000Z", routing_strategy: "scored", levels: "configured", levels_error: null,
     accounts: [],
-    last_swaps: [{ event: "swap", laneId: "ff.events", fromModel: "claude-fable-5-2", toModel: "claude-opus-5-5", cause: "limit", resolution: null, recordedAt: "2026-11-24T11:00:00.000Z" }],
+    last_swaps: [{ event: "swap", laneId: "demo-work", fromModel: "claude-fable-5-2", toModel: "claude-opus-5-5", cause: "limit", resolution: null, recordedAt: "2026-11-24T11:00:00.000Z" }],
     alerts: {
       open: [{
-        id: 1, type: "premium_unavailable", lane_id: "ff.events", limit_kind: "weekly_model:claude-fable-5-2",
-        message: "claude-fable-5-2 unavailable on ff.events",
+        id: 1, type: "premium_unavailable", lane_id: "demo-work", limit_kind: "weekly_model:claude-fable-5-2",
+        message: "claude-fable-5-2 unavailable on demo-work",
         choices: [
-          { action: "swap", available: true, options: [{ lane_id: "ff.events", model_id: "claude-opus-5-5", level: "premium", same_account: true }] },
+          { action: "swap", available: true, options: [{ lane_id: "demo-work", model_id: "claude-opus-5-5", level: "premium", same_account: true }] },
           { action: "wait", until: "unknown" },
-          { action: "human_reset", path: "/lanes/ff.events/limits/clear", body: { kind: "weekly_model:claude-fable-5-2" } },
+          { action: "human_reset", path: "/lanes/demo-work/limits/clear", body: { kind: "weekly_model:claude-fable-5-2" } },
         ],
       }],
       recent: [],
@@ -274,16 +274,16 @@ test("PANT-1326: the alerts banner lists the open alert with its choices, and th
   for (let i = 0; i < 100 && !written.has("last-swaps-root"); i++) await new Promise((resolve) => setImmediate(resolve));
 
   const alerts = written.get("alerts-root") ?? "";
-  assert.match(alerts, /claude-fable-5-2 unavailable on ff\.events/);
+  assert.match(alerts, /claude-fable-5-2 unavailable on demo-work/);
   assert.match(alerts, /Swap now to claude-opus-5-5/);
   assert.match(alerts, /Wait: reset time unknown/);
-  assert.match(alerts, /Human reset: POST \/lanes\/ff\.events\/limits\/clear/);
-  assert.match(written.get("last-swaps-root") ?? "", /ff\.events: swap claude-fable-5-2 -> claude-opus-5-5 \(limit\)/);
+  assert.match(alerts, /Human reset: POST \/lanes\/demo-work\/limits\/clear/);
+  assert.match(written.get("last-swaps-root") ?? "", /demo-work: swap claude-fable-5-2 -> claude-opus-5-5 \(limit\)/);
 });
 
 test("PANT-1948: the worker fleet panel shows each machine and worker with running / allowed / capacity and the reset time", async () => {
   const worker = (over: Record<string, unknown>) => ({
-    worker_id: "hive-claude", machine: "hive", lane_id: "claude@ffevents", provider: "claude", account: "ff.events", runtime: "claude", runtime_id: null,
+    worker_id: "host-b-claude", machine: "host-b", lane_id: "claude@demo-work", provider: "claude", account: "demo-work", runtime: "claude", runtime_id: null,
     model: "claude-fable-5-2", status: "up", reset_at: null, capacity: 4, cap: 4, running: 2, free: 2, online: true, available: true, reason: null, override: "auto", agents: [], ...over,
   });
   const view = {
@@ -291,9 +291,9 @@ test("PANT-1948: the worker fleet panel shows each machine and worker with runni
     fleet: {
       generated_at: "2026-12-05T12:00:00.000Z", configured: true, config_errors: [],
       machines: [
-        { machine: "dragon", label: null, priority_user: null, managed: false, level: 6, max_level: 6, action: "run", reason: "", override: "auto", override_reason: null, reported_at: null, report_stale: false, signals: null, running: null,
-          workers: [worker({ worker_id: "dragon-claude", machine: "dragon", status: "out_of_credit", reset_at: "2026-12-10T00:00:00.000Z", cap: 0, capacity: 6, running: null, available: false, reason: "lane claude@ffevents is out_of_credit" })] },
-        { machine: "hive", label: "dostal@hive", priority_user: "hive", managed: true, level: 8, max_level: 8, action: "run", reason: "quiet", override: "auto", override_reason: null, reported_at: "2026-12-05T11:59:30.000Z", report_stale: false, signals: null, running: 2,
+        { machine: "host-a", label: null, priority_user: null, managed: false, level: 6, max_level: 6, action: "run", reason: "", override: "auto", override_reason: null, reported_at: null, report_stale: false, signals: null, running: null,
+          workers: [worker({ worker_id: "host-a-claude", machine: "host-a", status: "out_of_credit", reset_at: "2026-12-10T00:00:00.000Z", cap: 0, capacity: 6, running: null, available: false, reason: "lane claude@demo-work is out_of_credit" })] },
+        { machine: "host-b", label: "operator@host-b", priority_user: "host-b", managed: true, level: 8, max_level: 8, action: "run", reason: "quiet", override: "auto", override_reason: null, reported_at: "2026-12-05T11:59:30.000Z", report_stale: false, signals: null, running: 2,
           workers: [worker({})] },
       ],
     },
@@ -315,10 +315,10 @@ test("PANT-1948: the worker fleet panel shows each machine and worker with runni
   for (let i = 0; i < 100 && !written.has("worker-fleet-root"); i++) await new Promise((resolve) => setImmediate(resolve));
 
   const html = written.get("worker-fleet-root") ?? "";
-  assert.match(html, /<strong>dragon<\/strong>: running \?, always on, capacity 6, run/);
-  assert.match(html, /<td>dragon-claude<\/td><td>claude@ffevents<\/td><td>claude \/ ff\.events<\/td>.*<td>out_of_credit<\/td><td>\? \/ 0 \/ 6<\/td><td>[^<]+<\/td><td>lane claude@ffevents is out_of_credit<\/td>/);
-  assert.match(html, /<strong>hive<\/strong> \(dostal@hive\): running 2, level 8\/8, run: quiet/);
-  assert.match(html, /<td>hive-claude<\/td>.*<td>2 \/ 4 \/ 4<\/td><td><\/td><td>available<\/td>/);
+  assert.match(html, /<strong>host-a<\/strong>: running \?, always on, capacity 6, run/);
+  assert.match(html, /<td>host-a-claude<\/td><td>claude@demo-work<\/td><td>claude \/ demo-work<\/td>.*<td>out_of_credit<\/td><td>\? \/ 0 \/ 6<\/td><td>[^<]+<\/td><td>lane claude@demo-work is out_of_credit<\/td>/);
+  assert.match(html, /<strong>host-b<\/strong> \(operator@host-b\): running 2, level 8\/8, run: quiet/);
+  assert.match(html, /<td>host-b-claude<\/td>.*<td>2 \/ 4 \/ 4<\/td><td><\/td><td>available<\/td>/);
 });
 
 // PANT-2108: the dashboard's writes carry the operator token.
