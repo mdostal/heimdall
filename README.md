@@ -78,9 +78,9 @@ flowchart TB
     Route --> API
     Store --> Ctrl
     Ctrl --> API
-    CoreAPI -->|GET /lanes| API
+    CoreAPI -->|GET /lanes, POST /route| API
     CoreAPI -->|pause / throttle / archive / rebind| Multica
-    Auriga -->|GET /lanes, GET /available-route| API
+    Auriga -->|route verdicts via core-api facade| CoreAPI
     Sched -. cron trigger .-> Multica
     Multica -. POST /lanes/:id/refresh .-> API
     Heimdall -->|OTEL spans| Argus
@@ -106,7 +106,8 @@ probes lanes from inside its own process, with no separate cron or box runner.
 Multica dispatches the SDLC work planned by
 **plugin-hive** ([firefly-events.github.io/plugin-hive](https://firefly-events.github.io/plugin-hive/)).
 Sibling gods: **Auriga** and **Minerva** (consumers of `GET /available-route` /
-`POST /route` per dispatch), **Vesta** (owns lane/agent config in Pantheon),
+`POST /route` per dispatch; in Pantheon, Auriga reaches them through
+core-api's route facade), **Vesta** (owns lane/agent config in Pantheon),
 **Portunus** (will own the long-lived per-lane tokens), and **Argus** (receives
 Heimdall's telemetry).
 
@@ -252,8 +253,8 @@ the colours come from the design tokens in `src/api/ui/design-tokens.ts`
 - **On/off** — per-lane enable/disable/auto controls, backed by
   `POST /lanes/:laneId/override`. The override wins outright over the sensed
   status until cleared back to `auto`, routed through the same
-  `ControlAdapter.reconcile()` decision automatic status-driven actuation
-  already uses. Always shown as a distinct "manual: …" badge, never silent.
+  `ControlAdapter.reconcile()` lane decision the automatic status-driven
+  path already uses (Pantheon's core-api applies it). Always shown as a distinct "manual: …" badge, never silent.
 - **Add lane** — a form backed by `POST /lanes`, which writes a new
   `HEIMDALL_LANE_<N>_*` block (+ its secret line) to the local, gitignored
   `.env` (see `src/core/env-file.ts`). Does **not** restart the process —

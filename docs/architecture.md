@@ -53,13 +53,13 @@ flowchart TB
     Rotate --> API
     Store --> Ctrl
     Ctrl --> API
-    CoreAPI -->|GET /lanes| API
+    CoreAPI -->|GET /lanes, POST /route| API
     CoreAPI -->|pause / throttle / archive / rebind| Multica
     Ctrl -. lane decisions .-> Telemetry
     Rotate -. rotation events .-> Telemetry
     Route -. model substitutions .-> Telemetry
     Telemetry --> API
-    Auriga -->|GET /available-route, POST /route| API
+    Auriga -->|route verdicts via core-api facade| CoreAPI
     Sched -. cron trigger .-> Multica
     Multica -. POST /lanes/:id/refresh .-> API
     API -. GET /metrics, scrape .-> Argus

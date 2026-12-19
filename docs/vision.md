@@ -160,12 +160,13 @@ same two steps (global install + `agent init`) with Node-version and PATH
 error handling for the curl-to-bash path.
 
 **Honest gaps.**
-- Heimdall no longer has real Multica actuation to verify end-to-end — it's
-  status-only by design now (`DEC-hdl-multica-disable-contract.md`). The open
-  item is on the Pantheon side: building the real disable lever against
-  Multica's actual constraints, informed by the mapping this repo now
-  exposes on `GET /lanes`. Not tracked here — different repo, different
-  planning.
+- Heimdall's lane decisions are not published yet. Under
+  `DEC-hdl-control-plane.md` Heimdall owns route policy and Pantheon's
+  core-api applies it to Multica, but `GET /lanes` does not carry the
+  per-lane `desired` block yet, so core-api still derives runner state from
+  the reported status itself. Tracked in heimdall#176 (Heimdall publishes
+  `desired`) and pantheon-v2#994 (core-api applies it and drops its own
+  policy).
 - Credentials come from **local env vars** (`.env`) by default — standalone
   mode's behavior, unchanged. Plugin-mode credential resolution through
   Portunus now has a real path: `PantheonSecretCredentialSource` (opt-in via

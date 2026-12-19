@@ -33,4 +33,4 @@ nav_order: 1
 
 A *lane* is a `provider × account × runtime` triple — `claude@demo-lane`, `codex`, `gemini-2-pro`, `openrouter/grok`, `ollama-local` — each backed by its own long-lived credential. Heimdall's job is to know which lanes are healthy and to act on that knowledge.
 
-Heimdall runs as a headless Node.js service on **`http://localhost:4870`** (override with `PORT`). Sibling gods: **Auriga** (router/orchestrator, consumes `GET /available-route` / `POST /route`), **Vesta** (config), **Portunus** (secrets — future).
+Heimdall runs as a headless Node.js service on **`http://localhost:4870`** (override with `PORT`). Sibling gods: **Auriga** (dispatcher, consumes `GET /available-route` / `POST /route` through core-api's route facade), **Vesta** (config), **Portunus** (secrets — future).

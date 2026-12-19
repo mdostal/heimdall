@@ -2,10 +2,11 @@
 // per lane.status_changed event (a resolved-status transition or a manual
 // override/reset_at change), no longer every tick for every lane — main.ts's
 // status-watcher poll loop is gone. hdl-msh-01: StubControlAdapter is now the only
-// implementation — Heimdall no longer actuates Multica directly (see
-// docs/decisions/DEC-hdl-multica-disable-contract.md). It wraps the
-// existing hdl-04 ActuationStub (transition-detection, loud logging) for
-// every lane, not just unmapped ones.
+// implementation — Heimdall never calls Multica itself. Under
+// docs/decisions/DEC-hdl-control-plane.md this is where a lane's policy
+// decision is recorded; Pantheon's core-api applies it to Multica. It wraps
+// the existing hdl-04 ActuationStub (transition-detection, loud logging)
+// for every lane, not just unmapped ones.
 
 import type { Lane } from "../lane-registry.js";
 import type { LaneStatusValue } from "../status-model.js";
