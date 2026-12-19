@@ -51,7 +51,7 @@ import type { LaneStatus, LaneStatusValue } from "../core/status-model.js";
 import { LANE_STATUS_VALUES } from "../core/status-model.js";
 import type { LaneAgentResolver } from "../core/actuation/lane-agent-resolver.js";
 import { getLaneSignal, type SignalState } from "../core/signal-state.js";
-import { parseClaudeCapSignal } from "../core/error-parser.js";
+import { parseClaudeCapSignal, parseCreditExhaustion } from "../core/error-parser.js";
 import { getLaneModels, listLaneModels, setLaneModelEnabled, type LaneModel } from "../core/lane-models.js";
 import { getMaxUsageReport, getMaxUsageStatus, setMaxUsage, type MaxUsageStatus } from "../core/max-usage.js";
 import { isModelScopedCap, limitFromClaudeCapSignal, type LaneLimit, type LimitObservation } from "../core/limits.js";
@@ -922,18 +922,27 @@ export function pushLaneStatus(
     const current = store.getCurrentStatus(laneId)?.status ?? (rawStatus as LaneStatusValue);
     return { ok: true, lane_id: laneId, status: current, signal_source: "passive", limit };
   }
+  // PANT-2954: "Credit balance is too low" arrives as a 400, which observers
+  // tend to push as down or degraded. It is a billing error: record it as
+  // out_of_credit so failover sees it, and so the probe that follows checks
+  // credit instead of the credit-blind model list.
+  const credit = rawStatus !== "up" && typeof rawError === "string" ? parseCreditExhaustion(rawError) : null;
+  const status: LaneStatusValue = credit ? "out_of_credit" : (rawStatus as LaneStatusValue);
   store.recordStatus({
     lane_id: laneId,
-    status: rawStatus as LaneStatusValue,
+    status,
     reset_at: cap && cap.reset_at_known !== false && rawStatus !== "up" ? cap.reset_at : null,
-    reason: cap ? `pushed by external observer: ${cap.reason}` : "pushed by external observer",
+    reason: credit
+      ? `pushed by external observer: ${credit.reason}`
+      : cap ? `pushed by external observer: ${cap.reason}` : "pushed by external observer",
+    ...(credit ? { error_code: "billing_error" as const } : {}),
     signal_source: "passive",
     observed_at: observedAt,
   });
   // PANT-2105: a pushed status is an event signal — probe the lane now
   // rather than at its scheduler's next tick (no-op outside composeService).
   requestProbe(laneId, "status_push");
-  return { ok: true, lane_id: laneId, status: rawStatus as LaneStatusValue, signal_source: "passive", limit };
+  return { ok: true, lane_id: laneId, status, signal_source: "passive", limit };
 }
 
 export type ClearLimitResult =

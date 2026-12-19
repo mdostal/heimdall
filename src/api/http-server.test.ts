@@ -1272,6 +1272,38 @@ test("PANT-185: pushLaneStatus records the status with signal_source='passive' a
   }
 });
 
+test("PANT-2954: a pushed 'Credit balance is too low' failure is recorded as out_of_credit/billing_error", () => {
+  const registry = registryWithOneConfiguredLane();
+  const store = new StateStore(":memory:");
+  try {
+    const result = pushLaneStatus(
+      registry,
+      store,
+      "claude@demo-lane",
+      "down",
+      'API Error: 400 {"type":"error","error":{"type":"invalid_request_error","message":"Your credit balance is too low to access the Anthropic API."}}',
+    );
+    assert.equal(result.ok && result.status, "out_of_credit");
+    const current = store.getCurrentStatus("claude@demo-lane");
+    assert.equal(current?.status, "out_of_credit");
+    assert.equal(current?.error_code, "billing_error");
+    assert.match(current?.reason ?? "", /credit balance is too low/i);
+  } finally {
+    store.close();
+  }
+});
+
+test("PANT-2954: a pushed 'up' is never turned into out_of_credit by its error text", () => {
+  const registry = registryWithOneConfiguredLane();
+  const store = new StateStore(":memory:");
+  try {
+    pushLaneStatus(registry, store, "claude@demo-lane", "up", "Credit balance is too low");
+    assert.equal(store.getCurrentStatus("claude@demo-lane")?.status, "up");
+  } finally {
+    store.close();
+  }
+});
+
 test("PANT-185: pushLaneStatus returns {ok: false, error: 'unknown_lane'} for an undeclared lane", () => {
   const registry = registryWithOneConfiguredLane();
   const store = new StateStore(":memory:");

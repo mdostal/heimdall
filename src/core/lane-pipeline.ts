@@ -293,6 +293,14 @@ export class LanePipeline {
 
     attempt.source = "active_probe";
     const billingFlagged = this.isBillingFlagged(lane.lane_id);
+    if (billingFlagged && !this.lastRawVerdictByLane.has(lane.lane_id) &&
+        this.store.getCurrentStatus(lane.lane_id)?.status === "out_of_credit") {
+      // PANT-2954: the stored out_of_credit came from an independent signal
+      // (a pushed task failure, or a verdict from before a restart). It counts
+      // as the first observation, so a credit probe that agrees corroborates it
+      // instead of demoting the lane to degraded for a tick.
+      this.lastRawVerdictByLane.set(lane.lane_id, "out_of_credit");
+    }
     const creditProbe = billingFlagged && this.adapters.probeCredit
       ? await this.adapters.probeCredit(lane.credential, probeModelId(lane), this.deps.fetchImpl)
       : null;
