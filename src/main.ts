@@ -5,11 +5,11 @@
 // while healthy) + a lane.status_changed subscription (PANT-827) that calls ControlAdapter.reconcile() once per
 // real transition — StubControlAdapter for every lane, unconditionally.
 //
-// hdl-msh-01: Heimdall no longer actuates Multica directly (heimdall#83 —
-// Multica's real API has no working disable lever; see docs/decisions/
-// DEC-hdl-multica-disable-contract.md). Heimdall's role is now status-only:
-// report lane health (GET /lanes) so a downstream actuator (Pantheon's own
-// facade) can build the real lever against Multica's real constraints.
+// hdl-msh-01: Heimdall no longer calls Multica directly (heimdall#83 —
+// Multica's real API has no working disable lever). PANT-2960
+// (docs/decisions/DEC-hdl-control-plane.md): Heimdall owns route policy and
+// Pantheon's core-api actuates it. The StubControlAdapter here is where a
+// lane's decision gets recorded; publishing it on GET /lanes is follow-up work.
 //
 // Lanes are probed in-process only (PANT-2106; see docs/decisions/
 // DEC-hdl-scheduler-backend.md).
@@ -32,6 +32,7 @@ import {
   geminiAdapters,
   kimiAdapters,
   openrouterAdapters,
+  subqAdapters,
   grokAdapters,
   ollamaAdapters,
   type ProviderAdapters,
@@ -62,6 +63,7 @@ const PROVIDER_ADAPTERS: Record<string, () => ProviderAdapters> = {
   gemini: geminiAdapters,
   kimi: kimiAdapters,
   openrouter: openrouterAdapters,
+  subq: subqAdapters,
   grok: grokAdapters,
   ollama: ollamaAdapters,
 };
@@ -221,8 +223,8 @@ export function composeService(options: ComposeServiceOptions = {}): ComposedSer
   // PANT-827 ("nothing polls"): reconcile() runs once per lane.status_changed
   // event — a resolved-status transition, or a manual override/reset_at
   // change — instead of every tick for every lane. Every lane's adapter is
-  // StubControlAdapter (hdl-msh-01), so this only records/logs the intended
-  // action via ActuationStub, never a real call.
+  // StubControlAdapter (hdl-msh-01), so this only records/logs the lane's
+  // decision via ActuationStub; core-api actuates it (DEC-hdl-control-plane).
   const stopReconcileSubscription = store.events.onStatusChanged((event) => {
     const lane = registry.get(event.lane_id);
     const adapter = controlAdapters.get(event.lane_id);

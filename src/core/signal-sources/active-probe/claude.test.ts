@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { probeClaudeLane, probeClaudeSubscriptionLane } from "./claude.js";
+import { probeClaudeCredit, probeClaudeLane, probeClaudeSubscriptionLane } from "./claude.js";
 import type { CommandRunner, CommandRunOptions } from "../../scheduler/command-runner.js";
 
 // The CLI's own exit code is the real liveness signal (execFile rejects on
@@ -315,4 +315,56 @@ test("Anthropic 400 unrelated invalid_request_error stays degraded", async () =>
   );
   assert.equal(result.status, "degraded");
   assert.equal(result.error_code, "unknown");
+});
+
+// PANT-2954: GET /v1/models answers 200 for a key with no credit, so a
+// billing-flagged lane is re-checked with a real 1-token completion.
+function fakeMessagesFetch(status: number, body?: unknown, seen?: { url?: string; payload?: unknown }): typeof fetch {
+  return (async (url: unknown, init?: RequestInit) => {
+    if (seen) {
+      seen.url = String(url);
+      seen.payload = init?.body ? JSON.parse(String(init.body)) : undefined;
+    }
+    return {
+      ok: status >= 200 && status < 300,
+      status,
+      headers: { get: () => null },
+      json: async () => body,
+    } as unknown as Response;
+  }) as typeof fetch;
+}
+
+test("PANT-2954: probeClaudeCredit calls /v1/messages with the lane model and 1 token; 200 is up", async () => {
+  const seen: { url?: string; payload?: { model?: string; max_tokens?: number } } = {};
+  const result = await probeClaudeCredit("sk-ant-fake", "claude-opus-4-1", fakeMessagesFetch(200, {}, seen));
+  assert.equal(result?.status, "up");
+  assert.match(seen.url ?? "", /\/v1\/messages$/);
+  assert.equal(seen.payload?.model, "claude-opus-4-1");
+  assert.equal(seen.payload?.max_tokens, 1);
+});
+
+test("PANT-2954: probeClaudeCredit maps a 400 'credit balance is too low' to out_of_credit/billing_error", async () => {
+  const result = await probeClaudeCredit(
+    "sk-ant-fake",
+    "claude-opus-4-1",
+    fakeMessagesFetch(400, {
+      type: "error",
+      error: { type: "invalid_request_error", message: "Your credit balance is too low to access the Anthropic API." },
+    }),
+  );
+  assert.equal(result?.status, "out_of_credit");
+  assert.equal(result?.error_code, "billing_error");
+});
+
+test("PANT-2954: probeClaudeCredit maps 402 to out_of_credit/billing_error", async () => {
+  const result = await probeClaudeCredit("sk-ant-fake", "claude-opus-4-1", fakeMessagesFetch(402));
+  assert.equal(result?.status, "out_of_credit");
+  assert.equal(result?.error_code, "billing_error");
+});
+
+test("PANT-2954: probeClaudeCredit can't check an API key without a model id and resolves null", async () => {
+  const result = await probeClaudeCredit("sk-ant-fake", null, (async () => {
+    throw new Error("must not call the network");
+  }) as typeof fetch);
+  assert.equal(result, null);
 });

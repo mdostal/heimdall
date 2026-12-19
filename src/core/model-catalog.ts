@@ -15,6 +15,7 @@ import type { RawModelEntry } from "./signal-sources/model-list/claude.js";
 
 import { listOpenRouterModels } from "./signal-sources/model-list/openrouter.js";
 import { listGrokModels } from "./signal-sources/model-list/grok.js";
+import { listSubqModels } from "./signal-sources/model-list/subq.js";
 
 const PUBLIC_MODEL_NAMESPACES: Record<string, string> = {
   claude: "anthropic/",
@@ -31,6 +32,7 @@ const GATED_PROVIDER_LIST_FNS: Record<string, ModelListFn> = {
   gemini: listGeminiModels,
   openrouter: listOpenRouterModels,
   grok: listGrokModels,
+  subq: listSubqModels,
 };
 
 export interface RefreshModelCatalogResult {

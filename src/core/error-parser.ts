@@ -395,3 +395,37 @@ export function parseClaudeCapSignal(input: unknown, now: Date = new Date()): Cl
 export function isClaudeCapError(error: unknown): error is ErrorLike {
   return parseClaudeCapSignal(error) !== null;
 }
+
+// PANT-2954 (heimdall#141): a prepaid API key with no credit left. Anthropic
+// answers every completion with HTTP 400 invalid_request_error "Your credit
+// balance is too low to access the Anthropic API..." (or a 402), and Claude
+// Code passes that text through as the task's failure. It is not a cap with a
+// reset time: the lane stays dead until someone tops the key up.
+const CREDIT_EXHAUSTED_RE =
+  /credit balance (?:is )?too low|insufficient_quota|out of (?:api )?credits\b/i;
+
+export interface CreditExhaustionSignal {
+  /** The provider's own words, or a generic reason for a bare 402. */
+  reason: string;
+}
+
+/**
+ * Accepts the same shapes as parseClaudeCapSignal (an Error, a response-like
+ * object, a parsed body) plus a plain string, which is how a reported task
+ * failure usually arrives.
+ */
+export function parseCreditExhaustion(input: unknown): CreditExhaustionSignal | null {
+  const body = extractBody(input);
+  const texts = [
+    typeof input === "string" ? input : null,
+    typeof body === "string" && body !== input ? body : null,
+    getNestedString(body, ["error", "message"]),
+    getNestedString(body, ["message"]),
+    getNestedString(input, ["error", "message"]),
+    getNestedString(input, ["message"]),
+  ].filter((text): text is string => text !== null);
+  const match = texts.find((text) => CREDIT_EXHAUSTED_RE.test(text));
+  if (match) return { reason: match.trim() };
+  const status = extractStatus(input) ?? extractStatus(body);
+  return status === 402 ? { reason: "billing error (402)" } : null;
+}

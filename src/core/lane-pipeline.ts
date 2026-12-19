@@ -21,7 +21,7 @@
 
 import { observePassiveSignal, type ResponseLike } from "./signal-sources/passive.js";
 import { checkClaudePublicStatus } from "./signal-sources/public-status/claude.js";
-import { probeClaudeLane } from "./signal-sources/active-probe/claude.js";
+import { probeClaudeCredit, probeClaudeLane } from "./signal-sources/active-probe/claude.js";
 import { checkCodexPublicStatus } from "./signal-sources/public-status/codex.js";
 import { probeCodexLane } from "./signal-sources/active-probe/codex.js";
 import { checkGeminiPublicStatus } from "./signal-sources/public-status/gemini.js";
@@ -29,6 +29,7 @@ import { probeGeminiLane } from "./signal-sources/active-probe/gemini.js";
 import { checkKimiPublicStatus } from "./signal-sources/public-status/kimi.js";
 import { probeKimiLane } from "./signal-sources/active-probe/kimi.js";
 import { probeOpenRouterLane } from "./signal-sources/active-probe/openrouter.js";
+import { probeSubqLane } from "./signal-sources/active-probe/subq.js";
 import { probeGrokLane } from "./signal-sources/active-probe/grok.js";
 import { probeOllamaLane } from "./signal-sources/active-probe/ollama.js";
 import {
@@ -99,10 +100,28 @@ export interface ProviderAdapters {
     /** heimdall#142: limits the probe observed; recorded as-is, never corroborated away. */
     limits?: LimitObservation[];
   }>;
+  /**
+   * PANT-2954: a probe that proves the credential has credit, for a provider
+   * whose `probe` can pass on a key with none (Claude's GET /v1/models). Run
+   * instead of `probe` while the lane is flagged billing_error. Resolves null
+   * when it can't check (e.g. no model id to call); the lane then stays
+   * out_of_credit until a routed task succeeds or an operator clears it,
+   * rather than trusting a probe that can't see credit. A provider without
+   * one has a `probe` that sees credit, and keeps using it.
+   */
+  probeCredit?(
+    credential: string,
+    model: string | null,
+    fetchImpl?: typeof fetch,
+  ): Promise<Awaited<ReturnType<ProviderAdapters["probe"]>> | null>;
 }
 
 export function claudeAdapters(): ProviderAdapters {
-  return { checkPublicStatus: checkClaudePublicStatus, probe: probeClaudeLane };
+  return {
+    checkPublicStatus: checkClaudePublicStatus,
+    probe: probeClaudeLane,
+    probeCredit: (credential, model, fetchImpl) => probeClaudeCredit(credential, model, fetchImpl),
+  };
 }
 
 export function codexAdapters(): ProviderAdapters {
@@ -128,6 +147,17 @@ async function alwaysUpOpenRouterPublicStatus(): Promise<{ status: "up"; reason:
 
 export function openrouterAdapters(): ProviderAdapters {
   return { checkPublicStatus: alwaysUpOpenRouterPublicStatus, probe: probeOpenRouterLane };
+}
+
+// No public-status/subq.ts — no machine-readable public status feed was
+// found for SubQ (PANT-2961). Same honest always-up stub pattern as
+// openrouterAdapters(); the lane's health comes from the active probe alone.
+async function alwaysUpSubqPublicStatus(): Promise<{ status: "up"; reason: null }> {
+  return { status: "up", reason: null };
+}
+
+export function subqAdapters(): ProviderAdapters {
+  return { checkPublicStatus: alwaysUpSubqPublicStatus, probe: probeSubqLane };
 }
 
 // No public-status/grok.ts — no confirmed machine-readable status feed found
@@ -274,9 +304,48 @@ export class LanePipeline {
     }
 
     attempt.source = "active_probe";
+    if (this.adapters.probeCredit && this.store.hasOpenBillingError(lane.lane_id)) {
+      return this.refreshBillingFlagged(lane, lane.credential, now);
+    }
     const probe = await this.adapters.probe(lane.credential, this.deps.fetchImpl);
     this.recordLimits(lane.lane_id, probe.limits, "active_probe", now);
     return this.persistResolved(lane.lane_id, resolveStatus(probe), "active_probe", now, probe.reset_at_fallback === true);
+  }
+
+  /**
+   * PANT-2954: a lane with an open billing error is re-checked with the credit
+   * probe only. The routine probe can't see credit, so it is no evidence the
+   * key was topped up. The flag clears only when the credit probe comes back
+   * up (or an operator pushes up); anything else holds it.
+   */
+  private async refreshBillingFlagged(lane: Lane, credential: string, now: string): Promise<SenseOutcome> {
+    const stored = this.store.getCurrentStatus(lane.lane_id);
+    if (stored?.status === "out_of_credit" && this.lastRawVerdictByLane.get(lane.lane_id) !== "out_of_credit") {
+      // The stored out_of_credit came from an independent signal (a pushed
+      // task failure, or a verdict from before a restart). It counts as the
+      // first observation, so a credit probe that agrees corroborates it
+      // instead of demoting the lane to degraded for a tick.
+      this.lastRawVerdictByLane.set(lane.lane_id, "out_of_credit");
+    }
+    const probe = await this.adapters.probeCredit!(credential, probeModelId(lane), this.deps.fetchImpl);
+    if (probe) this.recordLimits(lane.lane_id, probe.limits, "active_probe", now);
+    if (probe && (probe.status === "up" || probe.error_code === "billing_error")) {
+      return this.persistResolved(lane.lane_id, resolveStatus(probe), "active_probe", now, probe.reset_at_fallback === true);
+    }
+    // Inconclusive (5xx, 429, network) or no model to probe with: keep the
+    // stored status and the billing flag. The hold is not a new observation,
+    // so it neither escalates the status nor counts toward corroboration.
+    const why = probe ? `credit probe inconclusive (${probe.status}${probe.reason ? `: ${probe.reason}` : ""})` : "no model to verify credit with";
+    this.recordStatus({
+      lane_id: lane.lane_id,
+      status: stored?.status ?? "degraded",
+      reset_at: stored?.reset_at ?? null,
+      reason: `billing error still open, ${why}; holding until a credit probe returns up or an operator clears it`,
+      error_code: "billing_error",
+      signal_source: "active_probe",
+      observed_at: now,
+    });
+    return { result: stored?.status ?? "degraded", errorCode: "billing_error" };
   }
 
   /** heimdall#142: a limit is a provider statement, not a lane verdict, so
@@ -356,4 +425,10 @@ export class LanePipeline {
     });
     return { result: resolved.status, errorCode: resolved.error_code ?? "none" };
   }
+}
+
+/** The model a credit probe calls: the lane's own model, else its first declared one. A lane's `model` defaults to its provider name, which is not a model id. */
+function probeModelId(lane: Lane): string | null {
+  if (lane.model && lane.model !== lane.provider) return lane.model;
+  return lane.models?.[0]?.id ?? null;
 }

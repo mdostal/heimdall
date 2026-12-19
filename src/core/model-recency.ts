@@ -69,7 +69,7 @@ export function defaultEnabledModelIds(provider: string, entries: RawModelEntry[
     return topNByCreatedAt(entries, RECENCY_WINDOW_SIZE);
   }
 
-  if (provider === "kimi") {
+  if (provider === "kimi" || provider === "subq") {
     const hasAnySignal = entries.some((entry) => entry.createdAt !== null);
     // No real signal to rank by across the whole list -- enable everything
     // rather than guess a subset (research-brief.md's documented fallback).

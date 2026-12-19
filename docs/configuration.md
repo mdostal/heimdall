@@ -22,7 +22,7 @@ Lanes are declared as **contiguous numbered triples** starting at 1. Loading sto
 | Variable | Required | Description |
 |---|---|---|
 | `HEIMDALL_LANE_<N>_ID` | Yes | Unique lane identifier. Convention: `provider@account` (e.g. `claude@demo-lane`). |
-| `HEIMDALL_LANE_<N>_PROVIDER` | Yes | Provider name: `claude`, `codex`, `gemini`, `kimi`, `openrouter`, `ollama`. |
+| `HEIMDALL_LANE_<N>_PROVIDER` | Yes | Provider name: `claude`, `codex`, `gemini`, `kimi`, `openrouter`, `subq`, `grok`, `ollama`. A `subq` lane is health-sensed by active probe only (`GET https://api.subq.ai/v1/models`, Bearer); point `CREDENTIAL_REF` at `SUBQ_API_KEY`. |
 | `HEIMDALL_LANE_<N>_MODEL` | Yes | Model identifier (e.g. `claude-sonnet`, `gpt-codex`, `gemini-2-pro`). |
 | `HEIMDALL_LANE_<N>_CREDENTIAL_REF` | Yes | Name of *another* env var that holds the actual secret. The indirection keeps secrets out of lane declarations. |
 | `HEIMDALL_LANE_<N>_HEADROOM` | No | Scoring input — the lane's token budget. Default: `10000`. When the provider reports usage on an account-wide limit, routing scales this by the share left (see `docs/routing.md#headroom-inferred-manual-default`). |
@@ -93,6 +93,30 @@ OLLAMA_DUMMY=local
 | `HEIMDALL_READINESS_STALENESS_MS` | `900000` (15 min) | `GET /readyz` reports `degraded` if no lane has been observed within this window. |
 | `HEIMDALL_FLEET_FILE` | _(unset)_ | YAML or JSON file declaring the worker fleet: machines (with an optional spin policy) and workers (runtime on a machine, bound to a lane). No secrets. See [Worker Fleet](fleet.md). |
 | `HEIMDALL_FLEET_JSON` | _(unset)_ | The same structure as JSON in one variable; its entries replace the file's entries with the same id. |
+
+## Agent failover (PANT-2954)
+
+| Variable | Default | Description |
+|---|---|---|
+| `HEIMDALL_AGENT_FAILOVER_JSON` | _(unset)_ | Failover bindings for Multica agents, served by `GET /agent-failover`. |
+| `HEIMDALL_AGENT_FAILOVER_PATH` | _(unset)_ | The same JSON from a file; used when `HEIMDALL_AGENT_FAILOVER_JSON` is unset. |
+
+```json
+{
+  "lane_env": {
+    "claude@demo-lane": { "CLAUDE_CONFIG_DIR": "/path/to/claude-api" },
+    "claude@demo-work": { "CLAUDE_CONFIG_DIR": "/path/to/claude-sub" }
+  },
+  "agents": [
+    { "agent_id": "<multica agent id>", "name": "flayr-build-host-b",
+      "lanes": ["claude@demo-lane", "claude@demo-work"], "min_level": "premium" }
+  ]
+}
+```
+
+`lanes` lists the preferred lane first, then the fallbacks in order. Every listed lane needs a `lane_env` entry. `min_level` defaults to `premium`. A fallback lane needs a level: either a `tier` on its model (`HEIMDALL_LANE_<N>_MODELS=claude-opus-5-5=premium`) or a binding in the routing policy's `levels`.
+
+`lane_env` is served over HTTP, so it may hold paths and names only. A key containing `KEY`, `TOKEN`, `SECRET`, `PASSWORD` or `CREDENTIAL` is rejected. Invalid config makes `GET /agent-failover` return 503 `invalid_failover_config`.
 
 ## Write authentication (PANT-2108)
 

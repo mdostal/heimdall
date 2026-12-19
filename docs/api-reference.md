@@ -179,6 +179,27 @@ Every lane in `GET /lanes` (and `heimdall.lanes.list`) carries `models`: the mod
 
 "Turn Fable off" is one call: `POST /lanes/:id/models/claude-fable-5-2 { "enabled": false }`, the MCP tool `heimdall.lanes.models.setEnabled`, or the dashboard's per-model On / Off / Auto buttons. An optional `until` makes the toggle time-boxed (the #126 override pattern): after it passes the model returns to auto. Toggles persist in SQLite (`lane_model_toggles`) and survive a restart. This slice only reports: routing and spend do not read these fields yet, and a toggle change does not emit `lane.status_changed` (the dashboard re-polls after a click).
 
+### Credit exhaustion and agent failover (PANT-2954, heimdall#141)
+
+An API key with no credit still passes the routine Claude probe (`GET /v1/models` answers 200). Heimdall therefore learns about credit from task failures:
+
+- A route outcome (`POST /route/:decisionId/outcome`) or a `PATCH /lanes/:id` whose error reads "Credit balance is too low" (the 400 Anthropic returns), `insufficient_quota`, "out of credits", or a 402 records the lane `out_of_credit` with `error_code: "billing_error"`. This happens whatever non-`up` status the observer sent.
+- The flag is sticky: it stays open until an `up` is recorded for the lane (a credit probe that succeeds, a routed task that succeeds, or an operator's `PATCH /lanes/:id` with `up`). Later non-billing rows, such as a push with other error text, don't clear it.
+- While the flag is open, the lane's probe is a 1-token `POST /v1/messages` on the lane's model, which does see credit. When the probe agrees, it corroborates the stored verdict. When it succeeds, the lane goes back to `up`.
+- When the credit probe is inconclusive (5xx, 429, network error), or the lane names no model to call, Heimdall holds: it records the lane's current status again with `error_code: "billing_error"`. A hold is not a new observation, so it never escalates a lane still awaiting corroboration (`degraded`) to `out_of_credit` and never falls back to `/v1/models`.
+
+| Method | Path | Description |
+|---|---|---|
+| `GET` | `/agent-failover` | Per configured agent: `{ agent_id, name, preferred_lane, assigned_lane, failed_over, held, reason, env, candidates: [{ lane_id, role, status, error_code, level, eligible, reason }] }`. 200 `{ configured, policy_error, agents }`, 503 `invalid_failover_config`. |
+
+Each agent lists a preferred lane and ordered fallbacks (`HEIMDALL_AGENT_FAILOVER_JSON`, see [configuration.md](configuration.md#agent-failover-pant-2954)). `assigned_lane` is the first eligible lane in that list. A lane is eligible when it is `up`, or operator-`enabled`, and not operator-`disabled`.
+
+A fallback must also meet the agent's `min_level` (`premium` by default). Its level is resolved like routing does: the lane's model tier first, then the policy's `levels`. A fallback that nothing binds to a level is never assumed premium, so hard work is never moved below Opus/Fable. The preferred lane is exempt.
+
+The plan is recomputed on every read, so once the preferred lane is `up` again the plan points back at it (swap-back). Each change of `assigned_lane` is logged as `agent-failover: ...`. When no listed lane is eligible, `held` is `true` and the plan keeps the preferred lane, so nothing is swapped.
+
+Heimdall only reports the plan (DEC-hdl-multica-disable-contract). Pantheon core-api applies `env` to the agent with `PUT /api/agents/{id}/env`.
+
 ### Status view and operator alerts (heimdall#142, slice 6)
 
 | Method | Path | Description |

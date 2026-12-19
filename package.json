@@ -1,7 +1,7 @@
 {
   "name": "pantheon-heimdall",
   "version": "0.36.1",
-  "description": "Pantheon's health-aware LLM/lane router — v1 sense (lane health/status) + v2 actuate (Multica control).",
+  "description": "Pantheon's health-aware LLM/lane router and routing control plane — senses lane health and owns route policy; Pantheon core-api actuates it.",
   "license": "MIT",
   "repository": {
     "type": "git",

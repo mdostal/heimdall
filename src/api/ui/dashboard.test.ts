@@ -137,7 +137,7 @@ test("PANT-2107: the headroom cell shows the effective value, its source, and th
 });
 
 test("provider catalog Create route fills the Add lane form and submits the listed model", async () => {
-  for (const provider of ["openrouter", "grok"]) {
+  for (const provider of ["openrouter", "grok", "subq"]) {
     const written = new Map<string, string>();
     const listeners = new Map<string, (event: any) => void>();
     let focused = false;
@@ -164,7 +164,7 @@ test("provider catalog Create route fills the Add lane form and submits the list
         return stub(written, String(prop));
       },
     });
-    const model = provider === "openrouter" ? "anthropic/claude-sonnet-4" : "grok-code-fast-1";
+    const model = provider === "openrouter" ? "anthropic/claude-sonnet-4" : provider === "grok" ? "grok-code-fast-1" : "subq-snap-preview";
     let submitted: any;
     const fetch = (url: string, init?: RequestInit) => {
       if (url === "/models") return Promise.resolve({ json: async () => [{ provider, model_id: model, enabled: true }] });

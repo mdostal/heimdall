@@ -2202,12 +2202,12 @@ heimdall agent status</code>
     saveBackoffAdvancedField("/backoff-policy/exponential-ceiling-ms", "backoff-ceiling-input", Number, "Exponential ceiling saved.");
   });
 
-  // Per-provider override — seven known providers (claude, codex, gemini,
-  // kimi, openrouter, grok, ollama), each independently GET/POST-able via
+  // Per-provider override — eight known providers (claude, codex, gemini,
+  // kimi, openrouter, subq, grok, ollama), each independently GET/POST-able via
   // /backoff-policy/override/:provider (hdl-bp-05). "effective" is the
   // resolved override-or-global policy this provider's lanes actually use
   // right now, so the row never needs a second request to be meaningful.
-  var BACKOFF_OVERRIDE_PROVIDERS = ["claude", "codex", "gemini", "kimi", "openrouter", "grok", "ollama"];
+  var BACKOFF_OVERRIDE_PROVIDERS = ["claude", "codex", "gemini", "kimi", "openrouter", "subq", "grok", "ollama"];
 
   function renderBackoffProviderOverrides(rows) {
     var html = "<table><thead><tr><th>Provider</th><th>Effective</th><th>Override</th></tr></thead><tbody>";
