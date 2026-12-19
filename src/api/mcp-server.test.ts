@@ -59,7 +59,7 @@ useRouteLedgerPath(":memory:");
 
 function registryWithOneConfiguredLane(): LaneRegistry {
   return new LaneRegistry(
-    [{ lane_id: "claude@mathew.dostal", provider: "claude", credential_ref: "CLAUDE_TOKEN" }],
+    [{ lane_id: "claude@demo-lane", provider: "claude", credential_ref: "CLAUDE_TOKEN" }],
     new EnvCredentialSource({ CLAUDE_TOKEN: "secret" }),
   );
 }
@@ -226,13 +226,13 @@ test("hdl-mcp-02: callLaneOverrideTool returns setLaneOverride's result wrapped 
   const registry = registryWithOneConfiguredLane();
   const store = new StateStore(":memory:");
   try {
-    const result = callLaneOverrideTool(registry, store, { lane_id: "claude@mathew.dostal", state: "disabled" });
+    const result = callLaneOverrideTool(registry, store, { lane_id: "claude@demo-lane", state: "disabled" });
     assert.equal(result.content.length, 1);
     assert.equal(result.content[0].type, "text");
     const parsed = JSON.parse(result.content[0].text);
     assert.deepEqual(parsed, {
       ok: true,
-      lane_id: "claude@mathew.dostal",
+      lane_id: "claude@demo-lane",
       manual_override: "disabled",
       override_reason: null,
       override_until: null,
@@ -247,7 +247,7 @@ test("hdl-override-reason: callLaneOverrideTool passes reason through to setLane
   const store = new StateStore(":memory:");
   try {
     const result = callLaneOverrideTool(registry, store, {
-      lane_id: "claude@mathew.dostal",
+      lane_id: "claude@demo-lane",
       state: "disabled",
       reason: "cost review in progress",
     });
@@ -277,17 +277,17 @@ test("hdl-mcp-02: callLaneSetResetAtTool sets and clears a manual reset_at, matc
   const store = new StateStore(":memory:");
   const future = new Date(Date.now() + 60 * 60 * 1000).toISOString();
   try {
-    const setResult = callLaneSetResetAtTool(registry, store, { lane_id: "claude@mathew.dostal", reset_at: future });
+    const setResult = callLaneSetResetAtTool(registry, store, { lane_id: "claude@demo-lane", reset_at: future });
     assert.deepEqual(JSON.parse(setResult.content[0].text), {
       ok: true,
-      lane_id: "claude@mathew.dostal",
+      lane_id: "claude@demo-lane",
       manual_reset_at: future,
     });
 
-    const clearResult = callLaneSetResetAtTool(registry, store, { lane_id: "claude@mathew.dostal", reset_at: null });
+    const clearResult = callLaneSetResetAtTool(registry, store, { lane_id: "claude@demo-lane", reset_at: null });
     assert.deepEqual(JSON.parse(clearResult.content[0].text), {
       ok: true,
-      lane_id: "claude@mathew.dostal",
+      lane_id: "claude@demo-lane",
       manual_reset_at: null,
     });
   } finally {
@@ -324,10 +324,10 @@ test("hdl-mcp-02: callAddLaneTool does NOT throw on a duplicate lane_id — retu
   const addStore = new StateStore(":memory:");
   try {
     assert.doesNotThrow(() =>
-      callAddLaneTool(registry, addStore, { lane_id: "claude@mathew.dostal", provider: "claude", model: "claude-sonnet", token: "x" }),
+      callAddLaneTool(registry, addStore, { lane_id: "claude@demo-lane", provider: "claude", model: "claude-sonnet", token: "x" }),
     );
     const result = callAddLaneTool(registry, addStore, {
-      lane_id: "claude@mathew.dostal",
+      lane_id: "claude@demo-lane",
       provider: "claude",
       model: "claude-sonnet",
       token: "x",
@@ -401,7 +401,7 @@ test("hdl-mcp-02: dispatchToolCall does NOT throw for any of the 9 known tools, 
     assert.doesNotThrow(() => dispatchToolCall(dispatch, LANES_LIST_TOOL_NAME, {}));
     assert.doesNotThrow(() => dispatchToolCall(dispatch, LANES_OVERRIDE_TOOL_NAME, { lane_id: "never-declared", state: "disabled" }));
     assert.doesNotThrow(() => dispatchToolCall(dispatch, LANES_SET_RESET_AT_TOOL_NAME, { lane_id: "never-declared", reset_at: null }));
-    assert.doesNotThrow(() => dispatchToolCall(dispatch, LANES_ADD_TOOL_NAME, { lane_id: "claude@mathew.dostal", provider: "x", model: "y", token: "z" }));
+    assert.doesNotThrow(() => dispatchToolCall(dispatch, LANES_ADD_TOOL_NAME, { lane_id: "claude@demo-lane", provider: "x", model: "y", token: "z" }));
     assert.doesNotThrow(() => dispatchToolCall(dispatch, ROUTING_STRATEGY_GET_TOOL_NAME, {}));
     assert.doesNotThrow(() => dispatchToolCall(dispatch, ROUTING_STRATEGY_SET_TOOL_NAME, { strategy: "not-a-real-strategy" }));
     assert.doesNotThrow(() => dispatchToolCall(dispatch, MODELS_LIST_TOOL_NAME, {}));
@@ -465,7 +465,7 @@ test("PANT-1325: heimdall.lanes.maxUsage.set turns max usage on with an expiry a
   const registry = registryWithOneConfiguredLane();
   const store = new StateStore(":memory:");
   try {
-    const laneId = "claude@mathew.dostal";
+    const laneId = "claude@demo-lane";
     const byName = Object.fromEntries(listLaneToolsDescriptor().map((t) => [t.name, t]));
     assert.deepEqual(byName[LANES_MAX_USAGE_SET_TOOL_NAME].inputSchema.required, ["lane_id", "enabled"]);
     const until = new Date(Date.now() + 3_600_000).toISOString();
@@ -500,7 +500,7 @@ test("PANT-1326: heimdall.status returns the limits / models / mode / swaps view
   const registry = registryWithOneConfiguredLane();
   const store = new StateStore(":memory:");
   try {
-    const laneId = "claude@mathew.dostal";
+    const laneId = "claude@demo-lane";
     store.recordLimit(laneId, { kind: "five_hour", scope: "account", model: null, state: "exhausted", used_percent: null, resets_at: null, reason: "5-hour limit" }, "passive", new Date().toISOString());
     const view = JSON.parse(callStatusTool(registry, store, {}).content[0].text);
     const account = view.accounts.find((a: { lane_id: string }) => a.lane_id === laneId);

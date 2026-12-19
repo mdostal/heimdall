@@ -1,6 +1,6 @@
 name: hdl-reason-aware-recovery
 title: Reason-aware recovery scheduling and actuation
-target_codebase: /Users/mdostal/Documents/work/pantheon/heimdall
+target_codebase: /path/to/heimdall
 methodology: classic
 version_bump: minor
 sidecar_retention: transient

@@ -1,6 +1,6 @@
 name: hdl-routing-policy-dashboard
 title: Read-only config/routing-policy.yaml dashboard panel
-target_codebase: /Users/mdostal/Documents/work/pantheon/heimdall
+target_codebase: /path/to/heimdall
 methodology: classic
 version_bump: minor
 sidecar_retention: transient

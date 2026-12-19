@@ -1,6 +1,6 @@
 name: hdl-mcp-routing-strategy
 title: MCP tools for routing-strategy selection — the deferred hdl-routing-strategies follow-up
-target_codebase: /Users/mdostal/Documents/work/pantheon/heimdall
+target_codebase: /path/to/heimdall
 methodology: classic
 version_bump: minor
 sidecar_retention: transient

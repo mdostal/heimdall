@@ -2,7 +2,7 @@
 
 ## 1. What Are We Doing?
 
-We're building the first slice of Heimdall: a service that knows whether each configured "lane" (provider × account × runtime — e.g. `claude@mathew.dostal`, `codex`) is actually usable right now, and can answer that question when asked. It does NOT decide which lane to route work to — that's explicitly deferred. Done, for v1, means: three query surfaces (HTTP, CLI, MCP) all backed by one function that returns a 4-state status (up / down / out_of_credit / degraded) per lane, correct within 10 seconds of a real state change, achieved without burning tokens on constant polling.
+We're building the first slice of Heimdall: a service that knows whether each configured "lane" (provider × account × runtime — e.g. `claude@demo-lane`, `codex`) is actually usable right now, and can answer that question when asked. It does NOT decide which lane to route work to — that's explicitly deferred. Done, for v1, means: three query surfaces (HTTP, CLI, MCP) all backed by one function that returns a 4-state status (up / down / out_of_credit / degraded) per lane, correct within 10 seconds of a real state change, achieved without burning tokens on constant polling.
 
 ## 2. What I Found
 

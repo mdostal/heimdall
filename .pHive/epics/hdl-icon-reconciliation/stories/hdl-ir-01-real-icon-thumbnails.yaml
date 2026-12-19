@@ -45,7 +45,7 @@ steps:
     depends_on: [review]
 
 context:
-  codebase: /Users/mdostal/Documents/work/pantheon/heimdall
+  codebase: /path/to/heimdall
   key_files:
     - path: src/api/http-server.ts
       purpose: HTTP route layer -- new thumbnail route lives alongside the existing /desktop-icon GET/POST routes

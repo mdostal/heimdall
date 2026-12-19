@@ -6,7 +6,7 @@ nav_order: 10
 # Heimdall — role + actuation (THE answer)
 
 Resolves the "what is Heimdall, exactly?" confusion. Verified against Multica's
-control API (`~/Documents/work/dostal/code/multica`, 2026-07-25). Decision of
+control API (`~/code/multica`, 2026-07-25). Decision of
 record: `DEC-hdl-role-actuation`.
 
 ## Heimdall IS: the lane GATEWAY — sense **and** actuate. NOT a dispatcher.

@@ -100,8 +100,7 @@ out of scope here.
   -blocked right now**, per `docs/decisions/DEC-hdl-local-build-verification.md`
   (2026-08-12, same week as this epic) — Actions runs fail to even start
   ("recent account payments have failed"), which already forced `ci.yml`'s
-  `pull_request` trigger off entirely in favor of hive-box (`dostal@
-  100.75.161.82`) local verification. An `actions/deploy-pages`-based Pages
+  `pull_request` trigger off entirely in favor of build host (`operator@192.0.2.10`) local verification. An `actions/deploy-pages`-based Pages
   workflow (this draft's original plan) **cannot run at all** under this
   block — it's not a code risk, it's a hard environmental blocker. Pages
   needs to go out branch-based (`build_type: legacy`, a `gh-pages` branch
@@ -177,7 +176,7 @@ out of scope here.
    DEC-hdl-local-build-verification.md`) — an Actions-workflow Pages deploy
    cannot run at all, corrected from the first draft after collaborative
    review caught this. Operator has approved making the repo public. Push a
-   `gh-pages` branch directly (from a local machine or the hive box, plain
+   `gh-pages` branch directly (from a local machine or the build host, plain
    `git push`, no Actions involved) containing both the Jekyll docs site
    (fixes the already-dead README link) and `install.sh`, then enable Pages
    via `gh api repos/mdostal/heimdall/pages -X POST -f
@@ -282,7 +281,7 @@ out of scope here.
 
 ```
 VERIFICATION PLAN:
-  Tools: node --test (existing unit test runner), the hive-box verification
+  Tools: node --test (existing unit test runner), the build host verification
          script (scripts/hive-verify.sh — this repo's real merge gate now,
          not a GitHub Actions check, per DEC-hdl-local-build-verification),
          real `npm pack --dry-run` tarball inspection, live `curl` against

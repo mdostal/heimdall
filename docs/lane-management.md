@@ -15,7 +15,7 @@ nav_order: 4
 
 ## What is a lane?
 
-A *lane* is a `provider × account × runtime` triple — e.g. `claude@mathew.dostal`, `codex`, `gemini-2-pro`. Each lane has its own credential, model, and health state. Heimdall tracks all declared lanes and routes tasks only to healthy ones.
+A *lane* is a `provider × account × runtime` triple — e.g. `claude@demo-lane`, `codex`, `gemini-2-pro`. Each lane has its own credential, model, and health state. Heimdall tracks all declared lanes and routes tasks only to healthy ones.
 
 ## Declaring lanes
 

@@ -29,7 +29,7 @@ steps:
     depends_on: [implement]
 
 context:
-  codebase: /Users/mdostal/Documents/work/pantheon/heimdall
+  codebase: /path/to/heimdall
   key_files:
     - path: src/api/ui/dashboard.ts
       purpose: existing panel patterns (routing-strategy, model-catalog) to mirror

@@ -1,6 +1,6 @@
 name: hdl-kimi-signals
 title: Kimi K3 signal-source adapters — public-status + active-probe, wired into lane dispatch
-target_codebase: /Users/mdostal/Documents/work/pantheon/heimdall
+target_codebase: /path/to/heimdall
 methodology: classic
 version_bump: minor
 sidecar_retention: transient

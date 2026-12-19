@@ -5,12 +5,12 @@ nav_order: 11
 
 # Heimdall — Vision
 
-Heimdall is the **health-aware lane gateway and router** for [Pantheon](https://github.com/mdostal/pantheon-v2).
+Heimdall is the **health-aware lane gateway and router** for Pantheon.
 This document is the trajectory: where it is now, what's next, and where it grows
 to. Contributors can pick a rung and jump in.
 
-A lane is a `provider × account × runtime` triple — `claude@mathew.dostal`,
-`claude@dostalmathew`, `codex`, `gemini-3-pro`, `openrouter/grok`, `ollama-local`
+A lane is a `provider × account × runtime` triple — `claude@demo-lane`,
+`claude@demo-lane`, `codex`, `gemini-3-pro`, `openrouter/grok`, `ollama-local`
 — each with its own long-lived credentials. Heimdall's job is to know which lanes
 are healthy and to act on that knowledge.
 
@@ -174,7 +174,7 @@ error handling for the curl-to-bash path.
   prerequisite is fully met, and the shared `pantheon-secrets` volume is
   wired between Portunus, core-api and Heimdall in `pantheon-v2`'s
   `docker-compose.yml` (808b8c0, activated in pantheon-v2#196). Live-verified
-  on hive 2026-10-11 (PANT-1001): every lane, including the two separate
+  on the build host 2026-10-11 (PANT-1001): every lane, including the two separate
   Claude accounts, reads `credential_state: "resolved"`.
 
 ---
@@ -217,9 +217,9 @@ outcome feedback.
   latency guarantees.
 - **Per-account long-lived tokens via Portunus** — the prerequisite that makes
   cross-account sharing real. Delivery is done: each lane's `credential_ref`
-  is a Portunus tag filter (e.g. `provider=anthropic,project=ffevents`),
+  is a Portunus tag filter (e.g. `provider=anthropic,project=demo-work`),
   resolved through core-api's `/api/secrets/inject` into the shared
-  `pantheon-secrets` volume. Live on hive since pantheon-v2#196, verified
+  `pantheon-secrets` volume. Live on the build host since pantheon-v2#196, verified
   2026-10-11 (PANT-1001). Minting new account tokens and storing them in
   Portunus stays harness-side, not owned here.
 - **Two distribution modes, always.** Like every Pantheon god, Heimdall is
@@ -230,7 +230,7 @@ outcome feedback.
   the standalone side is real and dogfoodable, and plugin-side credential
   resolution is live (`PantheonSecretCredentialSource` over the shared
   `pantheon-secrets` volume, `DEC-hdl-portunus-deferral.md`), per account,
-  on hive.
+  on the build host.
 
 Platform-wide, this rides Pantheon's core principle: **everything is swappable.**
 Any language, model, plugin, or god can be toggled on/off and compared on metrics

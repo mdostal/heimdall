@@ -1,6 +1,6 @@
 name: hdl-backoff-policies
 title: Pluggable, tunable probe-backoff policies + live-editable headroom/cost-tier
-target_codebase: /Users/mdostal/Documents/work/pantheon/heimdall
+target_codebase: /path/to/heimdall
 methodology: classic
 version_bump: minor
 sidecar_retention: transient

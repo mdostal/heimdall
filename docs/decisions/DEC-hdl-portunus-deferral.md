@@ -122,7 +122,7 @@ anticipated has already been built against it:
   this same facade (pantheon-v2 PR #146). Live-verified 2026-09-03:
   `POST /api/provision/multica-runtime-credential` returns `ok:true` with
   the real credential staged from Portunus; `CLAUDE_CODE_OAUTH_TOKEN`
-  confirmed present in the dostal daemon's process environment.
+  confirmed present in the example daemon's process environment.
 - **Heimdall's own `PantheonSecretCredentialSource`** (this repo, PR #84,
   merged 2026-08-29 — chronologically *before* the PANT-48 live-verification
   above, but not yet reflected in this decision record until now):
@@ -137,8 +137,8 @@ anticipated has already been built against it:
   `HEIMDALL_CREDENTIAL_SOURCE=pantheon` on the `heimdall` service.
   Live-verified on hive 2026-10-11 (PANT-1001): `GET /lanes` reports
   `credential_state: "resolved"` for all five lanes, including the separate
-  `claude@mathew.dostal` (`provider=anthropic,project=pantheon`) and
-  `claude@ffevents` (`provider=anthropic,project=ffevents`) accounts.
+  `claude@demo-lane` (`provider=anthropic,project=pantheon`) and
+  `claude@demo-work` (`provider=anthropic,project=demo-work`) accounts.
 
 Both halves of the original deferral — the Pantheon Core mechanism, and
 Heimdall's own consumer of it — are real and shipped. Nothing further is

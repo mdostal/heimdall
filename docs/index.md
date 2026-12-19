@@ -5,7 +5,7 @@ nav_order: 1
 
 # Heimdall Docs
 
-**Heimdall** is the health-aware lane gateway and router for [Pantheon](https://github.com/mdostal/pantheon-v2). It watches every LLM/runtime *lane*, reports whether each one is `up`, `down`, `out_of_credit`, or `degraded`, and routes tasks to the best healthy lane via a pluggable strategy.
+**Heimdall** is the health-aware lane gateway and router for Pantheon. It watches every LLM/runtime *lane*, reports whether each one is `up`, `down`, `out_of_credit`, or `degraded`, and routes tasks to the best healthy lane via a pluggable strategy.
 
 ## Quick links
 
@@ -31,6 +31,6 @@ nav_order: 1
 
 ## What is a lane?
 
-A *lane* is a `provider × account × runtime` triple — `claude@mathew.dostal`, `codex`, `gemini-2-pro`, `openrouter/grok`, `ollama-local` — each backed by its own long-lived credential. Heimdall's job is to know which lanes are healthy and to act on that knowledge.
+A *lane* is a `provider × account × runtime` triple — `claude@demo-lane`, `codex`, `gemini-2-pro`, `openrouter/grok`, `ollama-local` — each backed by its own long-lived credential. Heimdall's job is to know which lanes are healthy and to act on that knowledge.
 
 Heimdall runs as a headless Node.js service on **`http://localhost:4870`** (override with `PORT`). Sibling gods: **Auriga** (router/orchestrator, consumes `GET /available-route` / `POST /route`), **Vesta** (config), **Portunus** (secrets — future).

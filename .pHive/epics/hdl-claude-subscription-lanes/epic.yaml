@@ -1,6 +1,6 @@
 name: hdl-claude-subscription-lanes
 title: Claude subscription-token lanes — CLAUDE_CODE_OAUTH_TOKEN support alongside raw API keys
-target_codebase: /Users/mdostal/Documents/work/pantheon/heimdall
+target_codebase: /path/to/heimdall
 methodology: classic
 version_bump: minor
 sidecar_retention: transient

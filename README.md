@@ -2,16 +2,10 @@
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
 
-> PRs aren't currently gated by GitHub Actions (billing-blocked on this repo — see
-> [`DEC-hdl-local-build-verification.md`](docs/decisions/DEC-hdl-local-build-verification.md)).
-> The real merge gate is a local build-verification script run before merge; `npm run build`
-> and `npm test` are the same commands it runs, so running them yourself is the closest
-> equivalent to "CI" a contributor can do today.
-
-**The health-aware lane gateway for [Pantheon](https://github.com/mdostal/pantheon-v2).**
+**The health-aware lane gateway for Pantheon.**
 
 Heimdall watches every LLM/runtime *lane* — a `provider × account × runtime`
-triple like `claude@mathew.dostal`, `codex`, or `gemini-3-pro` — reports whether
+triple like `claude@demo-lane`, `codex`, or `gemini-3-pro` — reports whether
 each one is **up, down, out of credit, or degraded**, and actuates on that signal
 by disabling or re-enabling a lane's mapped Multica agents.
 
@@ -99,8 +93,8 @@ For full architectural details, see [`docs/architecture.md`](docs/architecture.m
 
 ## How it fits
 
-Heimdall is one god in **Pantheon**, the [pantheon-v2](https://github.com/mdostal/pantheon-v2)
-host. It reports lane health for the orchestration substrate — **Multica**
+Heimdall is one god in **Pantheon**, a set of single-purpose services
+named after gods. It runs fine on its own. It reports lane health for the orchestration substrate — **Multica**
 ([firefly-events/multica](https://github.com/firefly-events/multica)) — and
 probes lanes from inside its own process, with no separate cron or box runner.
 Multica dispatches the SDLC work planned by
@@ -298,15 +292,15 @@ We welcome contributions and value community involvement!
 Heimdall is free, open-source, and built in the open by [Mathew Dostal](https://github.com/mdostal). If it — or anything else in this stack — is useful to you, here's how to help out, in whatever way fits:
 
 - 🛠️ **Use it.** Run Heimdall, open issues, send PRs — real usage is its own kind of support.
-- 💼 **Hire me to consult.** Multi-agent orchestration, LLM infra, or anything adjacent — [get in touch](mailto:mathew.dostal@gmail.com).
-- 🤝 **Work with me.** Open to collaborating on Pantheon or related projects — same [email](mailto:mathew.dostal@gmail.com) works.
+- 💼 **Hire me to consult.** Multi-agent orchestration, LLM infra, or anything adjacent — [get in touch](https://mdostal.com/contact).
+- 🤝 **Work with me.** Open to collaborating on Pantheon or related projects — same [contact page](https://mdostal.com/contact) works.
 - ☕ **Buy a coffee.** If you just like the tools or the content, that's genuinely appreciated too.
 
 | | |
 |---|---|
 | ❤️ Sponsor | **[github.com/sponsors/mdostal](https://github.com/sponsors/mdostal)** |
 | ☕ Buy Me A Coffee | **[buymeacoffee.com/mdostal](https://www.buymeacoffee.com/mdostal)** |
-| 📬 Consulting / collab | **[mathew.dostal@gmail.com](mailto:mathew.dostal@gmail.com)** |
+| 📬 Consulting / collab | **[mdostal.com/contact](https://mdostal.com/contact)** |
 
 Lane overrides can be time-boxed: `POST /lanes/:id/override` accepts
 `{"state":"disabled","reason":"maintenance","until":"2027-01-01T12:00:00Z"}`.
@@ -317,3 +311,7 @@ reason and emits `lane.status_changed` with cause `override_expired`.
 `GET /lanes` includes `override_until` and `effective_enabled` (credential
 configured and either forced enabled or automatically up). The dashboard's
 optional **Override until** field uses local time and displays the saved deadline.
+
+## License
+
+MIT. See [LICENSE](LICENSE). Copyright (c) 2026 Mathew Dostal.

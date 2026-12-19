@@ -27,7 +27,7 @@ files_to_modify:
 description: >
   heimdall#83: MulticaControlAdapter.disableAgent() calls
   updateAgent(id, { max_concurrent_tasks: 0 }), and Multica's real API
-  rejects 0 unconditionally (confirmed live against dostal@hive — 400,
+  rejects 0 unconditionally (confirmed live against operator@host-b — 400,
   "max_concurrent_tasks must be between 1 and 50", server/internal/
   agentconfig/concurrency.go). Verified further that Multica's real
   ClaimTask gate (server/internal/service/task.go) treats concurrency as a
@@ -89,7 +89,7 @@ steps:
     depends_on: [review]
 
 context:
-  codebase: /Users/mdostal/Documents/work/pantheon/heimdall
+  codebase: /path/to/heimdall
   key_files:
     - path: src/main.ts
       purpose: owns buildMulticaActuationStack() and the per-lane controlAdapter selection being simplified
@@ -121,7 +121,7 @@ design_decisions:
 risks:
   - severity: medium
     description: A currently-configured deployment (the operator's own
-      dostal@hive .env) has MULTICA_BASE_URL/WORKSPACE_ID/PAT_TOKEN set and
+      operator@host-b .env) has MULTICA_BASE_URL/WORKSPACE_ID/PAT_TOKEN set and
       may appear to lose functionality.
     mitigation: It wasn't real working functionality — every disable attempt
       has 400'd since hda-03 shipped (heimdall#83 is the proof). Nothing

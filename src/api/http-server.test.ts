@@ -49,7 +49,7 @@ function tmpEnvPath(): string {
 function registryWithOneConfiguredLane(): LaneRegistry {
   const env = { CLAUDE_TOKEN: "secret" };
   return new LaneRegistry(
-    [{ lane_id: "claude@mathew.dostal", provider: "claude", credential_ref: "CLAUDE_TOKEN" }],
+    [{ lane_id: "claude@demo-lane", provider: "claude", credential_ref: "CLAUDE_TOKEN" }],
     new EnvCredentialSource(env),
   );
 }
@@ -58,7 +58,7 @@ function registryWithRouteLanes(): LaneRegistry {
   return new LaneRegistry(
     [
       {
-        lane_id: "claude@mathew.dostal",
+        lane_id: "claude@demo-lane",
         provider: "claude",
         model: "claude-sonnet",
         credential_ref: "CLAUDE_TOKEN",
@@ -116,7 +116,7 @@ test("PANT-823: getLaneStatuses reports signal_state + last_probed_at, never_pro
   assert.equal(neverProbed.signal_state, "never_probed");
   assert.equal(neverProbed.last_probed_at, null);
 
-  store.recordStatus({ lane_id: "claude@mathew.dostal", status: "up", reset_at: null, reason: null, signal_source: "active_probe", observed_at: now.toISOString() });
+  store.recordStatus({ lane_id: "claude@demo-lane", status: "up", reset_at: null, reason: null, signal_source: "active_probe", observed_at: now.toISOString() });
   const [fresh] = getLaneStatuses(registry, store, undefined, now);
   assert.equal(fresh.status, "up");
   assert.equal(fresh.signal_state, "fresh");
@@ -133,11 +133,11 @@ test("hdl-msh-02: getLaneStatuses always includes multica_agent_ids, [] when unm
   const registry = registryWithRouteLanes();
   const store = new StateStore(":memory:");
   const resolver: LaneAgentResolver = {
-    resolve: (laneId) => (laneId === "claude@mathew.dostal" ? ["agent-a", "agent-b"] : []),
+    resolve: (laneId) => (laneId === "claude@demo-lane" ? ["agent-a", "agent-b"] : []),
   };
 
   const lanes = getLaneStatuses(registry, store, resolver);
-  const claudeLane = lanes.find((l) => l.lane_id === "claude@mathew.dostal");
+  const claudeLane = lanes.find((l) => l.lane_id === "claude@demo-lane");
   const codexLane = lanes.find((l) => l.lane_id === "codex");
 
   assert.deepEqual(claudeLane?.multica_agent_ids, ["agent-a", "agent-b"]);
@@ -191,7 +191,7 @@ test("GET /lanes returns 200 with JSON matching getLaneStatuses", async () => {
 test("GET /lanes reflects a status persisted by the Claude signal pipeline (lhs-03f end-to-end)", async () => {
   const registry = registryWithOneConfiguredLane();
   const store = new StateStore(":memory:");
-  const lane = registry.get("claude@mathew.dostal");
+  const lane = registry.get("claude@demo-lane");
   assert.ok(lane);
 
   const pipeline = new LanePipeline(
@@ -233,7 +233,7 @@ test("POST /lanes/:laneId/refresh returns 501 when no refresh function is wired"
   const { port } = server.address() as AddressInfo;
 
   try {
-    const res = await fetch(`http://localhost:${port}/lanes/claude@mathew.dostal/refresh`, {
+    const res = await fetch(`http://localhost:${port}/lanes/claude@demo-lane/refresh`, {
       method: "POST",
     });
     assert.equal(res.status, 501);
@@ -255,13 +255,13 @@ test("POST /lanes/:laneId/refresh triggers the wired refresh function and return
 
   try {
     const res = await fetch(
-      `http://localhost:${port}/lanes/${encodeURIComponent("claude@mathew.dostal")}/refresh`,
+      `http://localhost:${port}/lanes/${encodeURIComponent("claude@demo-lane")}/refresh`,
       { method: "POST" },
     );
     assert.equal(res.status, 200);
     const body = await res.json();
-    assert.equal(body.lane_id, "claude@mathew.dostal");
-    assert.equal(refreshedLaneId, "claude@mathew.dostal");
+    assert.equal(body.lane_id, "claude@demo-lane");
+    assert.equal(refreshedLaneId, "claude@demo-lane");
   } finally {
     server.close();
     store.close();
@@ -297,7 +297,7 @@ test("POST /lanes/:laneId/refresh returns 500 if the refresh function rejects", 
 
   try {
     const res = await fetch(
-      `http://localhost:${port}/lanes/${encodeURIComponent("claude@mathew.dostal")}/refresh`,
+      `http://localhost:${port}/lanes/${encodeURIComponent("claude@demo-lane")}/refresh`,
       { method: "POST" },
     );
     assert.equal(res.status, 500);
@@ -311,14 +311,14 @@ test("GET /available-route returns an up lane with headroom and a token ref for 
   const registry = registryWithRouteLanes();
   const store = new StateStore(":memory:");
   store.upsertLane({
-    lane_id: "claude@mathew.dostal",
+    lane_id: "claude@demo-lane",
     provider: "claude",
     credential_ref: "CLAUDE_TOKEN",
   });
   store.upsertLane({ lane_id: "codex", provider: "codex", credential_ref: "CODEX_TOKEN" });
   store.upsertLane({ lane_id: "kimi", provider: "kimi", credential_ref: "KIMI_TOKEN" });
   store.recordStatus({
-    lane_id: "claude@mathew.dostal",
+    lane_id: "claude@demo-lane",
     status: "up",
     reset_at: null,
     reason: null,
@@ -415,10 +415,10 @@ test("hdl-ot-02: GET /available-route does NOT record a model_substitution event
 test("hdl-rs-01: GET /available-route skips a lane whose manual_override is 'disabled', even though its sensed status is 'up'", async () => {
   const registry = registryWithRouteLanes();
   const store = new StateStore(":memory:");
-  store.upsertLane({ lane_id: "claude@mathew.dostal", provider: "claude", credential_ref: "CLAUDE_TOKEN" });
+  store.upsertLane({ lane_id: "claude@demo-lane", provider: "claude", credential_ref: "CLAUDE_TOKEN" });
   store.upsertLane({ lane_id: "codex", provider: "codex", credential_ref: "CODEX_TOKEN" });
   store.upsertLane({ lane_id: "kimi", provider: "kimi", credential_ref: "KIMI_TOKEN" });
-  for (const laneId of ["claude@mathew.dostal", "codex", "kimi"]) {
+  for (const laneId of ["claude@demo-lane", "codex", "kimi"]) {
     store.recordStatus({
       lane_id: laneId,
       status: "up",
@@ -440,7 +440,7 @@ test("hdl-rs-01: GET /available-route skips a lane whose manual_override is 'dis
     const res = await fetch(`http://localhost:${port}/available-route?task-type=build`);
     assert.equal(res.status, 200);
     const body = await res.json();
-    assert.equal(body.lane_id, "claude@mathew.dostal", "codex must be skipped despite sensed status 'up' — override 'disabled' wins");
+    assert.equal(body.lane_id, "claude@demo-lane", "codex must be skipped despite sensed status 'up' — override 'disabled' wins");
   } finally {
     server.close();
     store.close();
@@ -513,7 +513,7 @@ test("GET /available-route skips lanes without headroom or a resolved token", as
         credential_ref: "CODEX_TOKEN",
       },
       {
-        lane_id: "claude@mathew.dostal",
+        lane_id: "claude@demo-lane",
         provider: "claude",
         model: "claude-sonnet",
         credential_ref: "CLAUDE_TOKEN",
@@ -533,7 +533,7 @@ test("GET /available-route skips lanes without headroom or a resolved token", as
   const store = new StateStore(":memory:");
   store.upsertLane({ lane_id: "codex", provider: "codex", credential_ref: "CODEX_TOKEN" });
   store.upsertLane({
-    lane_id: "claude@mathew.dostal",
+    lane_id: "claude@demo-lane",
     provider: "claude",
     credential_ref: "CLAUDE_TOKEN",
   });
@@ -547,7 +547,7 @@ test("GET /available-route skips lanes without headroom or a resolved token", as
     observed_at: "2026-08-05T16:00:00.000Z",
   });
   store.recordStatus({
-    lane_id: "claude@mathew.dostal",
+    lane_id: "claude@demo-lane",
     status: "up",
     reset_at: null,
     reason: null,
@@ -601,12 +601,12 @@ test("GET /available-route returns 404 when no usable lane has headroom and a va
   const registry = registryWithRouteLanes();
   const store = new StateStore(":memory:");
   store.upsertLane({
-    lane_id: "claude@mathew.dostal",
+    lane_id: "claude@demo-lane",
     provider: "claude",
     credential_ref: "CLAUDE_TOKEN",
   });
   store.recordStatus({
-    lane_id: "claude@mathew.dostal",
+    lane_id: "claude@demo-lane",
     status: "down",
     reset_at: null,
     reason: "runtime unavailable",
@@ -1053,9 +1053,9 @@ test("hdl-da-03: GET /routing-policy returns the real config/routing-policy.yaml
 test("hdl-rs-03: with the 'off' strategy active, GET /available-route always returns no_available_route, regardless of eligible candidates", async () => {
   const registry = registryWithRouteLanes();
   const store = new StateStore(":memory:");
-  store.upsertLane({ lane_id: "claude@mathew.dostal", provider: "claude", credential_ref: "CLAUDE_TOKEN" });
+  store.upsertLane({ lane_id: "claude@demo-lane", provider: "claude", credential_ref: "CLAUDE_TOKEN" });
   store.upsertLane({ lane_id: "codex", provider: "codex", credential_ref: "CODEX_TOKEN" });
-  for (const laneId of ["claude@mathew.dostal", "codex"]) {
+  for (const laneId of ["claude@demo-lane", "codex"]) {
     store.recordStatus({
       lane_id: laneId,
       status: "up",
@@ -1084,9 +1084,9 @@ test("hdl-rs-03: with the 'off' strategy active, GET /available-route always ret
 test("hdl-rs-03: with the 'round-robin' strategy active, consecutive GET /available-route calls pick different lanes", async () => {
   const registry = registryWithRouteLanes();
   const store = new StateStore(":memory:");
-  store.upsertLane({ lane_id: "claude@mathew.dostal", provider: "claude", credential_ref: "CLAUDE_TOKEN" });
+  store.upsertLane({ lane_id: "claude@demo-lane", provider: "claude", credential_ref: "CLAUDE_TOKEN" });
   store.upsertLane({ lane_id: "codex", provider: "codex", credential_ref: "CODEX_TOKEN" });
-  for (const laneId of ["claude@mathew.dostal", "codex"]) {
+  for (const laneId of ["claude@demo-lane", "codex"]) {
     store.recordStatus({
       lane_id: laneId,
       status: "up",
@@ -1218,15 +1218,15 @@ test("hdl-mcp-01: setLaneOverride is independently callable without an HTTP serv
   const registry = registryWithOneConfiguredLane();
   const store = new StateStore(":memory:");
   try {
-    const result = setLaneOverride(registry, store, "claude@mathew.dostal", "disabled");
+    const result = setLaneOverride(registry, store, "claude@demo-lane", "disabled");
     assert.deepEqual(result, {
       ok: true,
-      lane_id: "claude@mathew.dostal",
+      lane_id: "claude@demo-lane",
       manual_override: "disabled",
       override_reason: null,
       override_until: null,
     });
-    assert.equal(store.getManualOverride("claude@mathew.dostal"), "disabled");
+    assert.equal(store.getManualOverride("claude@demo-lane"), "disabled");
   } finally {
     store.close();
   }
@@ -1247,7 +1247,7 @@ test("hdl-mcp-01: setLaneOverride returns {ok: false, error: 'invalid_override_s
   const registry = registryWithOneConfiguredLane();
   const store = new StateStore(":memory:");
   try {
-    const result = setLaneOverride(registry, store, "claude@mathew.dostal", "not-a-real-state");
+    const result = setLaneOverride(registry, store, "claude@demo-lane", "not-a-real-state");
     assert.equal(result.ok, false);
     if (!result.ok) {
       assert.equal(result.error, "invalid_override_state");
@@ -1262,9 +1262,9 @@ test("PANT-185: pushLaneStatus records the status with signal_source='passive' a
   const registry = registryWithOneConfiguredLane();
   const store = new StateStore(":memory:");
   try {
-    const result = pushLaneStatus(registry, store, "claude@mathew.dostal", "out_of_credit");
-    assert.deepEqual(result, { ok: true, lane_id: "claude@mathew.dostal", status: "out_of_credit", signal_source: "passive", limit: null });
-    const current = store.getCurrentStatus("claude@mathew.dostal");
+    const result = pushLaneStatus(registry, store, "claude@demo-lane", "out_of_credit");
+    assert.deepEqual(result, { ok: true, lane_id: "claude@demo-lane", status: "out_of_credit", signal_source: "passive", limit: null });
+    const current = store.getCurrentStatus("claude@demo-lane");
     assert.equal(current?.status, "out_of_credit");
     assert.equal(current?.signal_source, "passive");
   } finally {
@@ -1287,7 +1287,7 @@ test("PANT-185: pushLaneStatus returns {ok: false, error: 'invalid_status'} for 
   const registry = registryWithOneConfiguredLane();
   const store = new StateStore(":memory:");
   try {
-    const result = pushLaneStatus(registry, store, "claude@mathew.dostal", "on_fire");
+    const result = pushLaneStatus(registry, store, "claude@demo-lane", "on_fire");
     assert.equal(result.ok, false);
     if (!result.ok) {
       assert.equal(result.error, "invalid_status");
@@ -1303,14 +1303,14 @@ test("PANT-185: PATCH /lanes/:id records out_of_credit and returns 200 with sign
   await new Promise<void>((resolve) => server.listen(0, resolve));
   const { port } = server.address() as AddressInfo;
   try {
-    const res = await fetch(`http://localhost:${port}/lanes/claude%40mathew.dostal`, {
+    const res = await fetch(`http://localhost:${port}/lanes/claude%40demo-lane`, {
       method: "PATCH",
       headers: { "content-type": "application/json" },
       body: JSON.stringify({ status: "out_of_credit" }),
     });
     assert.equal(res.status, 200);
     const body = await res.json() as Record<string, unknown>;
-    assert.equal(body.lane_id, "claude@mathew.dostal");
+    assert.equal(body.lane_id, "claude@demo-lane");
     assert.equal(body.status, "out_of_credit");
     assert.equal(body.signal_source, "passive");
   } finally {
@@ -1341,7 +1341,7 @@ test("PANT-185: PATCH /lanes/:id returns 400 for an invalid status value", async
   await new Promise<void>((resolve) => server.listen(0, resolve));
   const { port } = server.address() as AddressInfo;
   try {
-    const res = await fetch(`http://localhost:${port}/lanes/claude%40mathew.dostal`, {
+    const res = await fetch(`http://localhost:${port}/lanes/claude%40demo-lane`, {
       method: "PATCH",
       headers: { "content-type": "application/json" },
       body: JSON.stringify({ status: "totally-bogus" }),
@@ -1359,9 +1359,9 @@ test("hdl-mcp-01: setLaneResetAt is independently callable without an HTTP serve
   const store = new StateStore(":memory:");
   const future = new Date(Date.now() + 60 * 60 * 1000).toISOString();
   try {
-    const result = setLaneResetAt(registry, store, "claude@mathew.dostal", future);
-    assert.deepEqual(result, { ok: true, lane_id: "claude@mathew.dostal", manual_reset_at: future });
-    assert.equal(store.getManualResetAt("claude@mathew.dostal"), future);
+    const result = setLaneResetAt(registry, store, "claude@demo-lane", future);
+    assert.deepEqual(result, { ok: true, lane_id: "claude@demo-lane", manual_reset_at: future });
+    assert.equal(store.getManualResetAt("claude@demo-lane"), future);
   } finally {
     store.close();
   }
@@ -1382,9 +1382,9 @@ test("hdl-mcp-01: setLaneResetAt(..., null) clears it and returns manual_reset_a
   const registry = registryWithOneConfiguredLane();
   const store = new StateStore(":memory:");
   try {
-    store.setManualResetAt("claude@mathew.dostal", new Date(Date.now() + 60_000).toISOString());
-    const result = setLaneResetAt(registry, store, "claude@mathew.dostal", null);
-    assert.deepEqual(result, { ok: true, lane_id: "claude@mathew.dostal", manual_reset_at: null });
+    store.setManualResetAt("claude@demo-lane", new Date(Date.now() + 60_000).toISOString());
+    const result = setLaneResetAt(registry, store, "claude@demo-lane", null);
+    assert.deepEqual(result, { ok: true, lane_id: "claude@demo-lane", manual_reset_at: null });
   } finally {
     store.close();
   }
@@ -1394,7 +1394,7 @@ test("hdl-mcp-01: setLaneResetAt rejects a past timestamp with {ok: false, error
   const registry = registryWithOneConfiguredLane();
   const store = new StateStore(":memory:");
   try {
-    const result = setLaneResetAt(registry, store, "claude@mathew.dostal", "2020-01-01T00:00:00.000Z");
+    const result = setLaneResetAt(registry, store, "claude@demo-lane", "2020-01-01T00:00:00.000Z");
     assert.equal(result.ok, false);
     if (!result.ok) assert.equal(result.error, "reset_at_in_the_past");
   } finally {
@@ -1445,7 +1445,7 @@ test("hdl-mcp-01: addLane returns {ok: false, error: 'lane_already_declared', ..
   const addStore = new StateStore(":memory:");
   try {
     const result = addLane(registry, addStore, {
-      lane_id: "claude@mathew.dostal",
+      lane_id: "claude@demo-lane",
       provider: "claude",
       model: "claude-sonnet",
       token: "x",
@@ -1453,8 +1453,8 @@ test("hdl-mcp-01: addLane returns {ok: false, error: 'lane_already_declared', ..
     assert.deepEqual(result, {
       ok: false,
       error: "lane_already_declared",
-      lane_id: "claude@mathew.dostal",
-      lane: { lane_id: "claude@mathew.dostal", provider: "claude", model: "claude" },
+      lane_id: "claude@demo-lane",
+      lane: { lane_id: "claude@demo-lane", provider: "claude", model: "claude" },
     });
   } finally {
     addStore.close();
@@ -1505,7 +1505,7 @@ test("hdl-lm-01: POST /lanes rejects a duplicate lane_id with 409", async () => 
     const res = await fetch(`http://localhost:${port}/lanes`, {
       method: "POST",
       headers: { "content-type": "application/json" },
-      body: JSON.stringify({ lane_id: "claude@mathew.dostal", provider: "claude", model: "claude-sonnet", token: "x" }),
+      body: JSON.stringify({ lane_id: "claude@demo-lane", provider: "claude", model: "claude-sonnet", token: "x" }),
     });
     assert.equal(res.status, 409);
     const body = await res.json();
@@ -1667,7 +1667,7 @@ test("hdl-lm-02: GET /lanes reports credential_configured: true for a lane whose
 
 test("hdl-lm-02: GET /lanes reports credential_configured: false for a lane with an unresolved credential_ref, and never leaks the secret's env var name/value as a raw field", async () => {
   const registry = new LaneRegistry(
-    [{ lane_id: "claude@mathew.dostal", provider: "claude", credential_ref: "MISSING_TOKEN_VAR" }],
+    [{ lane_id: "claude@demo-lane", provider: "claude", credential_ref: "MISSING_TOKEN_VAR" }],
     new EnvCredentialSource({}), // MISSING_TOKEN_VAR is not set
   );
   const store = new StateStore(":memory:");
@@ -1733,7 +1733,7 @@ test("hdl-lm-03: POST /lanes/:laneId/reset-at sets it and GET /lanes reflects it
   const future = new Date(Date.now() + 60 * 60 * 1000).toISOString();
 
   try {
-    const setRes = await fetch(`http://localhost:${port}/lanes/claude@mathew.dostal/reset-at`, {
+    const setRes = await fetch(`http://localhost:${port}/lanes/claude@demo-lane/reset-at`, {
       method: "POST",
       headers: { "content-type": "application/json" },
       body: JSON.stringify({ reset_at: future }),
@@ -1760,12 +1760,12 @@ test("hdl-lm-03: POST /lanes/:laneId/reset-at with reset_at: null clears a previ
   const future = new Date(Date.now() + 60 * 60 * 1000).toISOString();
 
   try {
-    await fetch(`http://localhost:${port}/lanes/claude@mathew.dostal/reset-at`, {
+    await fetch(`http://localhost:${port}/lanes/claude@demo-lane/reset-at`, {
       method: "POST",
       headers: { "content-type": "application/json" },
       body: JSON.stringify({ reset_at: future }),
     });
-    const clearRes = await fetch(`http://localhost:${port}/lanes/claude@mathew.dostal/reset-at`, {
+    const clearRes = await fetch(`http://localhost:${port}/lanes/claude@demo-lane/reset-at`, {
       method: "POST",
       headers: { "content-type": "application/json" },
       body: JSON.stringify({ reset_at: null }),
@@ -1809,7 +1809,7 @@ test("hdl-lm-03: POST /lanes/:laneId/reset-at rejects a malformed timestamp with
   const { port } = server.address() as AddressInfo;
 
   try {
-    const res = await fetch(`http://localhost:${port}/lanes/claude@mathew.dostal/reset-at`, {
+    const res = await fetch(`http://localhost:${port}/lanes/claude@demo-lane/reset-at`, {
       method: "POST",
       headers: { "content-type": "application/json" },
       body: JSON.stringify({ reset_at: "not-a-real-timestamp" }),
@@ -1831,7 +1831,7 @@ test("hdl-lm-03: POST /lanes/:laneId/reset-at rejects a past timestamp with 400"
   const { port } = server.address() as AddressInfo;
 
   try {
-    const res = await fetch(`http://localhost:${port}/lanes/claude@mathew.dostal/reset-at`, {
+    const res = await fetch(`http://localhost:${port}/lanes/claude@demo-lane/reset-at`, {
       method: "POST",
       headers: { "content-type": "application/json" },
       body: JSON.stringify({ reset_at: "2020-01-01T00:00:00.000Z" }),
@@ -1853,7 +1853,7 @@ test("hdl-bp-01: POST /lanes/:laneId/headroom sets it and GET /lanes reflects it
   const { port } = server.address() as AddressInfo;
 
   try {
-    const setRes = await fetch(`http://localhost:${port}/lanes/claude@mathew.dostal/headroom`, {
+    const setRes = await fetch(`http://localhost:${port}/lanes/claude@demo-lane/headroom`, {
       method: "POST",
       headers: { "content-type": "application/json" },
       body: JSON.stringify({ headroom: 500 }),
@@ -1884,14 +1884,14 @@ test("PANT-2107: GET /lanes shows inferred, manual and effective headroom and wh
     assert.equal(lanes[0].effective_headroom, 10000);
     assert.equal(lanes[0].inferred_headroom, null);
 
-    store.setManualHeadroom("claude@mathew.dostal", 4000);
+    store.setManualHeadroom("claude@demo-lane", 4000);
     lanes = await (await fetch(`http://localhost:${port}/lanes`)).json();
     assert.equal(lanes[0].headroom_source, "manual");
     assert.equal(lanes[0].effective_headroom, 4000);
 
     const resetsAt = new Date(Date.now() + 3_600_000).toISOString();
     store.recordLimit(
-      "claude@mathew.dostal",
+      "claude@demo-lane",
       { kind: "weekly_all_models", scope: "account", model: null, state: "available", used_percent: 25, resets_at: resetsAt, reason: null },
       "active_probe",
       new Date().toISOString(),
@@ -1905,7 +1905,7 @@ test("PANT-2107: GET /lanes shows inferred, manual and effective headroom and wh
     assert.deepEqual(lanes[0].headroom_inferred_from, { kind: "weekly_all_models", used_percent: 25, resets_at: resetsAt });
 
     const status = await (await fetch(`http://localhost:${port}/status`)).json();
-    const account = status.accounts.find((entry: { lane_id: string }) => entry.lane_id === "claude@mathew.dostal");
+    const account = status.accounts.find((entry: { lane_id: string }) => entry.lane_id === "claude@demo-lane");
     assert.equal(account.headroom.headroom_source, "inferred");
     assert.equal(account.headroom.effective_headroom, 3000);
     assert.equal(account.headroom.manual_headroom, 4000);
@@ -1923,12 +1923,12 @@ test("hdl-bp-01: POST /lanes/:laneId/headroom with headroom: null clears a previ
   const { port } = server.address() as AddressInfo;
 
   try {
-    await fetch(`http://localhost:${port}/lanes/claude@mathew.dostal/headroom`, {
+    await fetch(`http://localhost:${port}/lanes/claude@demo-lane/headroom`, {
       method: "POST",
       headers: { "content-type": "application/json" },
       body: JSON.stringify({ headroom: 500 }),
     });
-    const clearRes = await fetch(`http://localhost:${port}/lanes/claude@mathew.dostal/headroom`, {
+    const clearRes = await fetch(`http://localhost:${port}/lanes/claude@demo-lane/headroom`, {
       method: "POST",
       headers: { "content-type": "application/json" },
       body: JSON.stringify({ headroom: null }),
@@ -1972,7 +1972,7 @@ test("hdl-bp-01: POST /lanes/:laneId/headroom rejects a negative number with a s
   const { port } = server.address() as AddressInfo;
 
   try {
-    const res = await fetch(`http://localhost:${port}/lanes/claude@mathew.dostal/headroom`, {
+    const res = await fetch(`http://localhost:${port}/lanes/claude@demo-lane/headroom`, {
       method: "POST",
       headers: { "content-type": "application/json" },
       body: JSON.stringify({ headroom: -5 }),
@@ -1984,7 +1984,7 @@ test("hdl-bp-01: POST /lanes/:laneId/headroom rejects a negative number with a s
     const lanesRes = await fetch(`http://localhost:${port}/lanes`);
     const lanes = await lanesRes.json();
     assert.equal(lanes.length, 1);
-    assert.equal(lanes[0].lane_id, "claude@mathew.dostal");
+    assert.equal(lanes[0].lane_id, "claude@demo-lane");
     assert.equal(lanes[0].manual_headroom, null);
   } finally {
     server.close();
@@ -2000,7 +2000,7 @@ test("hdl-bp-01: POST /lanes/:laneId/headroom rejects a non-finite value (NaN/In
   const { port } = server.address() as AddressInfo;
 
   try {
-    const res = await fetch(`http://localhost:${port}/lanes/claude@mathew.dostal/headroom`, {
+    const res = await fetch(`http://localhost:${port}/lanes/claude@demo-lane/headroom`, {
       method: "POST",
       headers: { "content-type": "application/json" },
       body: JSON.stringify({ headroom: "not-a-number" }),
@@ -2022,7 +2022,7 @@ test("hdl-bp-01: POST /lanes/:laneId/cost-tier sets it and GET /lanes reflects i
   const { port } = server.address() as AddressInfo;
 
   try {
-    const setRes = await fetch(`http://localhost:${port}/lanes/claude@mathew.dostal/cost-tier`, {
+    const setRes = await fetch(`http://localhost:${port}/lanes/claude@demo-lane/cost-tier`, {
       method: "POST",
       headers: { "content-type": "application/json" },
       body: JSON.stringify({ cost_tier: "high" }),
@@ -2048,12 +2048,12 @@ test("hdl-bp-01: POST /lanes/:laneId/cost-tier with cost_tier: null clears a pre
   const { port } = server.address() as AddressInfo;
 
   try {
-    await fetch(`http://localhost:${port}/lanes/claude@mathew.dostal/cost-tier`, {
+    await fetch(`http://localhost:${port}/lanes/claude@demo-lane/cost-tier`, {
       method: "POST",
       headers: { "content-type": "application/json" },
       body: JSON.stringify({ cost_tier: "high" }),
     });
-    const clearRes = await fetch(`http://localhost:${port}/lanes/claude@mathew.dostal/cost-tier`, {
+    const clearRes = await fetch(`http://localhost:${port}/lanes/claude@demo-lane/cost-tier`, {
       method: "POST",
       headers: { "content-type": "application/json" },
       body: JSON.stringify({ cost_tier: null }),
@@ -2097,7 +2097,7 @@ test("hdl-bp-01: POST /lanes/:laneId/cost-tier rejects a value outside low|mediu
   const { port } = server.address() as AddressInfo;
 
   try {
-    const res = await fetch(`http://localhost:${port}/lanes/claude@mathew.dostal/cost-tier`, {
+    const res = await fetch(`http://localhost:${port}/lanes/claude@demo-lane/cost-tier`, {
       method: "POST",
       headers: { "content-type": "application/json" },
       body: JSON.stringify({ cost_tier: "ultra" }),
@@ -2110,7 +2110,7 @@ test("hdl-bp-01: POST /lanes/:laneId/cost-tier rejects a value outside low|mediu
     const lanesRes = await fetch(`http://localhost:${port}/lanes`);
     const lanes = await lanesRes.json();
     assert.equal(lanes.length, 1);
-    assert.equal(lanes[0].lane_id, "claude@mathew.dostal");
+    assert.equal(lanes[0].lane_id, "claude@demo-lane");
     assert.equal(lanes[0].manual_cost_tier, null);
   } finally {
     server.close();
@@ -2126,7 +2126,7 @@ test("hdl-bp-01: POST /lanes/:laneId/headroom with malformed JSON returns 400, n
   const { port } = server.address() as AddressInfo;
 
   try {
-    const res = await fetch(`http://localhost:${port}/lanes/claude@mathew.dostal/headroom`, {
+    const res = await fetch(`http://localhost:${port}/lanes/claude@demo-lane/headroom`, {
       method: "POST",
       headers: { "content-type": "application/json" },
       body: "not json",
@@ -2144,11 +2144,11 @@ test("hdl-mcp-01: setLaneHeadroom/setLaneCostTier are independently callable wit
   const registry = registryWithOneConfiguredLane();
   const store = new StateStore(":memory:");
 
-  const headroomResult = setLaneHeadroom(registry, store, "claude@mathew.dostal", 500);
-  assert.deepEqual(headroomResult, { ok: true, lane_id: "claude@mathew.dostal", manual_headroom: 500 });
+  const headroomResult = setLaneHeadroom(registry, store, "claude@demo-lane", 500);
+  assert.deepEqual(headroomResult, { ok: true, lane_id: "claude@demo-lane", manual_headroom: 500 });
 
-  const costTierResult = setLaneCostTier(registry, store, "claude@mathew.dostal", "low");
-  assert.deepEqual(costTierResult, { ok: true, lane_id: "claude@mathew.dostal", manual_cost_tier: "low" });
+  const costTierResult = setLaneCostTier(registry, store, "claude@demo-lane", "low");
+  assert.deepEqual(costTierResult, { ok: true, lane_id: "claude@demo-lane", manual_cost_tier: "low" });
 
   store.close();
 });
@@ -2179,7 +2179,7 @@ test("hdl-lo-01: POST /lanes/:laneId/override sets the override and GET /lanes r
   const { port } = server.address() as AddressInfo;
 
   try {
-    const overrideRes = await fetch(`http://localhost:${port}/lanes/claude@mathew.dostal/override`, {
+    const overrideRes = await fetch(`http://localhost:${port}/lanes/claude@demo-lane/override`, {
       method: "POST",
       headers: { "content-type": "application/json" },
       body: JSON.stringify({ state: "disabled" }),
@@ -2205,7 +2205,7 @@ test("hdl-override-reason: POST /lanes/:laneId/override accepts an optional reas
   const { port } = server.address() as AddressInfo;
 
   try {
-    const overrideRes = await fetch(`http://localhost:${port}/lanes/claude@mathew.dostal/override`, {
+    const overrideRes = await fetch(`http://localhost:${port}/lanes/claude@demo-lane/override`, {
       method: "POST",
       headers: { "content-type": "application/json" },
       body: JSON.stringify({ state: "disabled", reason: "cost review in progress" }),
@@ -2218,7 +2218,7 @@ test("hdl-override-reason: POST /lanes/:laneId/override accepts an optional reas
     const lanes = await lanesRes.json();
     assert.equal(lanes[0].override_reason, "cost review in progress");
 
-    const clearRes = await fetch(`http://localhost:${port}/lanes/claude@mathew.dostal/override`, {
+    const clearRes = await fetch(`http://localhost:${port}/lanes/claude@demo-lane/override`, {
       method: "POST",
       headers: { "content-type": "application/json" },
       body: JSON.stringify({ state: "auto", reason: "should be discarded" }),
@@ -2239,12 +2239,12 @@ test("hdl-lo-01: POST /lanes/:laneId/override with state: auto clears a previous
   const { port } = server.address() as AddressInfo;
 
   try {
-    await fetch(`http://localhost:${port}/lanes/claude@mathew.dostal/override`, {
+    await fetch(`http://localhost:${port}/lanes/claude@demo-lane/override`, {
       method: "POST",
       headers: { "content-type": "application/json" },
       body: JSON.stringify({ state: "enabled" }),
     });
-    const clearRes = await fetch(`http://localhost:${port}/lanes/claude@mathew.dostal/override`, {
+    const clearRes = await fetch(`http://localhost:${port}/lanes/claude@demo-lane/override`, {
       method: "POST",
       headers: { "content-type": "application/json" },
       body: JSON.stringify({ state: "auto" }),
@@ -2288,7 +2288,7 @@ test("hdl-lo-01: POST /lanes/:laneId/override with an invalid state returns 400"
   const { port } = server.address() as AddressInfo;
 
   try {
-    const res = await fetch(`http://localhost:${port}/lanes/claude@mathew.dostal/override`, {
+    const res = await fetch(`http://localhost:${port}/lanes/claude@demo-lane/override`, {
       method: "POST",
       headers: { "content-type": "application/json" },
       body: JSON.stringify({ state: "not-a-real-state" }),
@@ -2310,7 +2310,7 @@ test("hdl-lo-01: POST /lanes/:laneId/override with malformed JSON returns 400, n
   const { port } = server.address() as AddressInfo;
 
   try {
-    const res = await fetch(`http://localhost:${port}/lanes/claude@mathew.dostal/override`, {
+    const res = await fetch(`http://localhost:${port}/lanes/claude@demo-lane/override`, {
       method: "POST",
       headers: { "content-type": "application/json" },
       body: "{not valid json",
@@ -2564,7 +2564,7 @@ test("PANT-1880: tracking moves a lane to the newest model of its own family, ne
   });
   t.mock.timers.enable({ apis: ["setInterval", "Date"], now: new Date("2026-12-04T12:00:00Z") });
   const registry = new LaneRegistry(
-    [{ lane_id: "claude@mathew.dostal", provider: "claude", model: "claude-opus-5-1", credential_ref: "CLAUDE_TOKEN" }],
+    [{ lane_id: "claude@demo-lane", provider: "claude", model: "claude-opus-5-1", credential_ref: "CLAUDE_TOKEN" }],
     new EnvCredentialSource({ CLAUDE_TOKEN: "secret" }),
   );
   const store = new StateStore(":memory:");
@@ -2956,11 +2956,11 @@ test("hdl-rof-01: POST /route/:decisionId/outcome closes the loop for a real dec
 test("PANT-2064: POST /route names the chosen lane's provider, CLI and model", async () => {
   const env = { CLAUDE_TOKEN: "secret" };
   const registry = new LaneRegistry(
-    [{ lane_id: "claude@mathew.dostal", provider: "claude", model: "claude-sonnet", credential_ref: "CLAUDE_TOKEN" }],
+    [{ lane_id: "claude@demo-lane", provider: "claude", model: "claude-sonnet", credential_ref: "CLAUDE_TOKEN" }],
     new EnvCredentialSource(env),
   );
   const store = new StateStore(":memory:");
-  store.recordStatus({ lane_id: "claude@mathew.dostal", status: "up", reset_at: null, reason: null, signal_source: "active_probe", observed_at: new Date().toISOString() });
+  store.recordStatus({ lane_id: "claude@demo-lane", status: "up", reset_at: null, reason: null, signal_source: "active_probe", observed_at: new Date().toISOString() });
   const server = createHttpServer(registry, store);
   await new Promise<void>((resolve) => server.listen(0, resolve));
   const { port } = server.address() as AddressInfo;
@@ -2973,7 +2973,7 @@ test("PANT-2064: POST /route names the chosen lane's provider, CLI and model", a
     });
     assert.equal(res.status, 200);
     const body = await res.json();
-    assert.equal(body.chosen_lane, "claude@mathew.dostal");
+    assert.equal(body.chosen_lane, "claude@demo-lane");
     assert.equal(body.provider, "claude");
     assert.equal(body.cli, "claude");
     assert.equal(body.model, "claude-sonnet");
@@ -3244,7 +3244,7 @@ test("hdl-bp-05: POST /backoff-policy with an invalid name returns a structured 
 
 test("hdl-bp-05: POST /backoff-policy against a real server changes InProcessScheduler's actual next-tick delay, live, no restart", async () => {
   const LANE: Lane = {
-    lane_id: "claude@mathew.dostal",
+    lane_id: "claude@demo-lane",
     provider: "claude",
     credential_ref: "CLAUDE_TOKEN",
     credential: "fake",
@@ -3710,9 +3710,9 @@ test("PANT-829: a body at the limit is still accepted, and invalid JSON is still
 test("GET /events streams lane.status_changed within 1s of recordStatus() changing a lane (PANT-827)", async () => {
   const registry = registryWithOneConfiguredLane();
   const store = new StateStore(":memory:");
-  store.upsertLane({ lane_id: "claude@mathew.dostal", provider: "claude", credential_ref: "CLAUDE_TOKEN" });
+  store.upsertLane({ lane_id: "claude@demo-lane", provider: "claude", credential_ref: "CLAUDE_TOKEN" });
   store.recordStatus({
-    lane_id: "claude@mathew.dostal",
+    lane_id: "claude@demo-lane",
     status: "up",
     reset_at: null,
     reason: null,
@@ -3733,7 +3733,7 @@ test("GET /events streams lane.status_changed within 1s of recordStatus() changi
 
     const changedAt = Date.now();
     store.recordStatus({
-      lane_id: "claude@mathew.dostal",
+      lane_id: "claude@demo-lane",
       status: "out_of_credit",
       reset_at: null,
       reason: "quota",
@@ -3757,7 +3757,7 @@ test("GET /events streams lane.status_changed within 1s of recordStatus() changi
 
     const data = buffer.match(/event: lane\.status_changed\ndata: (.*)\n\n/)![1];
     const event = JSON.parse(data);
-    assert.equal(event.lane_id, "claude@mathew.dostal");
+    assert.equal(event.lane_id, "claude@demo-lane");
     assert.equal(event.from, "up");
     assert.equal(event.to, "out_of_credit");
     assert.equal(event.error_code, "quota_exceeded");
@@ -3900,7 +3900,7 @@ test("time-boxed override API validates deadlines and exposes effective policy",
   await new Promise<void>(resolve => server.listen(0, resolve));
   const { port } = server.address() as AddressInfo;
   const url = `http://localhost:${port}`;
-  const post = (body: object) => fetch(url + "/lanes/claude@mathew.dostal/override", {
+  const post = (body: object) => fetch(url + "/lanes/claude@demo-lane/override", {
     method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body),
   });
   try {
@@ -3932,19 +3932,19 @@ test("heimdall#142: a pushed Fable limit records only weekly_model:<id> and leav
   process.env.HEIMDALL_CLAUDE_MODEL_ALIASES = "fable=claude-fable-5-2";
   try {
     const now = new Date("2026-11-15T15:00:00Z");
-    pushLaneStatus(registry, store, "claude@mathew.dostal", "up", undefined, now);
-    const result = pushLaneStatus(registry, store, "claude@mathew.dostal", "out_of_credit", FABLE_LIMIT_ERROR, now);
+    pushLaneStatus(registry, store, "claude@demo-lane", "up", undefined, now);
+    const result = pushLaneStatus(registry, store, "claude@demo-lane", "out_of_credit", FABLE_LIMIT_ERROR, now);
     assert.equal(result.ok, true);
     if (result.ok) {
       assert.equal(result.status, "up", "a per-model limit must not take the whole account out of routing");
       assert.equal(result.limit?.kind, "weekly_model:claude-fable-5-2");
     }
-    assert.equal(store.getCurrentStatus("claude@mathew.dostal")?.status, "up");
-    const limits = store.getLimits("claude@mathew.dostal", now);
+    assert.equal(store.getCurrentStatus("claude@demo-lane")?.status, "up");
+    const limits = store.getLimits("claude@demo-lane", now);
     assert.deepEqual(limits.map((l) => [l.kind, l.state, l.resets_at, l.used_percent]), [
       ["weekly_model:claude-fable-5-2", "exhausted", "2026-11-20T19:00:00.000Z", null],
     ]);
-    const status = getLaneStatuses(registry, store).find((s) => s.lane_id === "claude@mathew.dostal");
+    const status = getLaneStatuses(registry, store).find((s) => s.lane_id === "claude@demo-lane");
     assert.equal(status?.limits.length, 1, "lane status shows the limit");
   } finally {
     if (previous === undefined) delete process.env.HEIMDALL_CLAUDE_MODEL_ALIASES;
@@ -3958,13 +3958,13 @@ test("heimdall#142: a pushed account-wide weekly limit records out_of_credit wit
   const store = new StateStore(":memory:");
   try {
     const now = new Date("2026-11-15T15:00:00Z");
-    const result = pushLaneStatus(registry, store, "claude@mathew.dostal", "out_of_credit",
+    const result = pushLaneStatus(registry, store, "claude@demo-lane", "out_of_credit",
       "You've hit your weekly limit · resets Mon 9am (UTC)", now);
     assert.equal(result.ok, true);
-    const current = store.getCurrentStatus("claude@mathew.dostal");
+    const current = store.getCurrentStatus("claude@demo-lane");
     assert.equal(current?.status, "out_of_credit");
     assert.equal(current?.reset_at, "2026-11-16T09:00:00.000Z");
-    assert.equal(store.getLimits("claude@mathew.dostal", now)[0]?.kind, "weekly_all_models");
+    assert.equal(store.getLimits("claude@demo-lane", now)[0]?.kind, "weekly_all_models");
   } finally {
     store.close();
   }
@@ -3973,7 +3973,7 @@ test("heimdall#142: a pushed account-wide weekly limit records out_of_credit wit
 test("heimdall#142: pushLaneStatus rejects a non-string error", () => {
   const store = new StateStore(":memory:");
   try {
-    const result = pushLaneStatus(registryWithOneConfiguredLane(), store, "claude@mathew.dostal", "down", { message: 1 });
+    const result = pushLaneStatus(registryWithOneConfiguredLane(), store, "claude@demo-lane", "down", { message: 1 });
     assert.equal(result.ok, false);
     if (!result.ok) assert.equal(result.error, "invalid_error");
   } finally {
@@ -3986,7 +3986,7 @@ test("heimdall#142: PATCH with error, GET /lanes limits, POST /lanes/:id/limits/
   const server = createHttpServer(registryWithOneConfiguredLane(), store);
   await new Promise<void>((resolve) => server.listen(0, resolve));
   const { port } = server.address() as AddressInfo;
-  const base = `http://localhost:${port}/lanes/claude%40mathew.dostal`;
+  const base = `http://localhost:${port}/lanes/claude%40demo-lane`;
   try {
     const patch = await fetch(base, {
       method: "PATCH",
@@ -3998,7 +3998,7 @@ test("heimdall#142: PATCH with error, GET /lanes limits, POST /lanes/:id/limits/
     assert.equal(patched.limit?.scope, "model");
 
     const lanes = (await (await fetch(`http://localhost:${port}/lanes`)).json()) as Array<{ lane_id: string; limits: Array<{ kind: string }> }>;
-    const lane = lanes.find((l) => l.lane_id === "claude@mathew.dostal");
+    const lane = lanes.find((l) => l.lane_id === "claude@demo-lane");
     assert.equal(lane?.limits.length, 1);
     const kind = lane?.limits[0]?.kind;
 
@@ -4094,7 +4094,7 @@ test("PANT-1325: POST/GET /lanes/:id/max-usage set and read max usage; GET /lane
 test("PANT-1326: GET /status reports limits, models, mode and swaps; GET /events streams operator.alert", async () => {
   const registry = registryWithOneConfiguredLane();
   const store = new StateStore(":memory:");
-  const laneId = "claude@mathew.dostal";
+  const laneId = "claude@demo-lane";
   const resetsAt = new Date(Date.now() + 3_600_000).toISOString();
   store.upsertLane({ lane_id: laneId, provider: "claude", credential_ref: "CLAUDE_TOKEN" });
   store.recordLimit(laneId, { kind: "weekly_all_models", scope: "account", model: null, state: "exhausted", used_percent: 100, resets_at: resetsAt, reason: "weekly limit" }, "passive", new Date().toISOString());

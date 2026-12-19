@@ -6,7 +6,7 @@ entries:
     title: "main branch tip has an unreverted DELIBERATE_BREAK crash commit (6d00d71)"
     description: >
       origin/main's tip is commit 6d00d71 "DELIBERATE_BREAK: CD rollback test
-      [PANT-24]" (2026-08-29, author "Mathew Dostal (hive)") — an
+      [PANT-24]" (2026-08-29, author "the maintainer (build host)") — an
       unconditional `throw new Error(...)` inserted at the very top of
       src/main.ts, so any process that imports main.ts (the real service,
       the CLI, the desktop app) crashes immediately on load. The commit's own
@@ -41,7 +41,7 @@ entries:
     notes: >
       Not routed to plan-ready — this was a 2-line revert (delete the throw +
       its stale comment from src/main.ts), not decomposition-worthy work.
-      Also re-provisioned /Users/dostal/hive-ci/ on the build box (missing
+      Also re-provisioned /Users/example/hive-ci/ on the build box (missing
       entirely) so the real merge gate exists again going forward.
       Recommend a direct hotfix PR to main rather than a full /plan cycle,
       given severity (main is live-broken right now) outweighs process
@@ -67,7 +67,7 @@ entries:
       actuation, exposes multica_agent_ids on GET /lanes, adds
       docs/decisions/DEC-hdl-multica-disable-contract.md. Local build+test
       green (701/701 at last check). Stalled because the repo's real merge
-      gate (ssh dostal@100.75.161.82 /Users/dostal/hive-ci/verify-heimdall.sh
+      gate (ssh operator@192.0.2.10 /Users/example/hive-ci/verify-heimdall.sh
       <sha>) is missing from the build box entirely — only a week-old backup
       exists. Not blocked on planning or coding — blocked on infra.
     reporter: mdostal (github issue #83)

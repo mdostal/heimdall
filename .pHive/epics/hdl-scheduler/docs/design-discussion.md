@@ -7,7 +7,7 @@ Heimdall's v1/P0 build (`LanePipeline.refresh(lane)`) is fully working but has n
 ## 2. What I Found
 
 - `docs/scheduler-constraints.md`, `.pHive/planning/architecture.md`'s "Scheduler (post-P0)" section, and `.pHive/cross-cutting-concerns.yaml`'s two new concerns are **binding inputs**, not proposals — they supersede the original P0 architecture's "single in-process interval timer" plan (`DEC-hdl-scheduler-backend`).
-- Direct repo inspection confirmed Multica is real (`/Users/mdostal/Code/multica`), the cron floor is exactly 1 minute, and — critically — an autopilot trigger dispatches an **agent**, not a bare shell command (`multica autopilot trigger-add <id> --kind schedule --cron ... ` with `mode: run_only, agent: <name>`). This is more involved than "cron calls curl."
+- Direct repo inspection confirmed Multica is real (`/path/to/multica`), the cron floor is exactly 1 minute, and — critically — an autopilot trigger dispatches an **agent**, not a bare shell command (`multica autopilot trigger-add <id> --kind schedule --cron ... ` with `mode: run_only, agent: <name>`). This is more involved than "cron calls curl."
 - Argus is real but remote (Tailscale host, not a local repo); the OTLP ports in the constraints doc (4327/4328) check out exactly. No Node/TS OTEL client exists in Pantheon yet — this epic authors the first one, using the standard `@opentelemetry/*` SDK.
 - `monitoring/src/patterns/BackoffStrategy.js` is a reusable *pattern* (pure delay-calculator) for the in-process ticker's "backs off when healthy" behavior — not directly importable (different package), but worth mirroring.
 - Full findings: `.pHive/epics/hdl-scheduler/docs/research-brief.md`.

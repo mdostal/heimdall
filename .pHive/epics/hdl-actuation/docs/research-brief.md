@@ -10,7 +10,7 @@ Build order per the doc: `MulticaControlAdapter` first, then formalize the exist
 
 ## Independent verification of the doc's claimed Multica REST endpoints (2026-07-25)
 
-The doc cited `~/Documents/work/dostal/code/multica` as its source — **that path does not exist on this machine**. The real, live Multica repo is `/Users/mdostal/Code/multica` (chi v5 Go server under `server/`). Direct source verification found the doc's endpoint claims **partially wrong** in ways that matter for correctness:
+The doc cited `~/code/multica` as its source — **that path does not exist on this machine**. The real, live Multica repo is `/path/to/multica` (chi v5 Go server under `server/`). Direct source verification found the doc's endpoint claims **partially wrong** in ways that matter for correctness:
 
 | Doc's claim | Verified reality | Why it matters |
 |---|---|---|
@@ -31,7 +31,7 @@ The doc cited `~/Documents/work/dostal/code/multica` as its source — **that pa
 
 ## Operator corrections/additions (2026-07-25, post-review)
 
-- **Two distinct Multica instances — do not conflate them.** The instance explored during research (this laptop, `~/.multica/config.json`, `server_url: http://localhost:8080`) is a local self-hosted dev instance used only to verify API shapes against real source code — Heimdall never calls it. The instance Heimdall's `MulticaControlAdapter` actually targets is a **separate** instance running on "the hive" (a different board) at **`:8090`** — reachable as `http://localhost:8090` when co-located on the hive, or `http://100.75.161.82:8090` (Tailscale) from elsewhere. Base URL is fully configurable (`MULTICA_BASE_URL`), never hardcoded.
+- **Two distinct Multica instances — do not conflate them.** The instance explored during research (this laptop, `~/.multica/config.json`, `server_url: http://localhost:8080`) is a local self-hosted dev instance used only to verify API shapes against real source code — Heimdall never calls it. The instance Heimdall's `MulticaControlAdapter` actually targets is a **separate** instance running on "the hive" (a different board) at **`:8090`** — reachable as `http://localhost:8090` when co-located on the hive, or `http://192.0.2.10:8090` (Tailscale) from elsewhere. Base URL is fully configurable (`MULTICA_BASE_URL`), never hardcoded.
 - **Workspace scoping is mandatory**, confirmed independently by the operator against the live hive instance: every `/api/agents` and runtime call needs `workspace_id=d70dc5cf` (this workspace) or `workspace_slug` — a bare call 400s with `{"error":"workspace_id or workspace_slug is required"}`. My own source-verification pass above didn't surface this requirement explicitly; noted here as a correction to apply during implementation.
 - **Auth should reuse Heimdall's existing `CredentialSource` abstraction** (the same REQ-07 pattern lane credentials use), not a bespoke token-loading mechanism — consistent with the eventual Portunus migration path.
 - **Flaky-connection hardening is a hard requirement**, not a nice-to-have: short timeouts, an explicit "unreachable" result state, no unbounded waits, and a circuit breaker after repeated consecutive failures. The hive connection is known-flaky (WAN).

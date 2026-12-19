@@ -4,7 +4,7 @@
 
 `heimdall#83`: `MulticaControlAdapter.disableAgent()` calls
 `updateAgent(id, { max_concurrent_tasks: 0 })`, and Multica's real API
-rejects 0 (confirmed live against `dostal@hive` — 400,
+rejects 0 (confirmed live against `operator@host-b` — 400,
 `max_concurrent_tasks must be between 1 and 50`). An Artifact presented four
 ways to patch the lever itself. The operator rejected patching it: *"your job
 is to turn off the lever not to fix it — so it seems you need to give back
@@ -206,7 +206,7 @@ correctly out of this plan's scope per this skill's own repo-match gate.
 - A `getLaneStatuses()` unit test asserting `multica_agent_ids` is present
   and correctly populated for a lane with a configured mapping, and `[]` for
   one without.
-- `ssh dostal@100.75.161.82 /Users/dostal/hive-ci/verify-heimdall.sh <sha>`
+- `ssh operator@192.0.2.10 /Users/example/hive-ci/verify-heimdall.sh <sha>`
   — the real merge gate for this repo — before and after merge, per standing
   process.
 - Live curl of `GET /lanes` post-merge confirming the new field is present
