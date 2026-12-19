@@ -29,6 +29,7 @@ import { probeGeminiLane } from "./signal-sources/active-probe/gemini.js";
 import { checkKimiPublicStatus } from "./signal-sources/public-status/kimi.js";
 import { probeKimiLane } from "./signal-sources/active-probe/kimi.js";
 import { probeOpenRouterLane } from "./signal-sources/active-probe/openrouter.js";
+import { probeSubqLane } from "./signal-sources/active-probe/subq.js";
 import { probeGrokLane } from "./signal-sources/active-probe/grok.js";
 import { probeOllamaLane } from "./signal-sources/active-probe/ollama.js";
 import {
@@ -128,6 +129,17 @@ async function alwaysUpOpenRouterPublicStatus(): Promise<{ status: "up"; reason:
 
 export function openrouterAdapters(): ProviderAdapters {
   return { checkPublicStatus: alwaysUpOpenRouterPublicStatus, probe: probeOpenRouterLane };
+}
+
+// No public-status/subq.ts — no machine-readable public status feed was
+// found for SubQ (PANT-2961). Same honest always-up stub pattern as
+// openrouterAdapters(); the lane's health comes from the active probe alone.
+async function alwaysUpSubqPublicStatus(): Promise<{ status: "up"; reason: null }> {
+  return { status: "up", reason: null };
+}
+
+export function subqAdapters(): ProviderAdapters {
+  return { checkPublicStatus: alwaysUpSubqPublicStatus, probe: probeSubqLane };
 }
 
 // No public-status/grok.ts — no confirmed machine-readable status feed found

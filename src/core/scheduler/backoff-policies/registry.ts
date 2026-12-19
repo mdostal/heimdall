@@ -44,9 +44,9 @@ export function getActiveBackoffPolicyName(store: StateStore): string {
 // every other row in the table). Real provider identifiers, not guessed —
 // sourced from src/main.ts's PROVIDER_ADAPTERS / src/core/lane-pipeline.ts's
 // exported adapter factories (claudeAdapters/codexAdapters/geminiAdapters/
-// kimiAdapters/openrouterAdapters/grokAdapters/ollamaAdapters), the actual set of
+// kimiAdapters/openrouterAdapters/subqAdapters/grokAdapters/ollamaAdapters), the actual set of
 // providers a lane's `provider` field can be.
-export const KNOWN_BACKOFF_OVERRIDE_PROVIDERS = ["claude", "codex", "gemini", "kimi", "openrouter", "grok", "ollama"] as const;
+export const KNOWN_BACKOFF_OVERRIDE_PROVIDERS = ["claude", "codex", "gemini", "kimi", "openrouter", "subq", "grok", "ollama"] as const;
 
 export function backoffPolicyOverrideSettingKey(provider: string): string {
   return `backoff_policy_override_${provider}`;

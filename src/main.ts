@@ -32,6 +32,7 @@ import {
   geminiAdapters,
   kimiAdapters,
   openrouterAdapters,
+  subqAdapters,
   grokAdapters,
   ollamaAdapters,
   type ProviderAdapters,
@@ -62,6 +63,7 @@ const PROVIDER_ADAPTERS: Record<string, () => ProviderAdapters> = {
   gemini: geminiAdapters,
   kimi: kimiAdapters,
   openrouter: openrouterAdapters,
+  subq: subqAdapters,
   grok: grokAdapters,
   ollama: ollamaAdapters,
 };
