@@ -6,7 +6,8 @@ nav_order: 1
 
 # DEC-hdl-role-actuation
 
-**Status:** Partially superseded by [`DEC-hdl-multica-disable-contract.md`](DEC-hdl-multica-disable-contract.md) (2026-08-27) — Multica's real API has no working non-destructive disable lever, so the "Heimdall actuates" half below (`MulticaControlAdapter`, the `max_concurrent_tasks: 0` lever) is retired, not fixed. The sense/report role, the `ControlAdapter`/`StubControlAdapter` split, unmapped-lane logging, and the flaky-connection-hardening pattern are all still accurate and unaffected — kept below for that reference value.
+**Status:** Policy role restored by [`DEC-hdl-control-plane.md`](DEC-hdl-control-plane.md) (2026-12-19): Heimdall decides which lanes take work, and Pantheon core-api actuates. The mechanism below (Heimdall calling Multica itself) stays retired.
+**Earlier:** Partially superseded by [`DEC-hdl-multica-disable-contract.md`](DEC-hdl-multica-disable-contract.md) (2026-08-27) — Multica's real API has no working non-destructive disable lever, so the "Heimdall actuates" half below (`MulticaControlAdapter`, the `max_concurrent_tasks: 0` lever) is retired, not fixed. The sense/report role, the `ControlAdapter`/`StubControlAdapter` split, unmapped-lane logging, and the flaky-connection-hardening pattern are all still accurate and unaffected — kept below for that reference value.
 **Cited by:** `docs/heimdall-role-and-actuation.md` ("Decision of record: `DEC-hdl-role-actuation`") — that doc cited this file before it existed; this is the formal record it points to, written after `hda-01` through `hda-04` shipped, so it reflects what was actually built, not just the original plan.
 
 Referenced by (kept in sync, not duplicated): `docs/heimdall-role-and-actuation.md`, `docs/decisions/DEC-hdl-scheduler-backend.md` (sibling decision, same format), `.pHive/epics/hdl-actuation/docs/{research-brief,design-discussion}.md`.
