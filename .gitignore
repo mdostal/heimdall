@@ -106,3 +106,4 @@ app/src-tauri/gen/
 
 # mkdocs build output
 /site/
+__pycache__/
