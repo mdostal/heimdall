@@ -19,4 +19,17 @@ Welcome to Heimdall! We appreciate your interest in contributing to the Pantheon
 
 Please read `docs/vision.md` for a deeper dive into the project goals and where you can help out.
 
+## Docs site
+
+The site at https://mdostal.github.io/heimdall/ is built from `docs/` and `mkdocs.yml` by
+`.github/workflows/docs.yml` on every push to `main`. The Process section is read from `.pHive/` at build
+time by `docs/hooks/process.py`; to publish another design record, add it there and to the nav in
+`mkdocs.yml`. Preview locally:
+
+```bash
+pip install -r docs/requirements.txt
+mkdocs serve          # http://127.0.0.1:8000/heimdall/
+mkdocs build --strict # what CI runs
+```
+
 For provider integrations, follow the [provider checklist](docs/adding-a-provider.md).

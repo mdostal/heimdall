@@ -225,7 +225,7 @@ This creates `~/.heimdall/token-registry.json` (chmod 600) with the primary and 
 ## Upgrading
 
 1. Pull the latest release: `git pull && npm install && npm run build`
-2. Review the [CHANGELOG.md](../CHANGELOG.md) for breaking changes.
+2. Review the [CHANGELOG.md](https://github.com/mdostal/heimdall/blob/dev/CHANGELOG.md) for breaking changes.
 3. Back up `HEIMDALL_DB_PATH` before restarting.
 4. Restart the service.
 

@@ -77,4 +77,4 @@ Each `POST /models/refresh` (or MCP `heimdall.models.refresh`) applies the recen
 
 ## Reports
 
-Weekly reports live in [`docs/bakeoffs/`](bakeoffs/). Each one lists the verdict per role, quality, verdict match (for reviews), cost per task, p50 latency and errors per candidate, plus the roles that were not judged and why.
+Weekly reports live in [`docs/bakeoffs/`](https://github.com/mdostal/heimdall/tree/dev/docs/bakeoffs). Each one lists the verdict per role, quality, verdict match (for reviews), cost per task, p50 latency and errors per candidate, plus the roles that were not judged and why.

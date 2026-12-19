@@ -1,5 +1,5 @@
 ---
-title: Home
+title: Overview
 nav_order: 1
 ---
 
@@ -27,7 +27,7 @@ nav_order: 1
 - [Architecture](architecture.md) — component diagram and internal flow
 - [Vision](vision.md) — trajectory and roadmap
 - [Role & Actuation](heimdall-role-and-actuation.md) — what Heimdall decides and who actuates it
-- [Decision records](decisions/) — ADRs for key design choices
+- [Decision records](decisions/index.md) — ADRs for key design choices
 
 ## What is a lane?
 

@@ -5,10 +5,21 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Heimdall · Route agent work to lanes that can take it</title>
 <meta name="description" content="Heimdall is an open-source LLM lane gateway. It watches every provider account and model, knows which are up, degraded, out of credit or down, and routes each task to a healthy one.">
+<link rel="canonical" href="https://mdostal.github.io/heimdall/">
 <meta name="theme-color" content="#101e38">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Heimdall">
+<meta property="og:url" content="https://mdostal.github.io/heimdall/">
 <meta property="og:title" content="Heimdall · the health-aware LLM lane gateway">
 <meta property="og:description" content="Know which LLM lanes can take work right now, and route every task to one that can.">
 <meta property="og:image" content="https://mdostal.github.io/heimdall/assets/brand/icon-512.png">
+<meta property="og:image:width" content="512">
+<meta property="og:image:height" content="512">
+<meta property="og:image:alt" content="The Heimdall mark: two rails joined by a mint junction">
+<meta name="twitter:card" content="summary">
+<meta name="twitter:title" content="Heimdall · the health-aware LLM lane gateway">
+<meta name="twitter:description" content="Know which LLM lanes can take work right now, and route every task to one that can.">
+<meta name="twitter:image" content="https://mdostal.github.io/heimdall/assets/brand/icon-512.png">
 <link rel="icon" type="image/svg+xml" href="assets/brand/favicon.svg">
 <link rel="icon" type="image/png" sizes="32x32" href="assets/brand/favicon-32.png">
 <link rel="icon" type="image/png" sizes="192x192" href="assets/brand/icon-192.png">
@@ -41,7 +52,8 @@
     --shadow: 0 1px 2px rgba(0, 0, 0, 0.4), 0 16px 40px -24px rgba(0, 0, 0, 0.7);
   }
   *, *::before, *::after { box-sizing: border-box; }
-  html { scroll-behavior: smooth; -webkit-text-size-adjust: 100%; }
+  html { -webkit-text-size-adjust: 100%; }
+  @media (prefers-reduced-motion: no-preference) { html:not([data-motion="reduce"]) { scroll-behavior: smooth; } }
   body { margin: 0; font-family: var(--font); background: var(--bg); color: var(--text); font-size: 16px; line-height: 1.6; }
   a { color: var(--accent); text-underline-offset: 3px; }
   a:hover { color: var(--accent-strong); }
@@ -181,8 +193,8 @@
   footer nav a:hover { color: var(--text); text-decoration: underline; }
 
   /* Reveal on scroll */
-  .reveal { opacity: 0; transform: translateY(14px); transition: opacity 600ms var(--ease), transform 600ms var(--ease); }
-  .reveal.in { opacity: 1; transform: none; }
+  .reveal.rv-wait { opacity: 0; transform: translateY(14px); }
+  .reveal.rv-in { opacity: 1; transform: none; transition: opacity var(--mk-slow) var(--mk-ease-out), transform var(--mk-slow) var(--mk-ease-out); }
 
   @media (max-width: 920px) {
     .hero-grid, .qs-grid { grid-template-columns: minmax(0, 1fr); gap: 32px; }
@@ -213,9 +225,16 @@
   @media (prefers-reduced-motion: reduce) {
     html { scroll-behavior: auto; }
     *, *::before, *::after { animation: none !important; transition: none !important; }
-    .reveal { opacity: 1; transform: none; }
+    .reveal.rv-wait { opacity: 1; transform: none; }
   }
+  /* The same still end state when the page is told to reduce motion (html[data-motion="reduce"]). */
+  html[data-motion="reduce"] { scroll-behavior: auto; }
+  html[data-motion="reduce"] *, html[data-motion="reduce"] *::before, html[data-motion="reduce"] *::after { animation: none !important; transition: none !important; }
+  html[data-motion="reduce"] .reveal.rv-wait { opacity: 1; transform: none; }
 </style>
+<link rel="stylesheet" href="assets/motion-kit.css">
+<style>:root { --mk-slow: 600ms; --mk-ease-out: var(--ease); }</style>
+<script type="module" src="assets/motion.js"></script>
 <script>
   // Colour scheme: the visitor's saved choice, else the OS preference.
   (function () {
@@ -430,7 +449,9 @@ heimdall route --task-type=build --task-id=demo-1</pre>
       <a href="vision.html">Roadmap</a>
       <a href="https://github.com/mdostal/heimdall">GitHub</a>
       <a href="https://github.com/mdostal/heimdall/blob/dev/CHANGELOG.md">Changelog</a>
+      <a href="https://github.com/mdostal/heimdall/blob/dev/LICENSE">MIT license</a>
       <a href="https://github.com/sponsors/mdostal">Sponsor</a>
+      <a href="https://tools.mdostal.com">More tools</a>
     </nav>
     <span>MIT licensed. Part of the Pantheon agent stack.</span>
   </div>
@@ -439,7 +460,9 @@ heimdall route --task-type=build --task-id=demo-1</pre>
 <script>
 (function () {
   var root = document.documentElement;
-  var reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  var mq = window.matchMedia("(prefers-reduced-motion: reduce)");
+  // <html data-motion="reduce"> counts like the OS setting; "full" overrides it.
+  function still() { var m = root.getAttribute("data-motion"); return m === "reduce" || (m !== "full" && mq.matches); }
 
   // Theme toggle
   var toggle = document.getElementById("scheme-toggle");
@@ -447,9 +470,11 @@ heimdall route --task-type=build --task-id=demo-1</pre>
     var dark = root.getAttribute("data-scheme") === "dark";
     toggle.setAttribute("aria-label", dark ? "Switch to light theme" : "Switch to dark theme");
   }
-  toggle.addEventListener("click", function () {
+  toggle.addEventListener("click", function (event) {
     var next = root.getAttribute("data-scheme") === "dark" ? "light" : "dark";
-    root.setAttribute("data-scheme", next);
+    var apply = function () { root.setAttribute("data-scheme", next); };
+    // motion.js (the kit's themeWipe) spreads the new theme from the button; without it the theme just changes.
+    if (window.heimdallThemeWipe) window.heimdallThemeWipe(apply, event); else apply();
     try { localStorage.setItem("heimdall-scheme", next); } catch (e) {}
     paintToggle();
   });
@@ -577,17 +602,17 @@ heimdall route --task-type=build --task-id=demo-1</pre>
   });
   route("build");
 
-  // Reveal sections as they scroll in
-  var items = document.querySelectorAll(".reveal");
-  if (reduce || !("IntersectionObserver" in window)) {
-    items.forEach(function (n) { n.classList.add("in"); });
-  } else {
+  // Reveal sections as they scroll in. Only what starts below the fold waits, and nothing waits without JS
+  // or under reduced motion.
+  var items = Array.prototype.filter.call(document.querySelectorAll(".reveal"), function (n) { return !n.matches("a,button,summary,input,select,textarea,[role=tab]") && n.getBoundingClientRect().top > window.innerHeight; });
+  if ("IntersectionObserver" in window && !still()) {
+    items.forEach(function (n) { n.classList.add("rv-wait"); });
     var io = new IntersectionObserver(function (entries) {
-      entries.forEach(function (e) { if (e.isIntersecting) { e.target.classList.add("in"); io.unobserve(e.target); } });
+      entries.forEach(function (e) { if (e.isIntersecting) { e.target.classList.replace("rv-wait", "rv-in"); io.unobserve(e.target); } });
     }, { rootMargin: "0px 0px -8% 0px" });
     items.forEach(function (n) { io.observe(n); });
-    // Never leave content hidden (print, full-page captures, background tabs).
-    setTimeout(function () { items.forEach(function (n) { n.classList.add("in"); }); }, 1800);
+    // Never leave content hidden when the page is printed.
+    window.addEventListener("beforeprint", function () { items.forEach(function (n) { n.classList.remove("rv-wait"); }); });
   }
 })();
 </script>

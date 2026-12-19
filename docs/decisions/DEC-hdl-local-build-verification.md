@@ -19,7 +19,7 @@ Originally accepted 2026-08-12.
 GitHub Actions is no longer the merge gate for this repo. The build box is
 **the hive** (`<build-box-user>@<build-box-ip>` / `<build-box-host>`) — a
 dedicated, build-only checkout at `/path/to/hive-ci/heimdall`, verified via
-[`scripts/hive-verify.sh`](../../scripts/hive-verify.sh) (`git reset --hard`
+`scripts/hive-verify.sh` (`git reset --hard`
 to the target ref → `npm ci` → `npm run build` → `npm test`). A `PASS` from
 that script is what gates a merge to `main` now, not a GitHub Actions check.
 

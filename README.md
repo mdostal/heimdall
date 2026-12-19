@@ -10,7 +10,9 @@ each one is **up, down, out of credit, or degraded**, and decides which lanes
 Pantheon may route work to. Pantheon's core-api applies those decisions to the
 lane's Multica agents ([`DEC-hdl-control-plane`](docs/decisions/DEC-hdl-control-plane.md)).
 
-📖 **[Read the Documentation Site](https://mdostal.github.io/heimdall/)**
+📖 **[Read the Documentation Site](https://mdostal.github.io/heimdall/)**: usage docs, plus
+[how Heimdall was designed](https://mdostal.github.io/heimdall/process/index.html) (the planning
+briefs, design discussions and decision records behind it). Rebuilt on every release.
 
 ```
 curl -fsSL https://mdostal.github.io/heimdall/install.sh | bash

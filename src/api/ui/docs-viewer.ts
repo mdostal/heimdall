@@ -27,7 +27,7 @@ export interface DocEntry {
 // the one seam, mirroring routing-strategies/registry.ts's "add a file,
 // register it here, touch nothing else" pattern.
 export const DOC_ENTRIES: readonly DocEntry[] = [
-  { slug: "index", title: "Overview", path: "docs/index.md" },
+  { slug: "index", title: "Overview", path: "docs/overview.md" },
   { slug: "vision", title: "Vision & Roadmap", path: "docs/vision.md" },
   { slug: "architecture", title: "Architecture", path: "docs/architecture.md" },
   { slug: "north-star", title: "North Star", path: "docs/north-star.md" },
