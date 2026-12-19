@@ -5,7 +5,7 @@ nav_order: 11
 
 # Heimdall — Vision
 
-Heimdall is the **health-aware lane gateway and router** for [Pantheon](https://github.com/mdostal/pantheon-v2).
+Heimdall is the **health-aware lane gateway and router** for Pantheon.
 This document is the trajectory: where it is now, what's next, and where it grows
 to. Contributors can pick a rung and jump in.
 
