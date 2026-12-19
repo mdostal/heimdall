@@ -21,7 +21,7 @@
 
 import { observePassiveSignal, type ResponseLike } from "./signal-sources/passive.js";
 import { checkClaudePublicStatus } from "./signal-sources/public-status/claude.js";
-import { probeClaudeLane } from "./signal-sources/active-probe/claude.js";
+import { probeClaudeCredit, probeClaudeLane } from "./signal-sources/active-probe/claude.js";
 import { checkCodexPublicStatus } from "./signal-sources/public-status/codex.js";
 import { probeCodexLane } from "./signal-sources/active-probe/codex.js";
 import { checkGeminiPublicStatus } from "./signal-sources/public-status/gemini.js";
@@ -99,10 +99,28 @@ export interface ProviderAdapters {
     /** heimdall#142: limits the probe observed; recorded as-is, never corroborated away. */
     limits?: LimitObservation[];
   }>;
+  /**
+   * PANT-2954: a probe that proves the credential has credit, for a provider
+   * whose `probe` can pass on a key with none (Claude's GET /v1/models). Run
+   * instead of `probe` while the lane is flagged billing_error. Resolves null
+   * when it can't check (e.g. no model id to call); the lane then stays
+   * out_of_credit until a routed task succeeds or an operator clears it,
+   * rather than trusting a probe that can't see credit. A provider without
+   * one has a `probe` that sees credit, and keeps using it.
+   */
+  probeCredit?(
+    credential: string,
+    model: string | null,
+    fetchImpl?: typeof fetch,
+  ): Promise<Awaited<ReturnType<ProviderAdapters["probe"]>> | null>;
 }
 
 export function claudeAdapters(): ProviderAdapters {
-  return { checkPublicStatus: checkClaudePublicStatus, probe: probeClaudeLane };
+  return {
+    checkPublicStatus: checkClaudePublicStatus,
+    probe: probeClaudeLane,
+    probeCredit: (credential, model, fetchImpl) => probeClaudeCredit(credential, model, fetchImpl),
+  };
 }
 
 export function codexAdapters(): ProviderAdapters {
@@ -274,9 +292,30 @@ export class LanePipeline {
     }
 
     attempt.source = "active_probe";
-    const probe = await this.adapters.probe(lane.credential, this.deps.fetchImpl);
+    const billingFlagged = this.isBillingFlagged(lane.lane_id);
+    const creditProbe = billingFlagged && this.adapters.probeCredit
+      ? await this.adapters.probeCredit(lane.credential, probeModelId(lane), this.deps.fetchImpl)
+      : null;
+    let probe = creditProbe ?? (await this.adapters.probe(lane.credential, this.deps.fetchImpl));
+    if (billingFlagged && this.adapters.probeCredit && creditProbe === null && probe.status === "up") {
+      // PANT-2954: the probe reached the API but can't see credit, so it is no
+      // evidence the key was topped up. Hold the billing verdict.
+      probe = {
+        status: "out_of_credit",
+        reset_at: null,
+        reason: "credential reachable but credit not verified: holding out_of_credit until a routed task succeeds or an operator clears it",
+        error_code: "billing_error",
+      };
+    }
     this.recordLimits(lane.lane_id, probe.limits, "active_probe", now);
     return this.persistResolved(lane.lane_id, resolveStatus(probe), "active_probe", now, probe.reset_at_fallback === true);
+  }
+
+  /** PANT-2954: the lane's latest verdict is a billing error (corroborated or still awaiting corroboration). */
+  private isBillingFlagged(laneId: string): boolean {
+    if (!this.store.hasRecordedStatus(laneId)) return false;
+    const current = this.store.getCurrentStatus(laneId);
+    return current !== null && current.status !== "up" && current.error_code === "billing_error";
   }
 
   /** heimdall#142: a limit is a provider statement, not a lane verdict, so
@@ -356,4 +395,10 @@ export class LanePipeline {
     });
     return { result: resolved.status, errorCode: resolved.error_code ?? "none" };
   }
+}
+
+/** The model a credit probe calls: the lane's own model, else its first declared one. A lane's `model` defaults to its provider name, which is not a model id. */
+function probeModelId(lane: Lane): string | null {
+  if (lane.model && lane.model !== lane.provider) return lane.model;
+  return lane.models?.[0]?.id ?? null;
 }

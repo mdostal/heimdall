@@ -54,6 +54,50 @@ export async function probeClaudeLane(
   return probeClaudeApiKeyLane(credential, fetchImpl);
 }
 
+// PANT-2954 (heimdall#141): GET /v1/models proves the key and the API, not
+// the key's credit. On 11/09 a prepaid key with no credit left kept probing
+// `up` while every task on it failed "Credit balance is too low". So once a
+// lane is flagged billing_error, LanePipeline asks this instead: a real
+// one-token completion on the lane's own model, which a zero-credit key
+// cannot pass. It only runs while the lane is flagged (the billing backoff is
+// a day), so the cost is one token a day per out-of-credit key. A
+// subscription token's normal probe is already a real completion. Returns
+// null when credit can't be checked (no model id to call).
+const CLAUDE_MESSAGES_URL = "https://api.anthropic.com/v1/messages";
+
+export async function probeClaudeCredit(
+  credential: string,
+  model: string | null,
+  fetchImpl: typeof fetch = fetch,
+  commandRunner: CommandRunner = new NodeCommandRunner(),
+): Promise<ProbeResult | null> {
+  if (credential.startsWith(SUBSCRIPTION_TOKEN_PREFIX)) {
+    return probeClaudeSubscriptionLane(credential, commandRunner);
+  }
+  if (!model) return null;
+  let response: Response;
+  try {
+    response = await fetchImpl(CLAUDE_MESSAGES_URL, {
+      method: "POST",
+      headers: {
+        "x-api-key": credential,
+        "anthropic-version": ANTHROPIC_API_VERSION,
+        "content-type": "application/json",
+      },
+      body: JSON.stringify({ model, max_tokens: 1, messages: [{ role: "user", content: "OK" }] }),
+    });
+  } catch (err) {
+    return {
+      status: "down",
+      reset_at: null,
+      reason: `credit probe request failed: ${err instanceof Error ? err.message : String(err)}`,
+      error_code: "network_error",
+    };
+  }
+  if (response.ok) return { status: "up", reset_at: null, reason: null, error_code: null };
+  return interpretErrorResponse(response);
+}
+
 // hdl-csl-02 CORRECTION (found via live adversarial testing, 2026-08-13):
 // `claude auth status --json` is NOT a real liveness check — it reports
 // loggedIn:true for a syntactically-shaped but entirely fabricated token,
@@ -190,6 +234,14 @@ async function probeClaudeApiKeyLane(
     };
   }
 
+  if (response.ok) {
+    return { status: "up", reset_at: null, reason: null, error_code: null };
+  }
+  return interpretErrorResponse(response);
+}
+
+// A non-2xx Anthropic API response, from either probe.
+async function interpretErrorResponse(response: Response): Promise<ProbeResult> {
   if (response.status === 402) {
     return { status: "out_of_credit", reset_at: null, reason: "billing error (402)", error_code: "billing_error" };
   }
@@ -215,10 +267,6 @@ async function probeClaudeApiKeyLane(
 
   if (response.status >= 500) {
     return { status: "down", reset_at: null, reason: `server error (${response.status})`, error_code: "server_error" };
-  }
-
-  if (response.ok) {
-    return { status: "up", reset_at: null, reason: null, error_code: null };
   }
 
   return { status: "degraded", reset_at: null, reason: `unexpected status ${response.status}`, error_code: "unknown" };
