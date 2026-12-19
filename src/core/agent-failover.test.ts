@@ -14,8 +14,8 @@ import type { LaneStatusValue } from "./status-model.js";
 
 // The heimdall#141 incident: the API lane ran out of credit, and the agent
 // should have moved to the subscription lane.
-const API = "claude-api@second";
-const SUB = "claude@subscription";
+const API = "claude@demo-lane";
+const SUB = "claude@demo-work";
 const SONNET = "claude@sonnet-only";
 
 function registry(): LaneRegistry {
@@ -31,11 +31,11 @@ function registry(): LaneRegistry {
 
 const CONFIG = parseAgentFailoverConfig({
   lane_env: {
-    [API]: { CLAUDE_CONFIG_DIR: "/home/node/.claude-api-2" },
-    [SUB]: { CLAUDE_CONFIG_DIR: "/home/node/.claude" },
-    [SONNET]: { CLAUDE_CONFIG_DIR: "/home/node/.claude-sonnet" },
+    [API]: { CLAUDE_CONFIG_DIR: "/path/to/claude-api" },
+    [SUB]: { CLAUDE_CONFIG_DIR: "/path/to/claude-sub" },
+    [SONNET]: { CLAUDE_CONFIG_DIR: "/path/to/claude-sonnet" },
   },
-  agents: [{ agent_id: "agent-1", name: "flayr-build-claude-api-2", lanes: [API, SONNET, SUB] }],
+  agents: [{ agent_id: "agent-1", name: "flayr-build-host-b", lanes: [API, SONNET, SUB] }],
 });
 
 function record(store: StateStore, laneId: string, status: LaneStatusValue, errorCode: "billing_error" | null = null): void {
@@ -49,7 +49,7 @@ test("PANT-2954: an up preferred lane keeps the agent on it", () => {
   const [plan] = planAgentFailover(CONFIG, registry(), store, null);
   assert.equal(plan.assigned_lane, API);
   assert.equal(plan.failed_over, false);
-  assert.deepEqual(plan.env, { CLAUDE_CONFIG_DIR: "/home/node/.claude-api-2" });
+  assert.deepEqual(plan.env, { CLAUDE_CONFIG_DIR: "/path/to/claude-api" });
 });
 
 test("PANT-2954: an out_of_credit preferred lane fails over to the next premium lane, skipping one below the floor", () => {
@@ -60,7 +60,7 @@ test("PANT-2954: an out_of_credit preferred lane fails over to the next premium 
   const [plan] = planAgentFailover(CONFIG, registry(), store, null);
   assert.equal(plan.assigned_lane, SUB);
   assert.equal(plan.failed_over, true);
-  assert.deepEqual(plan.env, { CLAUDE_CONFIG_DIR: "/home/node/.claude" });
+  assert.deepEqual(plan.env, { CLAUDE_CONFIG_DIR: "/path/to/claude-sub" });
   assert.match(plan.reason, /out_of_credit \(billing_error\)/);
   const sonnet = plan.candidates.find((candidate) => candidate.lane_id === SONNET);
   assert.equal(sonnet?.eligible, false);
@@ -78,7 +78,7 @@ test("PANT-2954: swap-back: once the preferred lane is up again the plan returns
   const plans = planAgentFailover(CONFIG, registry(), store, null);
   log.observe(plans);
   assert.equal(plans[0].assigned_lane, API);
-  assert.deepEqual(lines, [`agent-failover: flayr-build-claude-api-2 back to preferred lane ${API} (was ${SUB})`]);
+  assert.deepEqual(lines, [`agent-failover: flayr-build-host-b back to preferred lane ${API} (was ${SUB})`]);
 });
 
 test("PANT-2954: a fallback with no configured level is never assumed premium", () => {

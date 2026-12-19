@@ -19,7 +19,7 @@
 //
 // Config: HEIMDALL_AGENT_FAILOVER_JSON, or a file at
 // HEIMDALL_AGENT_FAILOVER_PATH, shaped
-//   { "lane_env": { "<lane_id>": { "CLAUDE_CONFIG_DIR": "/home/node/.claude" } },
+//   { "lane_env": { "<lane_id>": { "CLAUDE_CONFIG_DIR": "/path/to/claude-sub" } },
 //     "agents": [ { "agent_id": "...", "name": "...", "lanes": ["<preferred>", "<fallback>", ...],
 //                   "min_level": "premium" } ] }
 // lane_env is surfaced over HTTP, so it may hold paths and names only. A key

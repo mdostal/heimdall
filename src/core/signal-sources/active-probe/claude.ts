@@ -55,8 +55,8 @@ export async function probeClaudeLane(
 }
 
 // PANT-2954 (heimdall#141): GET /v1/models proves the key and the API, not
-// the key's credit. On 11/09 a prepaid key with no credit left kept probing
-// `up` while every task on it failed "Credit balance is too low". So once a
+// the key's credit: a prepaid key with no credit left still lists models, so
+// it probes `up` while every task on it fails "Credit balance is too low". So once a
 // lane is flagged billing_error, LanePipeline asks this instead: a real
 // one-token completion on the lane's own model, which a zero-credit key
 // cannot pass. It only runs while the lane is flagged (the billing backoff is

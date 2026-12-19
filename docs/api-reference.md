@@ -183,9 +183,10 @@ Every lane in `GET /lanes` (and `heimdall.lanes.list`) carries `models`: the mod
 
 An API key with no credit still passes the routine Claude probe (`GET /v1/models` answers 200). Heimdall therefore learns about credit from task failures:
 
-- A route outcome (`POST /route/:decisionId/outcome`) or a `PATCH /lanes/:id` whose error reads "Credit balance is too low" (the 400 Anthropic returns), "insufficient credits/balance/quota", or a 402 records the lane `out_of_credit` with `error_code: "billing_error"`. This happens whatever non-`up` status the observer sent.
-- While a lane is flagged `billing_error`, its probe is a 1-token `POST /v1/messages` on the lane's model, which does see credit. When the probe agrees, it corroborates the stored verdict (#132: no estimates). When it succeeds, the lane goes back to `up`.
-- If the lane names no model to call, a passing `/v1/models` probe does not clear the flag. The lane stays `out_of_credit` until a routed task succeeds or an operator clears it.
+- A route outcome (`POST /route/:decisionId/outcome`) or a `PATCH /lanes/:id` whose error reads "Credit balance is too low" (the 400 Anthropic returns), `insufficient_quota`, "out of credits", or a 402 records the lane `out_of_credit` with `error_code: "billing_error"`. This happens whatever non-`up` status the observer sent.
+- The flag is sticky: it stays open until an `up` is recorded for the lane (a credit probe that succeeds, a routed task that succeeds, or an operator's `PATCH /lanes/:id` with `up`). Later non-billing rows, such as a push with other error text, don't clear it.
+- While the flag is open, the lane's probe is a 1-token `POST /v1/messages` on the lane's model, which does see credit. When the probe agrees, it corroborates the stored verdict. When it succeeds, the lane goes back to `up`.
+- When the credit probe is inconclusive (5xx, 429, network error), or the lane names no model to call, Heimdall holds: it records the lane's current status again with `error_code: "billing_error"`. A hold is not a new observation, so it never escalates a lane still awaiting corroboration (`degraded`) to `out_of_credit` and never falls back to `/v1/models`.
 
 | Method | Path | Description |
 |---|---|---|

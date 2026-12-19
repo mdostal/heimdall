@@ -104,12 +104,12 @@ OLLAMA_DUMMY=local
 ```json
 {
   "lane_env": {
-    "claude-api@second": { "CLAUDE_CONFIG_DIR": "/home/node/.claude-api-2" },
-    "claude@subscription": { "CLAUDE_CONFIG_DIR": "/home/node/.claude" }
+    "claude@demo-lane": { "CLAUDE_CONFIG_DIR": "/path/to/claude-api" },
+    "claude@demo-work": { "CLAUDE_CONFIG_DIR": "/path/to/claude-sub" }
   },
   "agents": [
-    { "agent_id": "<multica agent id>", "name": "flayr-build-claude-api-2",
-      "lanes": ["claude-api@second", "claude@subscription"], "min_level": "premium" }
+    { "agent_id": "<multica agent id>", "name": "flayr-build-host-b",
+      "lanes": ["claude@demo-lane", "claude@demo-work"], "min_level": "premium" }
   ]
 }
 ```

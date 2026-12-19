@@ -292,38 +292,48 @@ export class LanePipeline {
     }
 
     attempt.source = "active_probe";
-    const billingFlagged = this.isBillingFlagged(lane.lane_id);
-    if (billingFlagged && !this.lastRawVerdictByLane.has(lane.lane_id) &&
-        this.store.getCurrentStatus(lane.lane_id)?.status === "out_of_credit") {
-      // PANT-2954: the stored out_of_credit came from an independent signal
-      // (a pushed task failure, or a verdict from before a restart). It counts
-      // as the first observation, so a credit probe that agrees corroborates it
-      // instead of demoting the lane to degraded for a tick.
-      this.lastRawVerdictByLane.set(lane.lane_id, "out_of_credit");
+    if (this.adapters.probeCredit && this.store.hasOpenBillingError(lane.lane_id)) {
+      return this.refreshBillingFlagged(lane, lane.credential, now);
     }
-    const creditProbe = billingFlagged && this.adapters.probeCredit
-      ? await this.adapters.probeCredit(lane.credential, probeModelId(lane), this.deps.fetchImpl)
-      : null;
-    let probe = creditProbe ?? (await this.adapters.probe(lane.credential, this.deps.fetchImpl));
-    if (billingFlagged && this.adapters.probeCredit && creditProbe === null && probe.status === "up") {
-      // PANT-2954: the probe reached the API but can't see credit, so it is no
-      // evidence the key was topped up. Hold the billing verdict.
-      probe = {
-        status: "out_of_credit",
-        reset_at: null,
-        reason: "credential reachable but credit not verified: holding out_of_credit until a routed task succeeds or an operator clears it",
-        error_code: "billing_error",
-      };
-    }
+    const probe = await this.adapters.probe(lane.credential, this.deps.fetchImpl);
     this.recordLimits(lane.lane_id, probe.limits, "active_probe", now);
     return this.persistResolved(lane.lane_id, resolveStatus(probe), "active_probe", now, probe.reset_at_fallback === true);
   }
 
-  /** PANT-2954: the lane's latest verdict is a billing error (corroborated or still awaiting corroboration). */
-  private isBillingFlagged(laneId: string): boolean {
-    if (!this.store.hasRecordedStatus(laneId)) return false;
-    const current = this.store.getCurrentStatus(laneId);
-    return current !== null && current.status !== "up" && current.error_code === "billing_error";
+  /**
+   * PANT-2954: a lane with an open billing error is re-checked with the credit
+   * probe only. The routine probe can't see credit, so it is no evidence the
+   * key was topped up. The flag clears only when the credit probe comes back
+   * up (or an operator pushes up); anything else holds it.
+   */
+  private async refreshBillingFlagged(lane: Lane, credential: string, now: string): Promise<SenseOutcome> {
+    const stored = this.store.getCurrentStatus(lane.lane_id);
+    if (stored?.status === "out_of_credit" && this.lastRawVerdictByLane.get(lane.lane_id) !== "out_of_credit") {
+      // The stored out_of_credit came from an independent signal (a pushed
+      // task failure, or a verdict from before a restart). It counts as the
+      // first observation, so a credit probe that agrees corroborates it
+      // instead of demoting the lane to degraded for a tick.
+      this.lastRawVerdictByLane.set(lane.lane_id, "out_of_credit");
+    }
+    const probe = await this.adapters.probeCredit!(credential, probeModelId(lane), this.deps.fetchImpl);
+    if (probe) this.recordLimits(lane.lane_id, probe.limits, "active_probe", now);
+    if (probe && (probe.status === "up" || probe.error_code === "billing_error")) {
+      return this.persistResolved(lane.lane_id, resolveStatus(probe), "active_probe", now, probe.reset_at_fallback === true);
+    }
+    // Inconclusive (5xx, 429, network) or no model to probe with: keep the
+    // stored status and the billing flag. The hold is not a new observation,
+    // so it neither escalates the status nor counts toward corroboration.
+    const why = probe ? `credit probe inconclusive (${probe.status}${probe.reason ? `: ${probe.reason}` : ""})` : "no model to verify credit with";
+    this.recordStatus({
+      lane_id: lane.lane_id,
+      status: stored?.status ?? "degraded",
+      reset_at: stored?.reset_at ?? null,
+      reason: `billing error still open, ${why}; holding until a credit probe returns up or an operator clears it`,
+      error_code: "billing_error",
+      signal_source: "active_probe",
+      observed_at: now,
+    });
+    return { result: stored?.status ?? "degraded", errorCode: "billing_error" };
   }
 
   /** heimdall#142: a limit is a provider statement, not a lane verdict, so

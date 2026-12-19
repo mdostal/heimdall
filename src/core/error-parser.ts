@@ -402,7 +402,7 @@ export function isClaudeCapError(error: unknown): error is ErrorLike {
 // Code passes that text through as the task's failure. It is not a cap with a
 // reset time: the lane stays dead until someone tops the key up.
 const CREDIT_EXHAUSTED_RE =
-  /credit balance (?:is )?too low|insufficient (?:credits?|balance|funds)|insufficient_quota|out of credits?|purchase (?:more )?credits/i;
+  /credit balance (?:is )?too low|insufficient_quota|out of (?:api )?credits\b/i;
 
 export interface CreditExhaustionSignal {
   /** The provider's own words, or a generic reason for a bare 402. */

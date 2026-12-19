@@ -4215,7 +4215,7 @@ test("PANT-2954: GET /agent-failover moves an agent off an out_of_credit lane an
   store.recordStatus({ lane_id: "claude@sub", status: "up", reset_at: null, reason: null, signal_source: "active_probe", observed_at: new Date().toISOString() });
   const previous = process.env.HEIMDALL_AGENT_FAILOVER_JSON;
   process.env.HEIMDALL_AGENT_FAILOVER_JSON = JSON.stringify({
-    lane_env: { "claude@demo-lane": { CLAUDE_CONFIG_DIR: "/home/node/.claude-api-2" }, "claude@sub": { CLAUDE_CONFIG_DIR: "/home/node/.claude" } },
+    lane_env: { "claude@demo-lane": { CLAUDE_CONFIG_DIR: "/path/to/claude-api" }, "claude@sub": { CLAUDE_CONFIG_DIR: "/path/to/claude-sub" } },
     agents: [{ agent_id: "agent-1", lanes: ["claude@demo-lane", "claude@sub"] }],
   });
   const server = createHttpServer(registry, store);
@@ -4228,7 +4228,7 @@ test("PANT-2954: GET /agent-failover moves an agent off an out_of_credit lane an
     assert.equal(body.configured, true);
     assert.equal(body.agents[0].assigned_lane, "claude@sub");
     assert.equal(body.agents[0].failed_over, true);
-    assert.deepEqual(body.agents[0].env, { CLAUDE_CONFIG_DIR: "/home/node/.claude" });
+    assert.deepEqual(body.agents[0].env, { CLAUDE_CONFIG_DIR: "/path/to/claude-sub" });
   } finally {
     if (previous === undefined) delete process.env.HEIMDALL_AGENT_FAILOVER_JSON;
     else process.env.HEIMDALL_AGENT_FAILOVER_JSON = previous;
