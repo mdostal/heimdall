@@ -72,7 +72,7 @@ Use interactive chat as the default support surface for client check-ins:
 
 ## References
 
-- Synthesis doc: [SDLC Boundary](../sdlc-boundary.md)
+- Synthesis doc: SDLC Boundary (kept in the Pantheon planning repo, not published here)
 - Parent issue: PAN-6446, Hive-vs-non-hive boundary deep-dive
 - Story: PAN-6457, checkin-decision
 - Consus record: pending `consus-integration`

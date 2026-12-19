@@ -103,3 +103,6 @@ app/src-tauri/gen/
 !.pHive/epics/hdl-multica-status-handoff/**
 !.pHive/epics/hdl-grok-signals/
 !.pHive/epics/hdl-grok-signals/**
+
+# mkdocs build output
+/site/

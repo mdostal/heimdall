@@ -1,0 +1,152 @@
+# Heimdall docs site: https://mdostal.github.io/heimdall/
+# Built by .github/workflows/docs.yml on every push to main (checked on every PR).
+# Local preview: pip install -r docs/requirements.txt && mkdocs serve
+site_name: Heimdall
+site_description: The health-aware LLM lane gateway. Know which lanes can take work right now, and route every task to one that can.
+site_url: https://mdostal.github.io/heimdall/
+repo_url: https://github.com/mdostal/heimdall
+repo_name: mdostal/heimdall
+edit_uri: edit/dev/docs/
+copyright: MIT licensed. Part of the Pantheon agent stack.
+
+docs_dir: docs
+# Keep the URLs the site has always had (vision.html, decisions/index.html), which the landing page,
+# the README and outside links point at.
+use_directory_urls: false
+
+exclude_docs: |
+  requirements.txt
+  hooks/
+
+theme:
+  name: material
+  logo: assets/brand/heimdall-mark-dark.svg
+  favicon: assets/brand/favicon.svg
+  icon:
+    repo: fontawesome/brands/github
+  palette:
+    - media: "(prefers-color-scheme: light)"
+      scheme: default
+      primary: custom
+      accent: custom
+      toggle:
+        icon: material/weather-night
+        name: Switch to dark theme
+    - media: "(prefers-color-scheme: dark)"
+      scheme: slate
+      primary: custom
+      accent: custom
+      toggle:
+        icon: material/weather-sunny
+        name: Switch to light theme
+  font: false
+  features:
+    - navigation.tabs
+    - navigation.sections
+    - navigation.top
+    - navigation.indexes
+    - navigation.footer
+    - search.suggest
+    - search.highlight
+    - content.code.copy
+    - content.action.edit
+
+extra_css:
+  - assets/stylesheets/heimdall.css
+
+# Adds the curated .pHive design/process artifacts and scripts/install.sh to the build (docs/hooks/).
+hooks:
+  - docs/hooks/process.py
+
+markdown_extensions:
+  - admonition
+  - attr_list
+  - md_in_html
+  - tables
+  - toc:
+      permalink: true
+  - pymdownx.details
+  - pymdownx.highlight:
+      anchor_linenums: true
+  - pymdownx.inlinehilite
+  - pymdownx.superfences:
+      custom_fences:
+        - name: mermaid
+          class: mermaid
+          format: !!python/name:pymdownx.superfences.fence_code_format
+
+validation:
+  nav:
+    omitted_files: warn
+    not_found: warn
+  links:
+    not_found: warn
+    anchors: info
+    unrecognized_links: info
+
+extra:
+  homepage: https://mdostal.github.io/heimdall/
+  social:
+    - icon: fontawesome/brands/github
+      link: https://github.com/mdostal/heimdall
+
+nav:
+  - Docs:
+      - overview.md
+      - getting-started.md
+      - configuration.md
+      - lane-management.md
+      - routing.md
+      - model-roles.md
+      - fleet.md
+      - scheduler-constraints.md
+      - operations.md
+      - troubleshooting.md
+      - security.md
+      - adding-a-provider.md
+      - api-reference.md
+      - Token rotation setup: ops/token-rotation-setup.md
+  - Design:
+      - architecture.md
+      - heimdall-role-and-actuation.md
+      - north-star.md
+      - vision.md
+      - Decision records:
+          - decisions/index.md
+          - decisions/DEC-hdl-429-corroboration.md
+          - decisions/DEC-hdl-event-triggered-probes.md
+          - decisions/DEC-hdl-local-build-verification.md
+          - decisions/DEC-hdl-multica-disable-contract.md
+          - decisions/DEC-hdl-portunus-deferral.md
+          - decisions/DEC-hdl-reason-aware-recovery.md
+          - decisions/DEC-hdl-role-actuation.md
+          - decisions/DEC-hdl-scheduler-backend.md
+          - decisions/client-checkin-out.md
+  - Process:
+      - process/index.md
+      - Planning:
+          - process/planning/product-discovery-brief.md
+          - process/planning/product-brief.md
+          - process/planning/prd.md
+          - process/planning/architecture.md
+      - Design discussions:
+          - process/epics/lane-health-status.md
+          - process/epics/hdl-actuation.md
+          - process/epics/hdl-error-taxonomy.md
+          - process/epics/hdl-scheduler.md
+          - process/epics/hdl-backoff-policies.md
+          - process/epics/hdl-reason-aware-recovery.md
+          - process/epics/hdl-routing-strategies.md
+          - process/epics/hdl-routing-reconciliation.md
+          - process/epics/hdl-model-catalog.md
+          - process/epics/hdl-claude-subscription-lanes.md
+          - process/epics/hdl-multica-status-handoff.md
+          - process/epics/hdl-own-telemetry.md
+          - process/epics/hdl-agent-onboarding.md
+          - process/epics/hdl-unified-dashboard.md
+          - process/epics/hdl-desktop-app.md
+      - Bake-offs:
+          - bakeoffs/2026-11-30.md
+          - bakeoffs/field-2026-11-30.md
+          - bakeoffs/2026-12-07.md
+          - bakeoffs/field-2026-12-07.md
