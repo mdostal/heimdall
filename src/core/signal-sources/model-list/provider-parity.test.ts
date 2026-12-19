@@ -2,10 +2,12 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { listOpenRouterModels } from "./openrouter.js";
 import { listGrokModels } from "./grok.js";
+import { listSubqModels } from "./subq.js";
 
 for (const [name, list, url] of [
   ["openrouter", listOpenRouterModels, "https://openrouter.ai/api/v1/models"],
   ["grok", listGrokModels, "https://api.x.ai/v1/models"],
+  ["subq", listSubqModels, "https://api.subq.ai/v1/models"],
 ] as const) {
   test(name + ": authenticates and tolerates malformed rows and dates", async () => {
     const fetchImpl = (async (input, init) => {

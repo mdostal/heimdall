@@ -22,7 +22,7 @@ Lanes are declared as **contiguous numbered triples** starting at 1. Loading sto
 | Variable | Required | Description |
 |---|---|---|
 | `HEIMDALL_LANE_<N>_ID` | Yes | Unique lane identifier. Convention: `provider@account` (e.g. `claude@demo-lane`). |
-| `HEIMDALL_LANE_<N>_PROVIDER` | Yes | Provider name: `claude`, `codex`, `gemini`, `kimi`, `openrouter`, `ollama`. |
+| `HEIMDALL_LANE_<N>_PROVIDER` | Yes | Provider name: `claude`, `codex`, `gemini`, `kimi`, `openrouter`, `subq`, `grok`, `ollama`. A `subq` lane is health-sensed by active probe only (`GET https://api.subq.ai/v1/models`, Bearer); point `CREDENTIAL_REF` at `SUBQ_API_KEY`. |
 | `HEIMDALL_LANE_<N>_MODEL` | Yes | Model identifier (e.g. `claude-sonnet`, `gpt-codex`, `gemini-2-pro`). |
 | `HEIMDALL_LANE_<N>_CREDENTIAL_REF` | Yes | Name of *another* env var that holds the actual secret. The indirection keeps secrets out of lane declarations. |
 | `HEIMDALL_LANE_<N>_HEADROOM` | No | Scoring input — the lane's token budget. Default: `10000`. When the provider reports usage on an account-wide limit, routing scales this by the share left (see `docs/routing.md#headroom-inferred-manual-default`). |

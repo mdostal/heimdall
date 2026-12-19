@@ -340,6 +340,44 @@ test("an ollama-provider lane resolves to down end-to-end when the local daemon 
   service.stopAll();
 });
 
+test("a subq-provider lane gets a real pipeline wired up, probing api.subq.ai with the SUBQ_API_KEY credential", async () => {
+  const env = testEnv();
+  env.HEIMDALL_LANE_3_ID = "subq@demo-work";
+  env.HEIMDALL_LANE_3_PROVIDER = "subq";
+  env.HEIMDALL_LANE_3_CREDENTIAL_REF = "SUBQ_API_KEY";
+  env.SUBQ_API_KEY = "fake-subq-key";
+
+  const subqCalls: Array<string | undefined> = [];
+  const fetchImpl: typeof fetch = (async (url: unknown, init?: RequestInit) => {
+    if (url === "https://api.subq.ai/v1/models") {
+      subqCalls.push((init?.headers as Record<string, string> | undefined)?.authorization);
+    }
+    return mockFetch()(url as string, init);
+  }) as typeof fetch;
+
+  const service = composeService({ env, fetchImpl, skipHttpListen: true, port: 0 });
+
+  assert.equal(service.pipelines.size, 3);
+  assert.ok(service.pipelines.has("subq@demo-work"));
+
+  service.store.recordStatus({
+    lane_id: "subq@demo-work",
+    status: "degraded",
+    reset_at: null,
+    reason: "seeded for test",
+    signal_source: "active_probe",
+    observed_at: "2026-08-13T15:00:00.000Z",
+  });
+
+  const subqSchedulerIndex = 2;
+  await service.inProcessSchedulers[subqSchedulerIndex].poll();
+
+  assert.ok(subqCalls.includes("Bearer fake-subq-key"), "the probe must hit SubQ with the lane's credential");
+  assert.equal(service.store.getCurrentStatus("subq@demo-work")?.status, "up");
+
+  service.stopAll();
+});
+
 test("unknown provider is skipped gracefully — no pipeline/scheduler crash for the whole service", () => {
   const env = testEnv();
   env.HEIMDALL_LANE_3_ID = "some-new-provider-lane";
