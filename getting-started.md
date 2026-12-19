@@ -16,7 +16,7 @@ nav_order: 2
 ## Prerequisites
 
 - **Node.js** >= 22.5.0 (Heimdall uses `node:sqlite`, which landed in 22.5.0)
-- A running [Multica](https://github.com/mdostal/pantheon-v2) workspace (optional: Heimdall reports lane status to it)
+- A running Multica workspace (optional: Heimdall reports lane status to it)
 - At least one LLM API credential (Claude, Codex, Gemini, Kimi, OpenRouter, or a local Ollama instance)
 
 ## Install

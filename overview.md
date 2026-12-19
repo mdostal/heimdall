@@ -5,7 +5,7 @@ nav_order: 1
 
 # Heimdall Docs
 
-**Heimdall** is the health-aware lane gateway and router for [Pantheon](https://github.com/mdostal/pantheon-v2). It watches every LLM/runtime *lane*, reports whether each one is `up`, `down`, `out_of_credit`, or `degraded`, and routes tasks to the best healthy lane via a pluggable strategy.
+**Heimdall** is the health-aware lane gateway and router for Pantheon. It watches every LLM/runtime *lane*, reports whether each one is `up`, `down`, `out_of_credit`, or `degraded`, and routes tasks to the best healthy lane via a pluggable strategy.
 
 ## Quick links
 
