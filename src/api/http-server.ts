@@ -97,6 +97,12 @@ const iconSetsRoot =
 /** PANT-829: request bodies above this are rejected with 413 instead of buffered. */
 export const MAX_REQUEST_BODY_BYTES = 1024 * 1024;
 
+/**
+ * How long a 413 waits for the rest of an oversized body to be discarded
+ * before it is sent anyway and the connection closed.
+ */
+const PAYLOAD_TOO_LARGE_DRAIN_MS = 2_000;
+
 type ReadJsonBodyResult = { ok: true; data: unknown } | { ok: false; error: "invalid_json" | "payload_too_large" };
 
 /**
@@ -154,9 +160,30 @@ function writeBodyError(
   body: Extract<ReadJsonBodyResult, { ok: false }>,
 ): void {
   if (body.error === "payload_too_large") {
-    // The client may still be uploading; close rather than keep the socket.
-    res.writeHead(413, { "content-type": "application/json", connection: "close" });
-    res.end(JSON.stringify({ error: "payload_too_large", max_bytes: MAX_REQUEST_BODY_BYTES }));
+    // The client may still be uploading. Answering and closing at once makes
+    // its next write fail (EPIPE / ECONNRESET) before it reads the 413, so
+    // discard the rest of the body first, for at most
+    // PAYLOAD_TOO_LARGE_DRAIN_MS, then answer and close the socket.
+    let sent = false;
+    let timer: NodeJS.Timeout | undefined;
+    const send = (): void => {
+      if (sent) return;
+      sent = true;
+      if (timer) clearTimeout(timer);
+      if (res.headersSent || res.writableEnded || res.destroyed) return;
+      res.writeHead(413, { "content-type": "application/json", connection: "close" });
+      res.end(JSON.stringify({ error: "payload_too_large", max_bytes: MAX_REQUEST_BODY_BYTES }));
+    };
+    const req = res.req;
+    if (!req || req.complete || req.destroyed) {
+      send();
+      return;
+    }
+    timer = setTimeout(send, PAYLOAD_TOO_LARGE_DRAIN_MS);
+    timer.unref();
+    req.once("end", send);
+    req.once("close", send);
+    req.resume();
     return;
   }
   res.writeHead(400, { "content-type": "application/json" });
