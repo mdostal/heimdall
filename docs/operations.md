@@ -106,7 +106,10 @@ Metrics exported:
 | `heimdall_scheduler_start_failures_total` | counter | `lane`, `scheduler` | A lane's scheduler (`in_process`) failed to start, or the lane's provider has no adapters. Any non-zero value means that lane is not being sensed as configured. |
 | `heimdall_rotation_events_total` | counter | `provider`, `kind` | Account rotation events (`capped`/`rotated`). |
 | `heimdall_model_substitutions_total` | counter | `provider` | Declared model substituted for a live, enabled alternative. |
-| `heimdall_routing_decisions_total` | counter | `result` | Scored-strategy routing decisions (`lane`/`no_route`). |
+| `heimdall_routing_decisions_total` | counter | `result` | Scored-strategy routing decisions (`lane`/`no_route`/`queue`). A ledger written before PANT-2956 recorded a level-gate queue as `no_route`. |
+| `heimdall_route_verdicts_total` | counter | `work_class`, `priority`, `verdict`, `tier_served` | `POST /route` decisions by verdict (`route`/`queue`/`downgrade`/`no_route`) and the level that served them. A field the decision didn't carry reads `none` (PANT-2956). |
+| `heimdall_premium_queue_wait_seconds` | histogram | `priority` | How long premium work waited (`queued_since` to dispatch) before a lane served it. Only decisions that sent `queued_since`. |
+| `heimdall_premium_starved_total` | counter | `priority` | Decisions that asked for premium and got a `queue` verdict. |
 | `heimdall_model_catalog_entries` | gauge | `provider`, `enabled` | Model catalog size. |
 
 **Passive route outcomes count as sensing cycles (decision, PANT-824 × heimdall#96).** A reported route outcome that decides a lane's status goes through `refresh()` just like a probe and can change status, so it is counted in `heimdall_probes_total` with `source="passive"`. Leaving it out would make status transitions appear with no matching sensing cycle. Filter with `source!="passive"` for provider-probe volume only. Passive and `unconfigured` cycles do no network I/O and resolve in microseconds, so they are **not** timed in `heimdall_probe_duration_seconds`; timing them would pull the histogram toward zero and hide real probe latency.
