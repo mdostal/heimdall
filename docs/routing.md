@@ -346,6 +346,63 @@ Every routed, queued or unroutable decision now records in the ledger (`routing_
 
 Counts always cover the whole window; `events` lists are newest first and capped at `event_limit` (200). Model families come from `complexity_routing.fable_model` / `opus_model`, else from the model name.
 
+### Work classes, priority overrides and tier fallback (policy 1.1, heimdall#135)
+
+Policy `version: "1.1"` adds the tier rule for each work class: which tier
+(`premium`, `standard`, `economy`) the work may run on, and what happens when
+nothing at its preferred tier is usable. It is additive: a `"1.0"` file loads
+exactly as before, and a `"1.0"` file that uses a 1.1 key is rejected rather
+than having it ignored. **Nothing in routing reads these sections yet**; route
+contract v2 (heimdall#136) does.
+
+```yaml
+version: "1.1"
+work_classes:
+  security: { task_type: build, tier_floor: premium, on_unavailable: queue }
+  docs:     { task_type: build, tier_floor: economy, tier_prefer: standard, free_form: true }
+priority_overrides:
+  p0: { tier_floor: premium, on_unavailable: queue }
+  p1: { tier_prefer: premium, on_unavailable: downgrade_after, max_wait: 30m, downgrade_to: standard }
+default_work_class: build
+tier_by_model: { claude-opus-5-5: premium, claude-sonnet-5-5: standard }
+premium_reserve: { headroom_fraction: 0.25, free_form_may_use_premium: true }
+premium_max_free_form_inflight: 1
+alert_after: 2h
+lane_weights: {}
+```
+
+| Key | Meaning |
+|---|---|
+| `work_classes.<name>.task_type` | required; `planning`, `build` or `review` |
+| `tier_floor` | lowest tier the class may run on; default `premium` |
+| `tier_prefer` | tier it would rather run on; default the floor |
+| `on_unavailable` | `queue` (default), `downgrade`, or `downgrade_after` (needs `max_wait`) |
+| `max_wait` | a duration: `90s`, `30m`, `4h`, `1d` |
+| `downgrade_to` | at or above the floor and below `tier_prefer` |
+| `free_form` | the class may be scored across every tier from its floor up |
+| `priority_overrides.<p0..p3>` | the same keys except `task_type`, applied on top of the class |
+| `default_work_class` | the class for a request with none, or an unlisted one |
+| `tier_by_model` | model id to tier, for lanes that declare none (heimdall#134) |
+| `premium_reserve`, `premium_max_free_form_inflight` | how much premium free-form work may take |
+| `alert_after` | how long a premium-pinned class may queue before `premium_starved` |
+| `lane_weights` | optional weight per lane id, for two lanes of one provider |
+
+The founder rule of 2026-11-08 (heimdall#132) is enforced by the loader and by
+`resolveClassPolicy`, not left to the file: a downgrade never goes below the
+floor, and with nothing usable at or above it the answer is `queue`.
+`build`, `review`, `release`, `code`, `architecture`, `security` and any
+`code_work: true` class have a premium floor the file can't lower.
+
+`resolveClassPolicy(policy, work_class, priority, tier_pin)`
+(`src/core/routing/class-policy.ts`) returns the effective `tier_floor`,
+`tier_prefer`, `on_unavailable`, `max_wait` (ms) and `downgrade_to`. A
+priority override replaces the keys it sets but only ever raises the floor
+and preferred tier. A tier pin raises both to the pinned tier and makes the
+rule `queue`. A downgrade target that no longer fits becomes `queue`.
+
+In 1.1 a class can still carry heimdall#142's `levels` list. Only the classes
+that do take part in level routing, so the tier rules alone never turn it on.
+
 ## Requesting a route
 
 ```bash
