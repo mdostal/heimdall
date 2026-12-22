@@ -54,6 +54,10 @@ export interface RouteSelectionContext {
     readonly cause: string;
     readonly preferred_available_at: string | null;
   }>;
+  /** PANT-2956 — true when the level gate or complexity routing left no
+   * candidate, so an empty result is a queue rather than a no_route. Only the
+   * scored strategy reads it, for its ledger row. */
+  readonly queued?: boolean;
 }
 
 export interface RouteSelectionDetail {

@@ -22,6 +22,12 @@ import {
   getActiveRoutingStrategyName,
   getRoutingStrategyNames,
   ROUTING_STRATEGY_SETTING_KEY,
+  listRoutingDecisions,
+  parseAttempt,
+  parsePriority,
+  parseQueuedSince,
+  parseRoutingDecisionQuery,
+  PRIORITIES,
 } from "../core/route-selector.js";
 import { COMPLEXITIES, parseComplexity } from "../core/routing/complexity.js";
 import {
@@ -1497,6 +1503,27 @@ export function createHttpServer(
       return;
     }
 
+    // PANT-2956 (heimdall#138): the per-decision ledger, newest first, paged.
+    if (req.method === "GET" && (req.url === "/routing-decisions" || req.url?.startsWith("/routing-decisions?"))) {
+      const url = new URL(req.url, "http://localhost");
+      const query = parseRoutingDecisionQuery(url.searchParams);
+      if (!query.ok) {
+        res.writeHead(400, { "content-type": "application/json" });
+        res.end(JSON.stringify({ error: query.error, message: query.message }));
+        return;
+      }
+      try {
+        const page = listRoutingDecisions(query.query);
+        res.writeHead(200, { "content-type": "application/json" });
+        res.end(JSON.stringify(page));
+      } catch (error) {
+        if (!(error instanceof RangeError)) throw error;
+        res.writeHead(400, { "content-type": "application/json" });
+        res.end(JSON.stringify({ error: "invalid_cursor", message: "cursor must be a next_cursor from a previous page" }));
+      }
+      return;
+    }
+
     if (req.method === "GET" && req.url === "/routing-strategy") {
       res.writeHead(200, { "content-type": "application/json" });
       res.end(
@@ -1834,7 +1861,17 @@ export function createHttpServer(
           writeBodyError(res, body);
           return;
         }
-        const data = body.data as { task_id?: unknown; task_type?: unknown; estimated_cost?: unknown; work_class?: unknown; complexity?: unknown; workspace?: unknown };
+        const data = body.data as {
+          task_id?: unknown;
+          task_type?: unknown;
+          estimated_cost?: unknown;
+          work_class?: unknown;
+          complexity?: unknown;
+          workspace?: unknown;
+          priority?: unknown;
+          queued_since?: unknown;
+          attempt?: unknown;
+        };
         const taskId = typeof data.task_id === "string" ? data.task_id : null;
         const taskType = parseTaskType(typeof data.task_type === "string" ? data.task_type : null);
         if (!taskId || !taskType) {
@@ -1859,7 +1896,28 @@ export function createHttpServer(
         }
         // PANT-2325: optional workspace label, recorded for the model-mix report.
         const workspace = typeof data.workspace === "string" ? data.workspace : undefined;
-        const result = getScoredRoute({ task_id: taskId, task_type: taskType, estimated_cost: estimatedCost, work_class: workClass, complexity, workspace }, registry, store);
+        // PANT-2956: optional priority, queued_since and attempt, recorded on the ledger row.
+        const priority = parsePriority(data.priority);
+        const queuedSince = parseQueuedSince(data.queued_since);
+        const attempt = parseAttempt(data.attempt);
+        if (priority === null || queuedSince === null || attempt === null) {
+          res.writeHead(400, { "content-type": "application/json" });
+          res.end(
+            JSON.stringify(
+              priority === null
+                ? { error: "invalid_priority", allowed_priorities: PRIORITIES }
+                : queuedSince === null
+                  ? { error: "invalid_queued_since", message: "queued_since must be an ISO 8601 timestamp" }
+                  : { error: "invalid_attempt", message: "attempt must be a positive integer" },
+            ),
+          );
+          return;
+        }
+        const result = getScoredRoute(
+          { task_id: taskId, task_type: taskType, estimated_cost: estimatedCost, work_class: workClass, complexity, workspace, priority, queued_since: queuedSince, attempt },
+          registry,
+          store,
+        );
         res.writeHead(200, { "content-type": "application/json" });
         res.end(JSON.stringify(result));
       });
