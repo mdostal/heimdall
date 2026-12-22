@@ -1,5 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import http from "node:http";
 import type { AddressInfo } from "node:net";
 import fs from "node:fs";
 import os from "node:os";
@@ -33,7 +34,7 @@ import type { Lane } from "../core/lane-registry.js";
 import type { ArgusEmitter } from "../core/telemetry/argus-client.js";
 import type { LaneAgentResolver } from "../core/actuation/lane-agent-resolver.js";
 import { useRouteLedgerPath, useRoutePolicyPath } from "../core/route-selector.js";
-import { useTestOperatorToken } from "../../test/helpers/operator-token.js";
+import { TEST_OPERATOR_TOKEN, useTestOperatorToken } from "../../test/helpers/operator-token.js";
 
 // PANT-2108: write routes need the operator token; these tests send a valid one.
 useTestOperatorToken();
@@ -3690,25 +3691,57 @@ test("PANT-829: a chunked body with no Content-Length is still capped at MAX_REQ
   const { port } = server.address() as AddressInfo;
 
   try {
-    const chunk = new TextEncoder().encode("x".repeat(64 * 1024));
-    let sent = 0;
-    const body = new ReadableStream<Uint8Array>({
-      pull(controller) {
-        if (sent > MAX_REQUEST_BODY_BYTES * 2) {
-          controller.close();
-          return;
+    // PANT-3081: drive the upload with node:http so the test controls the
+    // timing. Writing stops as soon as the response arrives, and if the server
+    // closes the socket mid-upload first, the client's EPIPE / ECONNRESET is
+    // the cap holding too, not a failure.
+    const chunk = Buffer.alloc(64 * 1024, "x");
+    const outcome = await new Promise<{ status: number } | { reset: string }>((resolve, reject) => {
+      let done = false;
+      const finish = (result: { status: number } | { reset: string }): void => {
+        if (done) return;
+        done = true;
+        resolve(result);
+      };
+      const req = http.request({
+        port,
+        path: "/theme",
+        method: "POST",
+        headers: { "content-type": "application/json", "x-pantheon-operator-token": TEST_OPERATOR_TOKEN },
+      });
+      req.on("response", (res) => {
+        res.resume();
+        finish({ status: res.statusCode ?? 0 });
+      });
+      req.on("error", (err: NodeJS.ErrnoException) => {
+        if (done) return;
+        if (err.code === "EPIPE" || err.code === "ECONNRESET") finish({ reset: err.code });
+        else reject(err);
+      });
+      void (async () => {
+        let sent = 0;
+        while (!done && !req.destroyed && sent <= MAX_REQUEST_BODY_BYTES * 2) {
+          sent += chunk.length;
+          if (!req.write(chunk)) {
+            await new Promise<void>((r) => {
+              const wake = (): void => {
+                req.off("drain", wake);
+                req.off("close", wake);
+                r();
+              };
+              req.on("drain", wake);
+              req.on("close", wake);
+            });
+          }
         }
-        sent += chunk.length;
-        controller.enqueue(chunk);
-      },
+        if (!done && !req.destroyed) req.end();
+      })();
     });
-    const res = await fetch(`http://localhost:${port}/theme`, {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body,
-      duplex: "half",
-    } as RequestInit);
-    assert.equal(res.status, 413);
+    if ("status" in outcome) assert.equal(outcome.status, 413);
+    else assert.match(outcome.reset, /^(EPIPE|ECONNRESET)$/);
+
+    const getRes = await fetch(`http://localhost:${port}/theme`);
+    assert.equal((await getRes.json()).active, "mission-control", "a rejected body must not be applied");
   } finally {
     server.close();
     server.closeAllConnections();

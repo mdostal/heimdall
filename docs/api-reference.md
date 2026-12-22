@@ -239,6 +239,7 @@ Heimdall only decides and reports; the guard and the dispatcher apply it. See [W
 | `GET` | `/available-route` | Get a route without recording a decision. |
 | `POST` | `/route` | Get a route and record the decision for outcome feedback. |
 | `POST` | `/route/:decisionId/outcome` | Report the outcome of a decision. |
+| `GET` | `/routing-decisions` | Recorded decisions with their tier summary, newest first, paged (PANT-2956). |
 | `GET` | `/routing-strategy` | Get current strategy and available options. |
 | `POST` | `/routing-strategy` | Change the active strategy. |
 | `GET` | `/routing-policy` | Get the routing policy (health state eligibility). |
@@ -271,6 +272,31 @@ Optional `complexity` (`standard` default, or `complex`) feeds complexity routin
 see `docs/routing.md#complexity-routing-fable-and-opus-pant-2324`). The answer then also carries
 `complexity`, `preferred_model`, `model_swap` (why Fable was passed over) and `model_selection`.
 An unknown value is `400 { "error": "invalid_complexity", "allowed_complexities": [...] }`.
+
+Optional `priority` (`p0`..`p3`), `queued_since` (ISO 8601, when the caller started waiting
+to dispatch this work) and `attempt` (a positive integer) are recorded on the decision's ledger
+row (PANT-2956); `wait_ms` is the time from `queued_since` to the decision. Routing doesn't act
+on them yet (heimdall#136). A bad value is `400` with `invalid_priority`, `invalid_queued_since`
+or `invalid_attempt`.
+
+#### `GET /routing-decisions` query params
+
+| Param | Required | Description |
+|---|---|---|
+| `work_class` | No | Only decisions judged under this work class. |
+| `priority` | No | `p0` \| `p1` \| `p2` \| `p3`. |
+| `since` | No | ISO 8601; only decisions recorded at or after it. |
+| `limit` | No | 1-500, default 50. |
+| `cursor` | No | `next_cursor` from the previous page. |
+
+The answer is `{ "decisions": [...], "next_cursor": "..." | null }`. Each decision carries
+`decision_id`, `recorded_at`, `task_type`, `result` (`lane`/`no_route`/`queue`), `verdict`,
+`chosen_lane`, `model`, `work_class`, `priority`, `tier_pin`, `tier_requested` (the best level
+the work class allows), `tier_served`, `downgrade_reason`, `queued_since`, `wait_ms`, `attempt`,
+`candidate_lanes_sent`, `candidate_lanes_after_tier`, `policy_version` and `policy_hash`.
+Decisions recorded before a field existed read back with it `null`; `tier_pin`,
+`candidate_lanes_sent` and `downgrade_reason` stay `null` until the route contract carries them
+(heimdall#136). Only the summarized request is stored, with sensitive keys removed.
 
 #### `POST /route/:id/outcome` request body
 
