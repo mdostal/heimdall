@@ -5,6 +5,14 @@ import { parseDocument } from "yaml";
 import { TASK_TYPES, type TaskType } from "../task-type.js";
 import { LevelConfigError, validateLevelPolicy, type LevelPolicy } from "./levels.js";
 import { ComplexityConfigError, validateComplexityPolicy, type ComplexityRoutingPolicy } from "./complexity.js";
+import {
+  CLASS_POLICY_KEYS,
+  ClassPolicyConfigError,
+  WORK_CLASS_TIER_KEYS,
+  levelWorkClasses,
+  validateClassPolicy,
+  type ClassPolicy,
+} from "./class-policy.js";
 
 // HEIMDALL_REPO_ROOT (introduced for the docs viewer, see http-server.ts's
 // docsRepoRoot) takes precedence over cwd for the same reason here: the
@@ -43,6 +51,9 @@ export function resolveDefaultPolicyPath(
 
 export const DEFAULT_POLICY_PATH = resolveDefaultPolicyPath();
 export const POLICY_SCHEMA_VERSION = "1.0";
+/** heimdall#135: additive. A "1.0" file loads exactly as before; "1.1" adds the class_policy sections. */
+export const POLICY_SCHEMA_VERSIONS = ["1.0", "1.1"] as const;
+export type PolicySchemaVersion = (typeof POLICY_SCHEMA_VERSIONS)[number];
 export const COST_PREFERENCES = ["quality", "balanced", "economy"] as const;
 
 export type CostPreference = (typeof COST_PREFERENCES)[number];
@@ -57,7 +68,7 @@ export interface PolicyExperiments {
 }
 
 export interface Policy {
-  version: typeof POLICY_SCHEMA_VERSION;
+  version: PolicySchemaVersion;
   task_type_weights: Record<TaskType, Record<string, number>>;
   headroom_floor: number;
   cost_preference: CostPreference;
@@ -90,6 +101,13 @@ export interface Policy {
    * the optional `complexity_routing` section. null when absent: off.
    */
   complexity_routing: ComplexityRoutingPolicy | null;
+  /**
+   * heimdall#135: work classes, priority overrides and tier fallback rules
+   * (class-policy.ts). Present only on a "1.1" policy, so a "1.0" policy
+   * loads, and serializes on GET /routing-policy, exactly as before. Nothing
+   * in routing reads it yet.
+   */
+  class_policy?: ClassPolicy;
 }
 
 export interface MaxUsagePolicy {
@@ -129,9 +147,16 @@ export class PolicyValidationError extends Error {
 function validatePolicy(value: unknown): Policy {
   const policy = requireRecord(value, "policy");
   const version = requireString(policy, "version");
-  if (version !== POLICY_SCHEMA_VERSION) {
-    throw new PolicyValidationError(`Invalid field "version": expected "${POLICY_SCHEMA_VERSION}"`);
+  if (!isPolicySchemaVersion(version)) {
+    throw new PolicyValidationError(`Invalid field "version": expected one of ${POLICY_SCHEMA_VERSIONS.map((v) => `"${v}"`).join(", ")}`);
   }
+  if (version === "1.0") rejectV11Fields(policy);
+
+  const classPolicy = version === "1.1" ? validateClassPolicySections(policy) : undefined;
+  // In 1.1 a work class carries its tier rule and, optionally, heimdall#142's
+  // `levels`. The level policy sees only the classes that carry `levels`, so
+  // tier rules alone never turn level routing on.
+  const levelClasses = version === "1.1" ? levelWorkClasses(policy.work_classes) : policy.work_classes;
 
   return {
     version,
@@ -140,11 +165,43 @@ function validatePolicy(value: unknown): Policy {
     cost_preference: validateCostPreference(requireString(policy, "cost_preference")),
     experiments: validateExperiments(requireRecord(policy.experiments, "experiments")),
     excluded_lanes: validateExcludedLanes(policy.excluded_lanes),
-    levels: validateLevels(policy.levels, policy.work_classes),
+    levels: validateLevels(policy.levels, levelClasses),
     model_swap: validateModelSwap(policy.model_swap),
     max_usage: validateMaxUsage(policy.max_usage),
     complexity_routing: validateComplexityRouting(policy.complexity_routing),
+    ...(classPolicy ? { class_policy: classPolicy } : {}),
   };
+}
+
+function isPolicySchemaVersion(value: string): value is PolicySchemaVersion {
+  return (POLICY_SCHEMA_VERSIONS as readonly string[]).includes(value);
+}
+
+// A 1.0 file that uses a 1.1 key would otherwise have it silently ignored.
+function rejectV11Fields(policy: Record<string, unknown>): void {
+  for (const key of CLASS_POLICY_KEYS) {
+    if (policy[key] !== undefined) {
+      throw new PolicyValidationError(`Invalid field "${key}": requires version "1.1"`);
+    }
+  }
+  if (!isRecord(policy.work_classes)) return;
+  for (const [name, raw] of Object.entries(policy.work_classes)) {
+    if (!isRecord(raw)) continue;
+    for (const key of WORK_CLASS_TIER_KEYS) {
+      if (raw[key] !== undefined) {
+        throw new PolicyValidationError(`Invalid field "work_classes.${name}.${key}": requires version "1.1"`);
+      }
+    }
+  }
+}
+
+function validateClassPolicySections(policy: Record<string, unknown>): ClassPolicy {
+  try {
+    return validateClassPolicy(policy);
+  } catch (error) {
+    if (error instanceof ClassPolicyConfigError) throw new PolicyValidationError(error.message);
+    throw error;
+  }
 }
 
 function validateComplexityRouting(value: unknown): ComplexityRoutingPolicy | null {
