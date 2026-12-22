@@ -1041,7 +1041,7 @@ test("hdl-da-03: GET /routing-policy returns the real config/routing-policy.yaml
     const res = await fetch(`http://localhost:${port}/routing-policy`);
     assert.equal(res.status, 200);
     const body = await res.json();
-    assert.equal(body.version, "1.0");
+    assert.equal(body.version, "1.1");
     assert.ok(body.task_type_weights.planning, "expected the real policy's planning task-type weights");
     assert.equal(typeof body.headroom_floor, "number");
     assert.ok(["quality", "balanced", "economy"].includes(body.cost_preference));
