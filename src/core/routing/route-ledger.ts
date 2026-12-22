@@ -6,7 +6,7 @@ CREATE TABLE IF NOT EXISTS routing_decisions (
   decision_id TEXT PRIMARY KEY,
   request_summary TEXT NOT NULL,
   candidate_scores TEXT NOT NULL,
-  result TEXT NOT NULL CHECK (result IN ('lane','no_route')),
+  result TEXT NOT NULL CHECK (result IN ('lane','no_route','queue')),
   chosen_lane TEXT,
   policy_version TEXT NOT NULL,
   heuristic TEXT NOT NULL,
@@ -50,6 +50,22 @@ const MODEL_SELECTION_COLUMNS = [
   "workspace",
 ] as const;
 
+// PANT-2956 (heimdall#138): the tier summary of a decision, added the same
+// way. All nullable, so a row recorded before them reads back with nulls.
+const TIER_SUMMARY_COLUMNS = [
+  ["priority", "TEXT"],
+  ["tier_pin", "TEXT"],
+  ["tier_requested", "TEXT"],
+  ["tier_served", "TEXT"],
+  ["downgrade_reason", "TEXT"],
+  ["queued_since", "TEXT"],
+  ["wait_ms", "INTEGER"],
+  ["attempt", "INTEGER"],
+  ["candidate_lanes_sent", "TEXT"],
+  ["candidate_lanes_after_tier", "TEXT"],
+  ["policy_hash", "TEXT"],
+] as const;
+
 export type JsonPrimitive = string | number | boolean | null;
 export type JsonValue = JsonPrimitive | JsonValue[] | { [key: string]: JsonValue };
 type JsonObject = { [key: string]: JsonValue };
@@ -72,7 +88,8 @@ export interface CandidateScore {
   components?: Record<string, JsonPrimitive>;
 }
 
-export type RouteDecisionResult = "lane" | "no_route";
+/** PANT-2956: "queue" when the level gate left no lane (older ledgers recorded that as no_route). */
+export type RouteDecisionResult = "lane" | "no_route" | "queue";
 
 export interface RecordRouteDecisionInput {
   decisionId: string;
@@ -83,6 +100,8 @@ export interface RecordRouteDecisionInput {
   policyVersion: string;
   heuristic: string;
   experimentArm?: string | null;
+  /** PANT-2956: a short hash of the routing policy the decision was scored under. */
+  policyHash?: string | null;
   recordedAt?: string;
 }
 
@@ -106,6 +125,89 @@ export interface RouteDecisionEntry {
   recordedAt: string;
   outcome: RouteOutcomeEntry | null;
 }
+
+/**
+ * PANT-2956 (heimdall#138): what the caller asked for and which tier served
+ * it, written onto the decision's row after the route is resolved. Every
+ * field is optional; an omitted one is stored as null.
+ */
+export interface RouteTierSummaryInput {
+  decisionId: string;
+  priority?: string | null;
+  tier_pin?: string | null;
+  /** The best level the work class allows (premium > standard > economy); null with no level config. */
+  tier_requested?: string | null;
+  /** The level of the lane that served the decision; null with no lane. */
+  tier_served?: string | null;
+  downgrade_reason?: string | null;
+  /** ISO time the caller started waiting for this work to dispatch. */
+  queued_since?: string | null;
+  /** recorded_at - queued_since in ms; null when queued_since wasn't sent. */
+  wait_ms?: number | null;
+  attempt?: number | null;
+  candidate_lanes_sent?: readonly string[] | null;
+  candidate_lanes_after_tier?: readonly string[] | null;
+}
+
+/** PANT-2956: one row of GET /routing-decisions. */
+export interface RoutingDecisionRecord {
+  decision_id: string;
+  recorded_at: string;
+  task_type: string | null;
+  result: RouteDecisionResult;
+  verdict: string | null;
+  chosen_lane: string | null;
+  work_class: string | null;
+  priority: string | null;
+  tier_pin: string | null;
+  tier_requested: string | null;
+  tier_served: string | null;
+  downgrade_reason: string | null;
+  queued_since: string | null;
+  wait_ms: number | null;
+  attempt: number | null;
+  candidate_lanes_sent: string[] | null;
+  candidate_lanes_after_tier: string[] | null;
+  model: string | null;
+  policy_version: string;
+  policy_hash: string | null;
+}
+
+export interface RoutingDecisionQuery {
+  work_class?: string;
+  priority?: string;
+  /** Inclusive lower bound on recorded_at (ISO). */
+  since?: string;
+  limit: number;
+  /** An opaque cursor from a previous page's next_cursor. */
+  cursor?: string | null;
+}
+
+export interface RoutingDecisionPage {
+  decisions: RoutingDecisionRecord[];
+  /** Pass back as `cursor` for the next (older) page; null on the last page. */
+  next_cursor: string | null;
+}
+
+/** PANT-2956: decision counts for heimdall_route_verdicts_total. Nulls are reported as "none". */
+export interface RouteVerdictCount {
+  work_class: string;
+  priority: string;
+  verdict: string;
+  tier_served: string;
+  count: number;
+}
+
+export interface PremiumWaitHistogram {
+  priority: string;
+  /** Cumulative counts per upper bound in seconds. */
+  buckets: Array<{ le: number; count: number }>;
+  sum: number;
+  count: number;
+}
+
+/** Upper bounds (seconds) for heimdall_premium_queue_wait_seconds. */
+export const PREMIUM_WAIT_BUCKETS_SECONDS: readonly number[] = [1, 10, 60, 300, 900, 1800, 3600, 7200, 14400, 43200, 86400];
 
 /**
  * PANT-2325: what a decision dispatched and why, written onto its ledger row
@@ -303,6 +405,50 @@ export class RouteLedger {
     for (const column of MODEL_SELECTION_COLUMNS) {
       if (!existing.has(column)) this.db.exec(`ALTER TABLE routing_decisions ADD COLUMN ${column} TEXT`);
     }
+    for (const [column, type] of TIER_SUMMARY_COLUMNS) {
+      if (!existing.has(column)) this.db.exec(`ALTER TABLE routing_decisions ADD COLUMN ${column} ${type}`);
+    }
+    this.migrateResultCheck();
+  }
+
+  /**
+   * PANT-2956: a ledger created before "queue" has `CHECK (result IN
+   * ('lane','no_route'))`. SQLite can't alter a CHECK, so the table is
+   * rebuilt from its own stored definition with the wider CHECK, rows copied
+   * as they are. Foreign keys are off for the swap, or dropping the old table
+   * would cascade-delete every routing_outcomes row.
+   */
+  private migrateResultCheck(): void {
+    const oldCheck = "('lane','no_route')";
+    const tableSql = () =>
+      (this.db.prepare(`SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'routing_decisions'`).get() as { sql: string } | undefined)?.sql ?? "";
+    if (!tableSql().includes(oldCheck)) return;
+
+    const foreignKeys = (this.db.prepare(`PRAGMA foreign_keys`).get() as { foreign_keys: number }).foreign_keys;
+    this.db.exec(`PRAGMA foreign_keys = OFF`);
+    try {
+      this.db.exec(`BEGIN IMMEDIATE`);
+      try {
+        // Another process sharing the file may have migrated it meanwhile.
+        const sql = tableSql();
+        if (sql.includes(oldCheck)) {
+          const rebuilt = sql
+            .replace(oldCheck, "('lane','no_route','queue')")
+            .replace(/^CREATE TABLE\s+(?:"routing_decisions"|routing_decisions)/, "CREATE TABLE routing_decisions_pant2956");
+          this.db.exec(rebuilt);
+          this.db.exec(`INSERT INTO routing_decisions_pant2956 SELECT * FROM routing_decisions`);
+          this.db.exec(`DROP TABLE routing_decisions`);
+          this.db.exec(`ALTER TABLE routing_decisions_pant2956 RENAME TO routing_decisions`);
+          this.db.exec(`CREATE INDEX IF NOT EXISTS idx_routing_decisions_recorded_at ON routing_decisions(recorded_at DESC)`);
+        }
+        this.db.exec(`COMMIT`);
+      } catch (error) {
+        this.db.exec(`ROLLBACK`);
+        throw error;
+      }
+    } finally {
+      if (foreignKeys) this.db.exec(`PRAGMA foreign_keys = ON`);
+    }
   }
 
   /** PANT-2325: annotates a recorded decision with what it dispatched and why. False for an unknown decision id. */
@@ -348,8 +494,8 @@ export class RouteLedger {
       .prepare(
         `INSERT INTO routing_decisions
            (decision_id, request_summary, candidate_scores, result, chosen_lane,
-            policy_version, heuristic, experiment_arm, recorded_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+            policy_version, heuristic, experiment_arm, recorded_at, policy_hash)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       )
       .run(
         decision.decisionId,
@@ -361,7 +507,137 @@ export class RouteLedger {
         decision.heuristic,
         decision.experimentArm ?? null,
         recordedAt,
+        decision.policyHash ?? null,
       );
+  }
+
+  /** PANT-2956: writes a decision's tier summary onto its row. False for an unknown decision id. */
+  recordTierSummary(input: RouteTierSummaryInput): boolean {
+    const result = this.db
+      .prepare(
+        `UPDATE routing_decisions
+            SET priority = ?, tier_pin = ?, tier_requested = ?, tier_served = ?, downgrade_reason = ?,
+                queued_since = ?, wait_ms = ?, attempt = ?, candidate_lanes_sent = ?, candidate_lanes_after_tier = ?
+          WHERE decision_id = ?`,
+      )
+      .run(
+        input.priority ?? null,
+        input.tier_pin ?? null,
+        input.tier_requested ?? null,
+        input.tier_served ?? null,
+        input.downgrade_reason ?? null,
+        input.queued_since ?? null,
+        input.wait_ms ?? null,
+        input.attempt ?? null,
+        input.candidate_lanes_sent ? stringifyJson(input.candidate_lanes_sent) : null,
+        input.candidate_lanes_after_tier ? stringifyJson(input.candidate_lanes_after_tier) : null,
+        input.decisionId,
+      );
+    return Number(result.changes) > 0;
+  }
+
+  /**
+   * PANT-2956: decisions newest first, filtered by work class, priority and
+   * a recorded_at lower bound, paged by an opaque (recorded_at, decision_id)
+   * cursor. Only the summarized request and tier fields are returned.
+   */
+  listRoutingDecisions(query: RoutingDecisionQuery): RoutingDecisionPage {
+    const where: string[] = [];
+    const params: Array<string | number> = [];
+    if (query.work_class !== undefined) {
+      where.push("work_class = ?");
+      params.push(query.work_class);
+    }
+    if (query.priority !== undefined) {
+      where.push("priority = ?");
+      params.push(query.priority);
+    }
+    if (query.since !== undefined) {
+      where.push("recorded_at >= ?");
+      params.push(query.since);
+    }
+    if (query.cursor) {
+      const after = decodeDecisionCursor(query.cursor);
+      if (!after) throw new RangeError("invalid cursor");
+      where.push("(recorded_at < ? OR (recorded_at = ? AND decision_id < ?))");
+      params.push(after.recorded_at, after.recorded_at, after.decision_id);
+    }
+    const rows = this.db
+      .prepare(
+        `SELECT decision_id, recorded_at, request_summary, result, verdict, chosen_lane, work_class, priority,
+                tier_pin, tier_requested, tier_served, downgrade_reason, queued_since, wait_ms, attempt,
+                candidate_lanes_sent, candidate_lanes_after_tier, model, policy_version, policy_hash
+           FROM routing_decisions
+          ${where.length > 0 ? `WHERE ${where.join(" AND ")}` : ""}
+          ORDER BY recorded_at DESC, decision_id DESC
+          LIMIT ?`,
+      )
+      .all(...params, query.limit + 1) as unknown as RoutingDecisionRow[];
+    const page = rows.slice(0, query.limit).map(routingDecisionRecordFromRow);
+    const last = page.at(-1);
+    return {
+      decisions: page,
+      next_cursor: rows.length > query.limit && last ? encodeDecisionCursor(last) : null,
+    };
+  }
+
+  /** PANT-2956: decision counts by work class, priority, verdict and tier served, for heimdall_route_verdicts_total. */
+  getVerdictCounts(): RouteVerdictCount[] {
+    // A row recorded before the verdict column has only `result`; lane maps to route.
+    return this.db
+      .prepare(
+        `SELECT COALESCE(work_class, 'none') AS work_class,
+                COALESCE(priority, 'none') AS priority,
+                COALESCE(verdict, CASE result WHEN 'lane' THEN 'route' ELSE result END) AS verdict,
+                COALESCE(tier_served, 'none') AS tier_served,
+                COUNT(*) AS count
+           FROM routing_decisions
+          GROUP BY 1, 2, 3, 4
+          ORDER BY 1, 2, 3, 4`,
+      )
+      .all() as unknown as RouteVerdictCount[];
+  }
+
+  /**
+   * PANT-2956: how long premium work waited before it was served, by
+   * priority. Counts decisions that requested premium, were routed, and
+   * carried a queued_since (so wait_ms is known).
+   */
+  getPremiumWaitHistograms(bucketsSeconds: readonly number[] = PREMIUM_WAIT_BUCKETS_SECONDS): PremiumWaitHistogram[] {
+    const rows = this.db
+      .prepare(
+        `SELECT COALESCE(priority, 'none') AS priority, wait_ms
+           FROM routing_decisions
+          WHERE tier_requested = 'premium' AND verdict IN ('route', 'downgrade') AND wait_ms IS NOT NULL`,
+      )
+      .all() as unknown as Array<{ priority: string; wait_ms: number }>;
+    const byPriority = new Map<string, number[]>();
+    for (const row of rows) {
+      const waits = byPriority.get(row.priority) ?? [];
+      waits.push(Math.max(0, row.wait_ms) / 1000);
+      byPriority.set(row.priority, waits);
+    }
+    return [...byPriority.entries()]
+      .sort(([a], [b]) => a.localeCompare(b))
+      .map(([priority, waits]) => ({
+        priority,
+        buckets: bucketsSeconds.map((le) => ({ le, count: waits.filter((wait) => wait <= le).length })),
+        sum: waits.reduce((total, wait) => total + wait, 0),
+        count: waits.length,
+      }));
+  }
+
+  /** PANT-2956: decisions that wanted premium and got a queue verdict, by priority (heimdall_premium_starved_total). */
+  getPremiumStarvedCounts(): Array<{ priority: string; count: number }> {
+    return this.db
+      .prepare(
+        `SELECT COALESCE(priority, 'none') AS priority, COUNT(*) AS count
+           FROM routing_decisions
+          WHERE tier_requested = 'premium' AND COALESCE(verdict, result) = 'queue'
+          GROUP BY 1
+          ORDER BY 1`,
+      )
+      .all() as unknown as Array<{ priority: string; count: number }>;
   }
 
   reportOutcome(outcome: ReportRouteOutcomeInput): boolean {
@@ -411,7 +687,7 @@ export class RouteLedger {
     return rows.map(decisionEntryFromRow);
   }
 
-  /** hdl-ot-03: grouped decision counts by result ("lane" | "no_route") — used by GET /metrics. */
+  /** hdl-ot-03: grouped decision counts by result ("lane" | "no_route" | "queue") — used by GET /metrics. */
   getDecisionCounts(): Array<{ result: RouteDecisionResult; count: number }> {
     const rows = this.db
       .prepare(`SELECT result, COUNT(*) as count FROM routing_decisions GROUP BY result`)
@@ -467,6 +743,71 @@ export class RouteLedger {
   close(): void {
     if (this.ownsDatabase) this.db.close();
   }
+}
+
+interface RoutingDecisionRow {
+  decision_id: string;
+  recorded_at: string;
+  request_summary: string;
+  result: RouteDecisionResult;
+  verdict: string | null;
+  chosen_lane: string | null;
+  work_class: string | null;
+  priority: string | null;
+  tier_pin: string | null;
+  tier_requested: string | null;
+  tier_served: string | null;
+  downgrade_reason: string | null;
+  queued_since: string | null;
+  wait_ms: number | null;
+  attempt: number | null;
+  candidate_lanes_sent: string | null;
+  candidate_lanes_after_tier: string | null;
+  model: string | null;
+  policy_version: string;
+  policy_hash: string | null;
+}
+
+function routingDecisionRecordFromRow(row: RoutingDecisionRow): RoutingDecisionRecord {
+  const summary = parseJson(row.request_summary) as JsonObject;
+  return {
+    decision_id: row.decision_id,
+    recorded_at: row.recorded_at,
+    task_type: typeof summary.task_type === "string" ? summary.task_type : null,
+    result: row.result,
+    verdict: row.verdict,
+    chosen_lane: row.chosen_lane,
+    work_class: row.work_class,
+    priority: row.priority,
+    tier_pin: row.tier_pin,
+    tier_requested: row.tier_requested,
+    tier_served: row.tier_served,
+    downgrade_reason: row.downgrade_reason,
+    queued_since: row.queued_since,
+    wait_ms: row.wait_ms === null ? null : Number(row.wait_ms),
+    attempt: row.attempt === null ? null : Number(row.attempt),
+    candidate_lanes_sent: row.candidate_lanes_sent === null ? null : (parseJson(row.candidate_lanes_sent) as string[]),
+    candidate_lanes_after_tier: row.candidate_lanes_after_tier === null ? null : (parseJson(row.candidate_lanes_after_tier) as string[]),
+    model: row.model,
+    policy_version: row.policy_version,
+    policy_hash: row.policy_hash,
+  };
+}
+
+function encodeDecisionCursor(record: Pick<RoutingDecisionRecord, "recorded_at" | "decision_id">): string {
+  return Buffer.from(JSON.stringify([record.recorded_at, record.decision_id])).toString("base64url");
+}
+
+function decodeDecisionCursor(cursor: string): { recorded_at: string; decision_id: string } | null {
+  try {
+    const parsed = JSON.parse(Buffer.from(cursor, "base64url").toString("utf8")) as unknown;
+    if (Array.isArray(parsed) && parsed.length === 2 && typeof parsed[0] === "string" && typeof parsed[1] === "string") {
+      return { recorded_at: parsed[0], decision_id: parsed[1] };
+    }
+  } catch {
+    // fall through
+  }
+  return null;
 }
 
 function sanitizeRequestSummary(summary: RouteRequestSummary): JsonObject {
