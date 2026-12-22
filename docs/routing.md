@@ -357,7 +357,7 @@ contract v2 (heimdall#136) does.
 
 ```yaml
 version: "1.1"
-work_classes:
+work_class_tiers:
   security: { task_type: build, tier_floor: premium, on_unavailable: queue }
   docs:     { task_type: build, tier_floor: economy, tier_prefer: standard, free_form: true }
 priority_overrides:
@@ -373,7 +373,7 @@ lane_weights: {}
 
 | Key | Meaning |
 |---|---|
-| `work_classes.<name>.task_type` | required; `planning`, `build` or `review` |
+| `work_class_tiers.<name>.task_type` | required; `planning`, `build` or `review` |
 | `tier_floor` | lowest tier the class may run on; default `premium` |
 | `tier_prefer` | tier it would rather run on; default the floor |
 | `on_unavailable` | `queue` (default), `downgrade`, or `downgrade_after` (needs `max_wait`) |
@@ -400,8 +400,13 @@ priority override replaces the keys it sets but only ever raises the floor
 and preferred tier. A tier pin raises both to the pinned tier and makes the
 rule `queue`. A downgrade target that no longer fits becomes `queue`.
 
-In 1.1 a class can still carry heimdall#142's `levels` list. Only the classes
-that do take part in level routing, so the tier rules alone never turn it on.
+The tier rules live in their own `work_class_tiers` section, keyed by work
+class name like heimdall#142's `work_classes` (the levels each class may run
+on), which is unchanged. The two can name the same class. A class marked
+`code_work: true` in `work_classes` keeps the premium floor in
+`work_class_tiers` too. A tier rule key put under `work_classes` is rejected
+with a message naming `work_class_tiers`, and the tier rules alone never turn
+level routing on.
 
 ## Requesting a route
 

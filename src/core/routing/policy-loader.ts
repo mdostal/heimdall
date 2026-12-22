@@ -8,8 +8,6 @@ import { ComplexityConfigError, validateComplexityPolicy, type ComplexityRouting
 import {
   CLASS_POLICY_KEYS,
   ClassPolicyConfigError,
-  WORK_CLASS_TIER_KEYS,
-  levelWorkClasses,
   validateClassPolicy,
   type ClassPolicy,
 } from "./class-policy.js";
@@ -151,12 +149,9 @@ function validatePolicy(value: unknown): Policy {
     throw new PolicyValidationError(`Invalid field "version": expected one of ${POLICY_SCHEMA_VERSIONS.map((v) => `"${v}"`).join(", ")}`);
   }
   if (version === "1.0") rejectV11Fields(policy);
+  else rejectTierRulesInWorkClasses(policy);
 
   const classPolicy = version === "1.1" ? validateClassPolicySections(policy) : undefined;
-  // In 1.1 a work class carries its tier rule and, optionally, heimdall#142's
-  // `levels`. The level policy sees only the classes that carry `levels`, so
-  // tier rules alone never turn level routing on.
-  const levelClasses = version === "1.1" ? levelWorkClasses(policy.work_classes) : policy.work_classes;
 
   return {
     version,
@@ -165,7 +160,7 @@ function validatePolicy(value: unknown): Policy {
     cost_preference: validateCostPreference(requireString(policy, "cost_preference")),
     experiments: validateExperiments(requireRecord(policy.experiments, "experiments")),
     excluded_lanes: validateExcludedLanes(policy.excluded_lanes),
-    levels: validateLevels(policy.levels, levelClasses),
+    levels: validateLevels(policy.levels, policy.work_classes),
     model_swap: validateModelSwap(policy.model_swap),
     max_usage: validateMaxUsage(policy.max_usage),
     complexity_routing: validateComplexityRouting(policy.complexity_routing),
@@ -184,13 +179,21 @@ function rejectV11Fields(policy: Record<string, unknown>): void {
       throw new PolicyValidationError(`Invalid field "${key}": requires version "1.1"`);
     }
   }
+}
+
+// work_classes is heimdall#142's levels section; a tier rule put there would
+// otherwise fail with a levels error that doesn't say where it belongs.
+const TIER_RULE_KEYS = ["task_type", "tier_floor", "tier_prefer", "on_unavailable", "max_wait", "downgrade_to", "free_form"];
+
+function rejectTierRulesInWorkClasses(policy: Record<string, unknown>): void {
   if (!isRecord(policy.work_classes)) return;
   for (const [name, raw] of Object.entries(policy.work_classes)) {
     if (!isRecord(raw)) continue;
-    for (const key of WORK_CLASS_TIER_KEYS) {
-      if (raw[key] !== undefined) {
-        throw new PolicyValidationError(`Invalid field "work_classes.${name}.${key}": requires version "1.1"`);
-      }
+    const key = TIER_RULE_KEYS.find((k) => raw[k] !== undefined);
+    if (key) {
+      throw new PolicyValidationError(
+        `Invalid field "work_classes.${name}.${key}": tier rules go under work_class_tiers.${name}; work_classes holds levels`,
+      );
     }
   }
 }

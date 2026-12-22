@@ -78,14 +78,17 @@ experiments:
 #     claude-sonnet-5-5: standard
 #     claude-haiku-5-5: economy
 #   lanes: {}
-#
-# and give each class below that should route by level a `levels` list, e.g.
-# `levels: [premium]` under build, review and release, plus
-#   code:     { task_type: build, levels: [premium] }
-#   planning: { task_type: planning, levels: [premium] }
-# A class without `levels` doesn't take part in level routing. Since policy
-# 1.1 (heimdall#135) work_classes also carries each class's tier rule; the
-# tier rule keys alone never turn level routing on.
+# work_classes:
+#   build:
+#     levels: [premium]
+#   review:
+#     levels: [premium]
+#   release:
+#     levels: [premium]
+#   code:
+#     levels: [premium]
+#   planning:
+#     levels: [premium]
 #
 # model_swap (heimdall#142 slice 4): with levels configured, a lane whose
 # preferred model hits its own limit (or is turned off) routes the next model
@@ -148,7 +151,8 @@ complexity_routing:
 # (premium | standard | economy) the work may run on. Nothing in routing reads
 # them yet: route contract v2 (heimdall#136) does.
 #
-# Per work class:
+# Per work class, under work_class_tiers (work_classes above stays heimdall#142's
+# levels; both are keyed by the same work class names):
 #   task_type       planning | build | review, the coarse type old clients send
 #   tier_floor      lowest tier the work may ever run on (default premium)
 #   tier_prefer     tier it would rather run on (default: the floor)
@@ -156,14 +160,15 @@ complexity_routing:
 #   max_wait        how long downgrade_after waits first, e.g. 30m
 #   downgrade_to    tier to fall back to: at or above the floor, below tier_prefer
 #   free_form       scored freely across every tier from the floor up
+#   code_work       true holds the class to the premium floor
 #
 # Founder rule (heimdall#132, 2026-11-08), enforced by the loader: a
 # downgrade never goes below the floor; with nothing usable at or above it
 # the answer is queue. build, review, release, code, architecture, security,
-# and any class marked `code_work: true`, have a premium floor that this file
+# and any class marked `code_work: true` (here or in work_classes), have a premium floor that this file
 # can't lower. That is why review and build sit on premium here rather than
 # "review prefers premium, build free-form" from the original design comment.
-work_classes:
+work_class_tiers:
   release:      { task_type: build, tier_floor: premium, on_unavailable: queue }
   security:     { task_type: build, tier_floor: premium, on_unavailable: queue }
   architecture: { task_type: planning, tier_floor: premium, on_unavailable: queue }

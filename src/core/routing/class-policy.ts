@@ -9,6 +9,11 @@
 //
 // Nothing in routing reads this yet; the route contract v2 story does.
 //
+// The per-class rules live under `work_class_tiers`, not inside heimdall#142's
+// `work_classes` (the levels each class may run on). Both are keyed by work
+// class name. Keeping them apart leaves `work_classes` exactly as it was, so
+// a policy's tier rules can never turn level routing on.
+//
 // The founder decision of 2026-11-08 on heimdall#132 is binding here and is
 // enforced by validation and by resolveClassPolicy, not left to the config:
 //   - a downgrade never goes below the work class's floor; when no tier is
@@ -69,7 +74,7 @@ export const DEFAULT_PREMIUM_RESERVE: PremiumReservePolicy = { headroom_fraction
 
 /** The v1.1 sections of the routing policy. */
 export interface ClassPolicy {
-  work_classes: Record<string, WorkClassTierPolicy>;
+  work_class_tiers: Record<string, WorkClassTierPolicy>;
   priority_overrides: Partial<Record<Priority, TierRule>>;
   /** Model id -> tier, for lanes that don't declare one (heimdall#134). */
   tier_by_model: Record<string, Tier>;
@@ -86,6 +91,7 @@ export interface ClassPolicy {
 
 /** Top-level keys that exist only in policy v1.1. */
 export const CLASS_POLICY_KEYS = [
+  "work_class_tiers",
   "priority_overrides",
   "tier_by_model",
   "default_work_class",
@@ -95,10 +101,8 @@ export const CLASS_POLICY_KEYS = [
   "lane_weights",
 ] as const;
 
-/** Work class keys that exist only in policy v1.1. `levels` and `code_work` are heimdall#142's. */
-export const WORK_CLASS_TIER_KEYS = ["task_type", "tier_floor", "tier_prefer", "on_unavailable", "max_wait", "downgrade_to", "free_form"] as const;
-
-const LEVEL_KEYS = ["levels", "code_work"] as const;
+/** The keys of one `work_class_tiers` entry. */
+export const WORK_CLASS_TIER_KEYS = ["task_type", "tier_floor", "tier_prefer", "on_unavailable", "max_wait", "downgrade_to", "free_form", "code_work"] as const;
 
 /** Thrown for an invalid v1.1 section; policy-loader wraps it as PolicyValidationError. */
 export class ClassPolicyConfigError extends Error {
@@ -203,16 +207,26 @@ function checkFallback(rule: Required<Pick<TierRule, "tier_floor" | "tier_prefer
   }
 }
 
-function validateWorkClasses(value: unknown): Record<string, WorkClassTierPolicy> {
+/** Names heimdall#142's `work_classes` marks `code_work: true`; they keep the premium floor here too. */
+function levelCodeWorkClasses(workClasses: unknown): Set<string> {
+  const names = new Set<string>();
+  if (!isRecord(workClasses)) return names;
+  for (const [name, raw] of Object.entries(workClasses)) {
+    if (isRecord(raw) && raw.code_work === true) names.add(name);
+  }
+  return names;
+}
+
+function validateWorkClassTiers(value: unknown, codeWorkClasses: Set<string>): Record<string, WorkClassTierPolicy> {
   if (value === undefined || value === null) return {};
-  if (!isRecord(value)) throw new ClassPolicyConfigError(`Invalid field "work_classes": expected a map of work class to { task_type, ... }`);
+  if (!isRecord(value)) throw new ClassPolicyConfigError(`Invalid field "work_class_tiers": expected a map of work class to { task_type, ... }`);
   const classes: Record<string, WorkClassTierPolicy> = {};
   for (const [name, raw] of Object.entries(value)) {
-    const field = `work_classes.${name}`;
-    if (name.trim() === "") throw new ClassPolicyConfigError(`Invalid field "work_classes": empty work class name`);
+    const field = `work_class_tiers.${name}`;
+    if (name.trim() === "") throw new ClassPolicyConfigError(`Invalid field "work_class_tiers": empty work class name`);
     if (!isRecord(raw)) throw new ClassPolicyConfigError(`Invalid field "${field}": expected { task_type, ... }`);
     for (const key of Object.keys(raw)) {
-      if (!(WORK_CLASS_TIER_KEYS as readonly string[]).includes(key) && !(LEVEL_KEYS as readonly string[]).includes(key)) {
+      if (!(WORK_CLASS_TIER_KEYS as readonly string[]).includes(key)) {
         throw new ClassPolicyConfigError(`Invalid field "${field}.${key}": unknown key`);
       }
     }
@@ -227,7 +241,7 @@ function validateWorkClasses(value: unknown): Record<string, WorkClassTierPolicy
     if (raw.code_work !== undefined && typeof raw.code_work !== "boolean") {
       throw new ClassPolicyConfigError(`Invalid field "${field}.code_work": expected boolean`);
     }
-    const codeWork = raw.code_work === true;
+    const codeWork = raw.code_work === true || codeWorkClasses.has(name);
     const rule = validateTierRule(raw, field);
     const floor = rule.tier_floor ?? "premium";
     if ((codeWork || TIER_FLOOR_WORK_CLASSES.includes(name)) && floor !== "premium") {
@@ -254,7 +268,7 @@ function validatePriorityOverrides(value: unknown): Partial<Record<Priority, Tie
     if (!isPriority(priority)) throw new ClassPolicyConfigError(`Invalid field "${field}": expected one of ${PRIORITIES.join(", ")}`);
     if (!isRecord(raw)) throw new ClassPolicyConfigError(`Invalid field "${field}": expected a tier rule`);
     for (const key of Object.keys(raw)) {
-      if (key === "task_type" || !(WORK_CLASS_TIER_KEYS as readonly string[]).includes(key)) {
+      if (key === "task_type" || key === "code_work" || !(WORK_CLASS_TIER_KEYS as readonly string[]).includes(key)) {
         throw new ClassPolicyConfigError(
           `Invalid field "${field}.${key}": expected only tier_floor, tier_prefer, on_unavailable, max_wait, downgrade_to, free_form`,
         );
@@ -324,7 +338,7 @@ function validateLaneWeights(value: unknown): Record<string, number> {
 
 /** Validates the v1.1 sections of a parsed policy file. */
 export function validateClassPolicy(policy: Record<string, unknown>): ClassPolicy {
-  const workClasses = validateWorkClasses(policy.work_classes);
+  const workClasses = validateWorkClassTiers(policy.work_class_tiers, levelCodeWorkClasses(policy.work_classes));
   let defaultWorkClass: string | null = null;
   if (policy.default_work_class !== undefined && policy.default_work_class !== null) {
     if (typeof policy.default_work_class !== "string" || !(policy.default_work_class in workClasses)) {
@@ -334,7 +348,7 @@ export function validateClassPolicy(policy: Record<string, unknown>): ClassPolic
   }
   const alertAfter = optionalDuration(policy.alert_after, "alert_after");
   return {
-    work_classes: workClasses,
+    work_class_tiers: workClasses,
     priority_overrides: validatePriorityOverrides(policy.priority_overrides),
     tier_by_model: validateTierByModel(policy.tier_by_model),
     default_work_class: defaultWorkClass,
@@ -379,9 +393,8 @@ export function resolveClassPolicy(
   priority: Priority | null | undefined,
   tierPin: Tier | null | undefined,
 ): ResolvedClassPolicy {
-  const name =
-    workClass && workClass in policy.work_classes ? workClass : policy.default_work_class ?? null;
-  const base = name ? policy.work_classes[name] : undefined;
+  const name = workClass && workClass in policy.work_class_tiers ? workClass : policy.default_work_class ?? null;
+  const base = name ? policy.work_class_tiers[name] : undefined;
   const override = priority ? policy.priority_overrides[priority] : undefined;
 
   let floor: Tier = base?.tier_floor ?? "premium";
@@ -391,7 +404,7 @@ export function resolveClassPolicy(
   let downgradeTo: Tier | null = base?.downgrade_to ?? null;
   let freeForm = base?.free_form ?? false;
 
-  if (workClass && (TIER_FLOOR_WORK_CLASSES.includes(workClass) || policy.work_classes[workClass]?.code_work)) {
+  if (workClass && (TIER_FLOOR_WORK_CLASSES.includes(workClass) || policy.work_class_tiers[workClass]?.code_work)) {
     floor = "premium";
     freeForm = false;
   }
@@ -431,20 +444,4 @@ export function resolveClassPolicy(
     downgrade_to: downgradeTo,
     free_form: freeForm,
   };
-}
-
-/**
- * Splits a v1.1 `work_classes` section into the part heimdall#142's level
- * policy reads: the classes that carry a `levels` list, with only `levels`
- * and `code_work`. Undefined when no class carries one, so the level policy
- * stays off unless the file turns it on.
- */
-export function levelWorkClasses(workClasses: unknown): Record<string, unknown> | undefined {
-  if (!isRecord(workClasses)) return undefined;
-  const picked: Record<string, unknown> = {};
-  for (const [name, raw] of Object.entries(workClasses)) {
-    if (!isRecord(raw) || raw.levels === undefined) continue;
-    picked[name] = { levels: raw.levels, ...(raw.code_work !== undefined ? { code_work: raw.code_work } : {}) };
-  }
-  return Object.keys(picked).length > 0 ? picked : undefined;
 }

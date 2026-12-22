@@ -49,10 +49,10 @@ test("heimdall#135: the checked-in policy is 1.1 and ships the work-class defaul
   assert.equal(policy.levels, null, "tier rules alone must not turn level routing on");
   assert.ok(DEFAULTS);
   for (const name of ["release", "security", "architecture", "incident", "review", "build"]) {
-    assert.equal(DEFAULTS.work_classes[name].tier_floor, "premium", name);
+    assert.equal(DEFAULTS.work_class_tiers[name].tier_floor, "premium", name);
   }
-  assert.equal(DEFAULTS.work_classes.docs.free_form, true);
-  assert.equal(DEFAULTS.work_classes.test.free_form, true);
+  assert.equal(DEFAULTS.work_class_tiers.docs.free_form, true);
+  assert.equal(DEFAULTS.work_class_tiers.test.free_form, true);
   assert.equal(DEFAULTS.default_work_class, "build");
   assert.equal(DEFAULTS.tier_by_model["claude-opus-5-5"], "premium");
   assert.equal(DEFAULTS.tier_by_model["claude-haiku-5-5"], "economy");
@@ -81,10 +81,17 @@ test("heimdall#135: a 1.0 file using a 1.1 key is rejected, not silently ignored
     name: "PolicyValidationError",
     message: /"tier_by_model": requires version "1.1"/,
   });
-  assert.throws(
-    () => load("1.0", `levels:\n  models: {}\nwork_classes:\n  docs: { levels: [standard], task_type: build }\n`),
-    { name: "PolicyValidationError", message: /"work_classes.docs.task_type": requires version "1.1"/ },
-  );
+  assert.throws(() => load("1.0", "work_class_tiers:\n  docs: { task_type: build }\n"), {
+    name: "PolicyValidationError",
+    message: /"work_class_tiers": requires version "1.1"/,
+  });
+});
+
+test("heimdall#135: a tier rule put under work_classes (the levels section) says where it belongs", () => {
+  assert.throws(() => load("1.1", "work_classes:\n  security: { task_type: build, tier_floor: premium }\n"), {
+    name: "PolicyValidationError",
+    message: /"work_classes.security.task_type": tier rules go under work_class_tiers.security/,
+  });
 });
 
 test("heimdall#135: an unknown version is rejected", () => {
@@ -94,7 +101,7 @@ test("heimdall#135: an unknown version is rejected", () => {
 test("heimdall#135: a minimal 1.1 file loads with defaults", () => {
   const policy = load("1.1", "");
   assert.deepEqual(policy.class_policy, {
-    work_classes: {},
+    work_class_tiers: {},
     priority_overrides: {},
     tier_by_model: {},
     default_work_class: null,
@@ -106,30 +113,41 @@ test("heimdall#135: a minimal 1.1 file loads with defaults", () => {
   assert.equal(policy.levels, null);
 });
 
-test("heimdall#135: a 1.1 class may also carry levels, and only those classes reach the level policy", () => {
+test("heimdall#135: work_classes (levels) and work_class_tiers load side by side", () => {
   const policy = load(
     "1.1",
-    `levels:\n  models: { claude-sonnet-5-5: standard }\nwork_classes:\n  docs: { task_type: build, tier_floor: economy, free_form: true, levels: [standard, economy] }\n  build: { task_type: build }\n`,
+    `levels:\n  models: { claude-sonnet-5-5: standard }\nwork_classes:\n  docs: { levels: [standard, economy] }\nwork_class_tiers:\n  docs: { task_type: build, tier_floor: economy, free_form: true }\n`,
   );
   assert.deepEqual(policy.levels?.work_classes, { docs: { levels: ["standard", "economy"], code_work: false } });
-  assert.equal(policy.class_policy?.work_classes.build.task_type, "build");
+  assert.equal(policy.class_policy?.work_class_tiers.docs.tier_floor, "economy");
+});
+
+test("heimdall#135: a class marked code_work in work_classes keeps the premium floor in work_class_tiers", () => {
+  assert.throws(
+    () =>
+      load(
+        "1.1",
+        `levels:\n  models: {}\nwork_classes:\n  refactor: { levels: [premium], code_work: true }\nwork_class_tiers:\n  refactor: { task_type: build, tier_floor: standard }\n`,
+      ),
+    { name: "PolicyValidationError", message: /refactor has a premium floor/ },
+  );
 });
 
 const INVALID: Array<{ name: string; yaml: string; message: RegExp }> = [
-  { name: "unknown task_type", yaml: "work_classes:\n  security: { task_type: code }\n", message: /"work_classes.security.task_type": unknown task type "code"/ },
-  { name: "missing task_type", yaml: "work_classes:\n  docs: { tier_floor: economy }\n", message: /Missing required field "work_classes.docs.task_type"/ },
-  { name: "bad tier enum", yaml: "work_classes:\n  docs: { task_type: build, tier_floor: cheap }\n", message: /"work_classes.docs.tier_floor": expected one of premium, standard, economy/ },
-  { name: "bad on_unavailable enum", yaml: "work_classes:\n  docs: { task_type: build, tier_floor: economy, on_unavailable: wait }\n", message: /"work_classes.docs.on_unavailable": expected one of queue, downgrade, downgrade_after/ },
-  { name: "unknown class key", yaml: "work_classes:\n  docs: { task_type: build, tier: economy }\n", message: /"work_classes.docs.tier": unknown key/ },
-  { name: "bad duration", yaml: "work_classes:\n  docs: { task_type: build, max_wait: soon }\n", message: /"work_classes.docs.max_wait": expected a duration/ },
-  { name: "floor class below premium", yaml: "work_classes:\n  review: { task_type: review, tier_floor: standard }\n", message: /review has a premium floor/ },
-  { name: "security below premium", yaml: "work_classes:\n  security: { task_type: build, tier_floor: economy }\n", message: /security has a premium floor/ },
-  { name: "code_work below premium", yaml: "work_classes:\n  refactor: { task_type: build, tier_floor: standard, code_work: true }\n", message: /refactor has a premium floor/ },
-  { name: "prefer below floor", yaml: "work_classes:\n  docs: { task_type: build, tier_floor: standard, tier_prefer: economy }\n", message: /tier_prefer": economy is below tier_floor standard/ },
-  { name: "downgrade without target", yaml: "work_classes:\n  docs: { task_type: build, tier_floor: economy, tier_prefer: premium, on_unavailable: downgrade }\n", message: /needs a tier to downgrade to/ },
-  { name: "downgrade below floor", yaml: "work_classes:\n  docs: { task_type: build, tier_floor: standard, tier_prefer: premium, on_unavailable: downgrade, downgrade_to: economy }\n", message: /never goes below the floor/ },
-  { name: "downgrade on a premium floor", yaml: "work_classes:\n  release: { task_type: build, on_unavailable: downgrade, downgrade_to: standard }\n", message: /never goes below the floor/ },
-  { name: "downgrade_after without max_wait", yaml: "work_classes:\n  docs: { task_type: build, tier_floor: economy, tier_prefer: premium, on_unavailable: downgrade_after, downgrade_to: standard }\n", message: /needs a max_wait/ },
+  { name: "unknown task_type", yaml: "work_class_tiers:\n  security: { task_type: code }\n", message: /"work_class_tiers.security.task_type": unknown task type "code"/ },
+  { name: "missing task_type", yaml: "work_class_tiers:\n  docs: { tier_floor: economy }\n", message: /Missing required field "work_class_tiers.docs.task_type"/ },
+  { name: "bad tier enum", yaml: "work_class_tiers:\n  docs: { task_type: build, tier_floor: cheap }\n", message: /"work_class_tiers.docs.tier_floor": expected one of premium, standard, economy/ },
+  { name: "bad on_unavailable enum", yaml: "work_class_tiers:\n  docs: { task_type: build, tier_floor: economy, on_unavailable: wait }\n", message: /"work_class_tiers.docs.on_unavailable": expected one of queue, downgrade, downgrade_after/ },
+  { name: "unknown class key", yaml: "work_class_tiers:\n  docs: { task_type: build, tier: economy }\n", message: /"work_class_tiers.docs.tier": unknown key/ },
+  { name: "bad duration", yaml: "work_class_tiers:\n  docs: { task_type: build, max_wait: soon }\n", message: /"work_class_tiers.docs.max_wait": expected a duration/ },
+  { name: "floor class below premium", yaml: "work_class_tiers:\n  review: { task_type: review, tier_floor: standard }\n", message: /review has a premium floor/ },
+  { name: "security below premium", yaml: "work_class_tiers:\n  security: { task_type: build, tier_floor: economy }\n", message: /security has a premium floor/ },
+  { name: "code_work below premium", yaml: "work_class_tiers:\n  refactor: { task_type: build, tier_floor: standard, code_work: true }\n", message: /refactor has a premium floor/ },
+  { name: "prefer below floor", yaml: "work_class_tiers:\n  docs: { task_type: build, tier_floor: standard, tier_prefer: economy }\n", message: /tier_prefer": economy is below tier_floor standard/ },
+  { name: "downgrade without target", yaml: "work_class_tiers:\n  docs: { task_type: build, tier_floor: economy, tier_prefer: premium, on_unavailable: downgrade }\n", message: /needs a tier to downgrade to/ },
+  { name: "downgrade below floor", yaml: "work_class_tiers:\n  docs: { task_type: build, tier_floor: standard, tier_prefer: premium, on_unavailable: downgrade, downgrade_to: economy }\n", message: /never goes below the floor/ },
+  { name: "downgrade on a premium floor", yaml: "work_class_tiers:\n  release: { task_type: build, on_unavailable: downgrade, downgrade_to: standard }\n", message: /never goes below the floor/ },
+  { name: "downgrade_after without max_wait", yaml: "work_class_tiers:\n  docs: { task_type: build, tier_floor: economy, tier_prefer: premium, on_unavailable: downgrade_after, downgrade_to: standard }\n", message: /needs a max_wait/ },
   { name: "unknown priority", yaml: "priority_overrides:\n  urgent: { tier_floor: premium }\n", message: /"priority_overrides.urgent": expected one of p0, p1, p2, p3/ },
   { name: "task_type in an override", yaml: "priority_overrides:\n  p0: { task_type: build }\n", message: /"priority_overrides.p0.task_type": expected only/ },
   { name: "bad tier_by_model", yaml: "tier_by_model:\n  claude-opus-5-5: top\n", message: /"tier_by_model.claude-opus-5-5": expected one of/ },
@@ -150,7 +168,7 @@ for (const { name, yaml, message } of INVALID) {
 }
 
 test("heimdall#135: validateClassPolicy throws its own error type for callers outside the loader", () => {
-  assert.throws(() => validateClassPolicy({ work_classes: { x: { task_type: "chat" } } }), ClassPolicyConfigError);
+  assert.throws(() => validateClassPolicy({ work_class_tiers: { x: { task_type: "chat" } } }), ClassPolicyConfigError);
 });
 
 test("heimdall#135: parseDuration", () => {
@@ -207,7 +225,7 @@ for (const c of RESOLVE_CASES) {
 
 test("heimdall#135: resolveClassPolicy keeps the premium floor for an unconfigured floor class whose fallback is looser", () => {
   const policy = validateClassPolicy({
-    work_classes: { docs: { task_type: "build", tier_floor: "economy", free_form: true } },
+    work_class_tiers: { docs: { task_type: "build", tier_floor: "economy", free_form: true } },
     default_work_class: "docs",
   });
   assert.equal(resolveClassPolicy(policy, "security", null, null).tier_floor, "premium");
@@ -230,7 +248,7 @@ test("heimdall#135: resolveClassPolicy with no class and no default is premium, 
 
 test("heimdall#135: a class's own downgrade rule resolves as configured", () => {
   const policy = validateClassPolicy({
-    work_classes: {
+    work_class_tiers: {
       chore: { task_type: "build", tier_floor: "standard", tier_prefer: "premium", on_unavailable: "downgrade", downgrade_to: "standard" },
     },
   });
@@ -245,7 +263,7 @@ test("heimdall#135: a class's own downgrade rule resolves as configured", () => 
   });
   // A p0 override raising the floor to premium leaves nothing to downgrade to.
   const withP0 = validateClassPolicy({
-    work_classes: policy.work_classes as unknown as Record<string, unknown>,
+    work_class_tiers: policy.work_class_tiers as unknown as Record<string, unknown>,
     priority_overrides: { p0: { tier_floor: "premium" } },
   });
   assert.equal(resolveClassPolicy(withP0, "chore", "p0", null).on_unavailable, "queue");
