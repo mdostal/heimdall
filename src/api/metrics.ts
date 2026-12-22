@@ -7,7 +7,7 @@
 
 import type { LaneRegistry } from "../core/lane-registry.js";
 import type { StateStore } from "../core/state-store.js";
-import { getRoutingDecisionCounts } from "../core/route-selector.js";
+import { getRoutingDecisionCounts, getRoutingTierMetrics } from "../core/route-selector.js";
 import type { SensingMetrics } from "../core/telemetry/sensing-metrics.js";
 import { getLaneSignal, resolveSignalStaleMultiplier, SIGNAL_STATES } from "../core/signal-state.js";
 
@@ -126,9 +126,43 @@ export function renderMetrics(
 
   const routingFamily: MetricFamily = {
     name: "heimdall_routing_decisions_total",
-    help: "Total scored-strategy routing decisions by result (lane|no_route).",
+    help: "Total scored-strategy routing decisions by result (lane|no_route|queue).",
     type: "counter",
     samples: getRoutingDecisionCounts().map((row) => ({ labels: { result: row.result }, value: row.count })),
+  };
+
+  // PANT-2956 (heimdall#138): who got which tier, and how long premium work
+  // waited. Read from the ledger, so they survive a restart; "none" stands
+  // in for a field the decision didn't carry.
+  const tier = getRoutingTierMetrics();
+  const verdictsFamily: MetricFamily = {
+    name: "heimdall_route_verdicts_total",
+    help: "Total POST /route decisions by work class, priority, verdict (route|queue|downgrade|no_route) and the level that served them.",
+    type: "counter",
+    samples: tier.verdicts.map((row) => ({
+      labels: { work_class: row.work_class, priority: row.priority, verdict: row.verdict, tier_served: row.tier_served },
+      value: row.count,
+    })),
+  };
+  const premiumWaitFamily: MetricFamily = {
+    name: "heimdall_premium_queue_wait_seconds",
+    help: "Seconds premium work waited (queued_since to dispatch) before a lane served it, by priority. Only decisions that sent queued_since.",
+    type: "histogram",
+    samples: tier.premiumWait.flatMap((h) => {
+      const labels = { priority: h.priority };
+      return [
+        ...h.buckets.map((b) => ({ suffix: "_bucket", labels: { ...labels, le: String(b.le) }, value: b.count })),
+        { suffix: "_bucket", labels: { ...labels, le: "+Inf" }, value: h.count },
+        { suffix: "_sum", labels, value: h.sum },
+        { suffix: "_count", labels, value: h.count },
+      ];
+    }),
+  };
+  const premiumStarvedFamily: MetricFamily = {
+    name: "heimdall_premium_starved_total",
+    help: "Total decisions that asked for premium and got a queue verdict (no premium lane available), by priority.",
+    type: "counter",
+    samples: tier.premiumStarved.map((row) => ({ labels: { priority: row.priority }, value: row.count })),
   };
 
   const catalogCountsByProviderEnabled = new Map<string, number>();
@@ -237,6 +271,9 @@ export function renderMetrics(
     substitutionFamily,
     swapFamily,
     routingFamily,
+    verdictsFamily,
+    premiumWaitFamily,
+    premiumStarvedFamily,
     catalogFamily,
   ]
     .map(renderFamily)

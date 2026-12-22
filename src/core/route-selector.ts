@@ -1018,6 +1018,30 @@ function recordDecisionTier(result: RouteResult, request: RouteRequest, candidat
   }
 }
 
+export const ROUTING_DECISIONS_DEFAULT_LIMIT = 50;
+export const ROUTING_DECISIONS_MAX_LIMIT = 500;
+
+export type RoutingDecisionQueryParse =
+  | { ok: true; query: Parameters<ScoredStrategy["listRoutingDecisions"]>[0] }
+  | { ok: false; error: string; message: string };
+
+/** PANT-2956: GET /routing-decisions' query string: work_class, priority, since (ISO), limit, cursor. */
+export function parseRoutingDecisionQuery(params: URLSearchParams): RoutingDecisionQueryParse {
+  const rawLimit = params.get("limit");
+  const limit = rawLimit === null ? ROUTING_DECISIONS_DEFAULT_LIMIT : Number(rawLimit);
+  if (!Number.isInteger(limit) || limit < 1 || limit > ROUTING_DECISIONS_MAX_LIMIT) {
+    return { ok: false, error: "invalid_limit", message: `limit must be an integer from 1 to ${ROUTING_DECISIONS_MAX_LIMIT}` };
+  }
+  const rawPriority = params.get("priority");
+  const priority = rawPriority === null || rawPriority === "" ? undefined : parsePriority(rawPriority);
+  if (priority === null) return { ok: false, error: "invalid_priority", message: `priority must be one of ${PRIORITIES.join(", ")}` };
+  const rawSince = params.get("since");
+  const since = rawSince === null || rawSince === "" ? undefined : parseQueuedSince(rawSince);
+  if (since === null) return { ok: false, error: "invalid_since", message: "since must be an ISO 8601 timestamp" };
+  const workClass = params.get("work_class")?.trim() || undefined;
+  return { ok: true, query: { work_class: workClass, priority, since, limit, cursor: params.get("cursor") || null } };
+}
+
 /** PANT-2956: GET /routing-decisions, read through the same ledger connection POST /route writes to. */
 export function listRoutingDecisions(query: Parameters<ScoredStrategy["listRoutingDecisions"]>[0]): ReturnType<ScoredStrategy["listRoutingDecisions"]> {
   return scoredStrategyForRouteEndpoint.listRoutingDecisions(query);
