@@ -10,7 +10,7 @@
 // (registry.ts creates one strategy instance per process, so this only
 // loads the policy file / opens the ledger DB connection once).
 
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import type { Lane } from "../lane-registry.js";
 import { getLaneHeadroom } from "../headroom.js";
 import { resolveDefaultDbPath, type StateStore } from "../state-store.js";
@@ -69,13 +69,18 @@ export class ScoredStrategy implements RoutingStrategy {
   private readonly options: ScoredStrategyOptions;
   private policy: Policy | null = null;
   private ledger: RouteLedger | null = null;
+  private policyHash: string | null = null;
 
   constructor(options: ScoredStrategyOptions = {}) {
     this.options = options;
   }
 
   private getPolicy(): Policy {
-    if (!this.policy) this.policy = PolicyLoader.load(this.options.policyPath);
+    if (!this.policy) {
+      this.policy = PolicyLoader.load(this.options.policyPath);
+      // PANT-2956: `version` is hand-maintained; the hash tells two edits of one version apart in the ledger.
+      this.policyHash = createHash("sha256").update(JSON.stringify(this.policy)).digest("hex").slice(0, 16);
+    }
     return this.policy;
   }
 
@@ -99,6 +104,7 @@ export class ScoredStrategy implements RoutingStrategy {
   usePolicyPath(path: string | undefined): void {
     this.options.policyPath = path;
     this.policy = null;
+    this.policyHash = null;
   }
 
   /** Closes the ledger connection; the next call reopens it lazily at the same path. */
@@ -132,6 +138,30 @@ export class ScoredStrategy implements RoutingStrategy {
     return this.getLedger().recordModelSelection(input);
   }
 
+  /** PANT-2956: writes a decision's tier summary on the same ledger connection. */
+  recordTierSummary(input: Parameters<RouteLedger["recordTierSummary"]>[0]): boolean {
+    return this.getLedger().recordTierSummary(input);
+  }
+
+  /** PANT-2956: GET /routing-decisions. */
+  listRoutingDecisions(query: Parameters<RouteLedger["listRoutingDecisions"]>[0]): ReturnType<RouteLedger["listRoutingDecisions"]> {
+    return this.getLedger().listRoutingDecisions(query);
+  }
+
+  /** PANT-2956: the three GET /metrics routing-tier series, read on one connection. */
+  getTierMetrics(): {
+    verdicts: ReturnType<RouteLedger["getVerdictCounts"]>;
+    premiumWait: ReturnType<RouteLedger["getPremiumWaitHistograms"]>;
+    premiumStarved: ReturnType<RouteLedger["getPremiumStarvedCounts"]>;
+  } {
+    const ledger = this.getLedger();
+    return {
+      verdicts: ledger.getVerdictCounts(),
+      premiumWait: ledger.getPremiumWaitHistograms(),
+      premiumStarved: ledger.getPremiumStarvedCounts(),
+    };
+  }
+
   /** PANT-2325: the decisions the weekly model-mix report aggregates. */
   listModelMixRows(sinceIso: string, untilIso: string): ReturnType<RouteLedger["listModelMixRows"]> {
     return this.getLedger().listModelMixRows(sinceIso, untilIso);
@@ -142,7 +172,7 @@ export class ScoredStrategy implements RoutingStrategy {
     return this.getLedger().listModelSwapEvents(limit);
   }
 
-  selectRoute({ taskType, candidates, taskId, store, excludedLanes = [], levelGate, levelWithheld = [], modelSwaps = [] }: RouteSelectionContext): RouteSelectionResult {
+  selectRoute({ taskType, candidates, taskId, store, excludedLanes = [], levelGate, levelWithheld = [], modelSwaps = [], queued = false }: RouteSelectionContext): RouteSelectionResult {
     const policy = this.getPolicy();
     const now = this.options.now ?? (() => new Date());
     const generateDecisionId = this.options.generateDecisionId ?? randomUUID;
@@ -214,11 +244,12 @@ export class ScoredStrategy implements RoutingStrategy {
           ...(Object.keys(constraints).length > 0 ? { constraints } : {}),
         },
         candidateScores: ranked,
-        result: chosenScore ? "lane" : "no_route",
+        result: chosenScore ? "lane" : queued ? "queue" : "no_route",
         chosenLane: chosenScore?.lane_id ?? null,
         policyVersion: policy.version,
         heuristic: "weighted_scoring",
         experimentArm,
+        policyHash: this.policyHash,
         recordedAt: now().toISOString(),
       });
     } catch (error) {

@@ -12,6 +12,7 @@ import { DEFAULT_MAX_USAGE_POLICY, DEFAULT_POLICY_PATH, PolicyLoader, PolicyVali
 import {
   allowedLevels,
   LevelConfigError,
+  LEVELS,
   resolveLevel,
   validateLaneTiers,
   type Level,
@@ -764,6 +765,36 @@ export interface RouteRequest {
   complexity?: Complexity;
   /** PANT-2325 — the workspace/board this task belongs to (e.g. pantheon, firefly-events); recorded for the model-mix report. */
   workspace?: string;
+  /** PANT-2956 — p0..p3; recorded on the ledger row. Routing doesn't act on it yet (heimdall#136). */
+  priority?: Priority;
+  /** PANT-2956 — when the caller started waiting to dispatch this work (ISO); the ledger records the wait. */
+  queued_since?: string;
+  /** PANT-2956 — the caller's dispatch attempt number (1 = first); recorded on the ledger row. */
+  attempt?: number;
+}
+
+export const PRIORITIES = ["p0", "p1", "p2", "p3"] as const;
+export type Priority = (typeof PRIORITIES)[number];
+
+/** PANT-2956: an optional priority. undefined when absent, null when present but not p0..p3. */
+export function parsePriority(value: unknown): Priority | undefined | null {
+  if (value === undefined || value === null) return undefined;
+  if (typeof value !== "string") return null;
+  const normalized = value.trim().toLowerCase();
+  return (PRIORITIES as readonly string[]).includes(normalized) ? (normalized as Priority) : null;
+}
+
+/** PANT-2956: an optional ISO timestamp. undefined when absent, null when present but unparseable. */
+export function parseQueuedSince(value: unknown): string | undefined | null {
+  if (value === undefined || value === null) return undefined;
+  if (typeof value !== "string" || !Number.isFinite(Date.parse(value))) return null;
+  return new Date(Date.parse(value)).toISOString();
+}
+
+/** PANT-2956: an optional attempt number. undefined when absent, null when present but not a positive integer. */
+export function parseAttempt(value: unknown): number | undefined | null {
+  if (value === undefined || value === null) return undefined;
+  return typeof value === "number" && Number.isInteger(value) && value >= 1 ? value : null;
 }
 
 export interface RouteResult {
@@ -915,6 +946,7 @@ export function getScoredRoute(
   const routing = getRoutingCandidates(registry, store, request.task_type, { ...options, workClass: request.work_class, complexity });
   requestDispatchProbes(registry, store);
   const { candidates, excludedLanes, levelGate, levelWithheld, candidateLevels } = routing;
+  const queued = isQueue(routing);
   // The scored strategy still runs on a queue, so the decision (and why no
   // lane was chosen) is in the ledger like every other no-route decision.
   const { lane, detail } = scoredStrategyForRouteEndpoint.selectRoute({
@@ -924,8 +956,8 @@ export function getScoredRoute(
     taskId: request.task_id,
     excludedLanes,
     ...levelContext(routing),
+    queued,
   });
-  const queued = isQueue(routing);
 
   const result: RouteResult = {
     decision_id: detail?.decisionId ?? null,
@@ -948,8 +980,52 @@ export function getScoredRoute(
     complexity,
     model_selection: routing.complexity ? modelSelection(routing.complexity, lane?.lane_id ?? null) : null,
   };
-  if (result.decision_id !== null) recordDecisionModel(result, request.workspace);
+  if (result.decision_id !== null) {
+    recordDecisionModel(result, request.workspace);
+    recordDecisionTier(result, request, candidates, options.now ?? new Date());
+  }
   return result;
+}
+
+/** PANT-2956: the best level among `levels` (premium > standard > economy); null for none. */
+function bestLevel(levels: readonly Level[] | null): Level | null {
+  if (!levels || levels.length === 0) return null;
+  return [...levels].sort((a, b) => LEVELS.indexOf(a) - LEVELS.indexOf(b))[0];
+}
+
+/**
+ * PANT-2956 (heimdall#138): writes the decision's tier summary (priority,
+ * tier requested and served, wait time, candidates after the tier filter)
+ * onto its ledger row, for GET /routing-decisions and the routing-tier
+ * metrics. tier_pin, candidate_lanes_sent and downgrade_reason stay null
+ * until the route contract carries them (heimdall#136). Never throws.
+ */
+function recordDecisionTier(result: RouteResult, request: RouteRequest, candidates: readonly Lane[], now: Date): void {
+  const waitMs = request.queued_since !== undefined ? Math.max(0, now.getTime() - Date.parse(request.queued_since)) : null;
+  try {
+    scoredStrategyForRouteEndpoint.recordTierSummary({
+      decisionId: result.decision_id!,
+      priority: request.priority ?? null,
+      tier_requested: bestLevel(result.allowed_levels),
+      tier_served: result.chosen_level,
+      queued_since: request.queued_since ?? null,
+      wait_ms: waitMs,
+      attempt: request.attempt ?? null,
+      candidate_lanes_after_tier: candidates.map((lane) => lane.lane_id),
+    });
+  } catch (error) {
+    console.error(`route: failed to record the tier summary for decision ${result.decision_id} in the ledger`, error);
+  }
+}
+
+/** PANT-2956: GET /routing-decisions, read through the same ledger connection POST /route writes to. */
+export function listRoutingDecisions(query: Parameters<ScoredStrategy["listRoutingDecisions"]>[0]): ReturnType<ScoredStrategy["listRoutingDecisions"]> {
+  return scoredStrategyForRouteEndpoint.listRoutingDecisions(query);
+}
+
+/** PANT-2956: the routing-tier series GET /metrics renders. */
+export function getRoutingTierMetrics(): ReturnType<ScoredStrategy["getTierMetrics"]> {
+  return scoredStrategyForRouteEndpoint.getTierMetrics();
 }
 
 /** PANT-2325: workspace labels are free text from callers; keep them short and plain. */
