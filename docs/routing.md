@@ -19,20 +19,42 @@ Heimdall uses a *pluggable strategy* to select which lane to route a task to. Th
 
 ## Built-in strategies
 
-### `scored` (default)
+### `scored`
 
-The scored strategy ranks candidate lanes using a multi-factor score:
+The scored strategy gives each candidate lane a score and picks the highest one
+that is at or above the headroom floor. The score
+(`src/core/routing/scorer.ts`) adds up three factors:
 
-- **Headroom** — remaining token budget. Higher is better. Below the policy's `headroom_floor` a lane is not chosen. See [Headroom: inferred, manual, default](#headroom-inferred-manual-default).
-- **Cost tier** — `low` > `medium` > `high` for budget-sensitive tasks; reversed for tasks that benefit from more capable (higher-cost) models.
-- **Error rate** — lanes with recent errors are penalized.
-- **Experiment arm** — a deterministic A/B split keyed on `task_id` so the same task always goes to the same lane within an experiment window.
+- **Provider weight.** `task_type_weights[<task_type>][<provider>]` from
+  `config/routing-policy.yaml`, or `0` when the policy doesn't list that
+  provider. Weights are keyed by provider family, so two lanes of the same
+  provider always get the same weight.
+- **Headroom-floor penalty.** `-50` when the lane's effective headroom is
+  below `headroom_floor`. A lane below the floor is also never chosen, even
+  if it ranks first. Above the floor, more headroom doesn't raise the score.
+  See [Headroom: inferred, manual, default](#headroom-inferred-manual-default).
+- **Cost-preference nudge.** This applies only when the lane has a
+  `cost_tier`. With `cost_preference: economy` a `high` lane gets `-20`. With
+  `cost_preference: quality` a `low` lane gets `-10`. `balanced` (the shipped
+  value) changes nothing.
 
-The scored strategy also feeds an outcome ledger. Callers can report whether a route succeeded via `POST /route/:decisionId/outcome`, which informs future scoring.
+Equal scores are ordered by lane id. Each candidate's factors show up in the
+rationale (`task_type_weight(claude)=100, headroom_penalty(...)`,
+`cost_tier_penalty(high)=-20`).
 
-### `priority`
+The score doesn't use error rates, past outcomes or the caller's
+`estimated_cost`. When `experiments.enabled` is true in the policy, the
+decision gets an experiment arm, a deterministic split keyed on `task_id`.
+The arm is recorded and returned, but it doesn't change which lane is chosen.
+It is off in the shipped policy.
 
-Routes to the lowest-numbered priority value among healthy lanes. Ties are broken by lane declaration order. Configure per-lane priority with `HEIMDALL_LANE_<N>_PRIORITY`.
+Every scored decision is recorded in the outcome ledger. Callers can report
+how a route went via `POST /route/:decisionId/outcome`. The outcome is stored
+on the decision's ledger row, and it doesn't feed back into the score.
+
+### `priority` (default)
+
+The active strategy when none has been set. Routes to the lowest-numbered priority value among healthy lanes. Ties are broken by lane declaration order. Configure per-lane priority with `HEIMDALL_LANE_<N>_PRIORITY`.
 
 ### `round-robin`
 
@@ -40,7 +62,7 @@ Cycles through healthy lanes in declaration order. Simple and stateless.
 
 ### `off`
 
-Disables routing entirely. `GET /available-route` and `POST /route` return no lane. Useful for maintenance windows.
+Disables strategy routing. `GET /available-route` returns no lane. `POST /route` isn't affected, because it always uses the scored strategy (see [Requesting a route](#requesting-a-route)). Useful for maintenance windows.
 
 
 ## Headroom: inferred, manual, default
@@ -68,7 +90,7 @@ Example: configured 4000, `weekly_all_models` 25% used (resets tomorrow), `five_
 ```bash
 # Current strategy
 curl http://localhost:4870/routing-strategy
-# {"strategy":"scored","available":["scored","priority","round-robin","off"]}
+# {"strategy":"priority","available":["scored","priority","round-robin","off"]}
 
 # Switch strategy
 curl -X POST -H "X-Pantheon-Operator-Token: $PANTHEON_OPERATOR_TOKEN" http://localhost:4870/routing-strategy \
@@ -411,19 +433,34 @@ level routing on.
 ## Requesting a route
 
 ```bash
-# GET — simple, no side effects, idempotent
-GET /available-route?task-type=code&task-id=my-task-001
+# GET — uses the active strategy, no ledger entry
+GET /available-route?task-type=build
 
-# POST — records the decision in the outcome ledger, enables outcome feedback
+# POST — always scored, records the decision in the outcome ledger
 POST /route
 {
   "task_id": "my-task-001",
-  "task_type": "code",
-  "estimated_cost": 1500
+  "task_type": "build"
 }
 ```
 
-`task_type` values: `code` | `chat` | `analysis` | `creative` | `other`.
+`task_type` values: `planning` | `build` | `review`
+(`src/core/task-type.ts`). Any other value is `400`: `invalid_task_type` on
+`GET /available-route`, `invalid_request` on `POST /route`, both with
+`allowed_task_types`.
+
+The two endpoints don't pick lanes the same way:
+
+- `GET /available-route` uses the active strategy from `GET /routing-strategy`.
+- `POST /route` (and the MCP `route_selection` tool and `heimdall route`)
+  always uses the `scored` strategy, whatever strategy is active. The
+  candidate filtering is the same for both (health, manual overrides,
+  `excluded_lanes`, levels).
+
+`estimated_cost` is accepted on `POST /route`, MCP `route_selection` and
+`heimdall route --estimated-cost`, but nothing uses it yet: it doesn't change
+the score and isn't recorded in the ledger. `GET /available-route` doesn't
+read an `estimated-cost` parameter at all.
 
 Response:
 
@@ -431,9 +468,9 @@ Response:
 {
   "ok": true,
   "decision_id": "dec-abc123",
-  "chosen_lane": "claude@primary",
-  "rationale": "Scored highest: headroom=50000, cost_tier=high, no recent errors",
-  "experiment_arm": "A"
+  "chosen_lane": "codex@primary",
+  "rationale": "Chose codex@primary (score 100). Reasons: task_type_weight(codex)=100. Rejected: claude@primary (score 80, task_type_weight(claude)=80).",
+  "experiment_arm": null
 }
 ```
 
@@ -466,7 +503,7 @@ When no healthy lane is available:
 
 ## Reporting outcomes
 
-Feed outcome data back to improve future scoring:
+Record how a routed task went. The outcome is stored on the decision's ledger row and doesn't change future scores:
 
 ```bash
 curl -X POST -H "X-Pantheon-Operator-Token: $PANTHEON_OPERATOR_TOKEN" http://localhost:4870/route/dec-abc123/outcome \
@@ -492,7 +529,7 @@ curl -X POST -H "X-Pantheon-Operator-Token: $PANTHEON_OPERATOR_TOKEN" http://loc
 
 ```bash
 # Get a route
-heimdall route --task-type=code --task-id=my-task-001 [--estimated-cost=1500] [--json]
+heimdall route --task-type=build --task-id=my-task-001 [--json]
 
 # Report an outcome
 heimdall route-outcome --decision-id=dec-abc123 --outcome=success [--actual-cost=1243]

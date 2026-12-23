@@ -248,9 +248,7 @@ Heimdall only decides and reports; the guard and the dispatcher apply it. See [W
 
 | Param | Required | Description |
 |---|---|---|
-| `task-type` | Yes | `code` \| `chat` \| `analysis` \| `creative` \| `other` |
-| `task-id` | Yes | Caller-supplied identifier (used for A/B experiment arm assignment). |
-| `estimated-cost` | No | Estimated token cost — informs scored strategy. |
+| `task-type` | Yes | `planning` \| `build` \| `review`. Anything else is `400 invalid_task_type` with `allowed_task_types`. |
 | `complexity` | No | `standard` (default) \| `complex`. Picks Fable or Opus when `complexity_routing` is on (PANT-2324). |
 
 #### `POST /route` request body
@@ -258,10 +256,18 @@ Heimdall only decides and reports; the guard and the dispatcher apply it. See [W
 ```json
 {
   "task_id": "my-task-001",
-  "task_type": "code",
-  "estimated_cost": 1500
+  "task_type": "build"
 }
 ```
+
+`task_id` and `task_type` are required. `task_type` is `planning`, `build` or `review`; anything
+else is `400 { "error": "invalid_request", "required": [...], "allowed_task_types": [...] }`.
+
+`POST /route` always uses the `scored` strategy, whatever strategy `GET /routing-strategy`
+reports as active; only `GET /available-route` follows the active strategy. The score is the
+provider's `task_type_weights` entry, minus 50 below `headroom_floor`, plus a small cost-preference
+nudge (see `docs/routing.md#scored`). `estimated_cost` is accepted but currently unused: it
+doesn't change the score and isn't recorded.
 
 The answer names the decision (`decision_id`, `chosen_lane`, `verdict`, `rationale`, ...) and
 what to dispatch with: `model`, `provider` (the chosen lane's declared provider) and `cli` (the
@@ -425,6 +431,7 @@ heimdall route --task-type=<type> --task-id=<id> [--estimated-cost=<n>] [--json]
 heimdall route-outcome --decision-id=<id> [--outcome=<value>] [--actual-cost=<n>]
 ```
 
-`task-type` values: `code` | `chat` | `analysis` | `creative` | `other`
+`task-type` values: `planning` | `build` | `review`. `heimdall route` always uses the scored
+strategy, like `POST /route`. `--estimated-cost` is accepted but currently unused.
 
 The `--json` flag on `heimdall route` writes the chosen lane ID to stdout and the full JSON result to stderr, so scripts can capture just the lane ID cleanly.
