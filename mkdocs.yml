@@ -99,6 +99,7 @@ nav:
       - routing.md
       - model-roles.md
       - fleet.md
+      - chat-endpoint.md
       - scheduler-constraints.md
       - operations.md
       - troubleshooting.md

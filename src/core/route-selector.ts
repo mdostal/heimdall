@@ -271,6 +271,12 @@ export interface RouteOptions {
   /** PANT-2324 — the request's complexity; defaults to standard. */
   complexity?: Complexity;
   now?: Date;
+  /**
+   * PANT-3819: lanes this one decision must not pick (the chat endpoint's
+   * already-tried lanes, and lanes that can't serve the request). They are
+   * left out before every other filter, as if they had no credential.
+   */
+  excludeLanes?: ReadonlySet<string>;
 }
 
 // hdl-rr-03: shared candidacy filtering — used by both getAvailableRoute
@@ -303,7 +309,7 @@ function getRoutingCandidates(
     if (override === "enabled") return true;
     return statuses.get(lane.lane_id)?.status === "up";
   };
-  const credentialed = registry.list().filter((lane) => lane.credential !== null);
+  const credentialed = registry.list().filter((lane) => lane.credential !== null && !options.excludeLanes?.has(lane.lane_id));
   const eligible = credentialed.filter(statusAllows);
 
   // heimdall#123: applied after status, so it wins over a manual "enabled"

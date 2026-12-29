@@ -119,6 +119,14 @@ CREATE TABLE IF NOT EXISTS telemetry_events (
   occurred_at TEXT NOT NULL
 );
 CREATE INDEX IF NOT EXISTS idx_telemetry_events_type_time ON telemetry_events(event_type, occurred_at DESC);
+CREATE TABLE IF NOT EXISTS chat_apps (
+  app_id TEXT PRIMARY KEY,
+  name TEXT NOT NULL,
+  token_hash TEXT NOT NULL UNIQUE,
+  created_at TEXT NOT NULL,
+  disabled_at TEXT,
+  last_used_at TEXT
+);
 CREATE TABLE IF NOT EXISTS lane_limits (
   lane_id TEXT NOT NULL REFERENCES lanes(lane_id),
   kind TEXT NOT NULL,
@@ -281,6 +289,15 @@ interface TelemetryEventRow {
   event_type: string;
   labels: string;
   occurred_at: string;
+}
+
+/** PANT-3819: one app allowed to use the local chat endpoint (never the token itself). */
+export interface ChatAppRow {
+  app_id: string;
+  name: string;
+  created_at: string;
+  disabled_at: string | null;
+  last_used_at: string | null;
 }
 
 export interface TelemetryEvent {
@@ -1172,6 +1189,39 @@ export class StateStore {
     this.db
       .prepare(`INSERT INTO telemetry_events (event_type, labels, occurred_at) VALUES (?, ?, ?)`)
       .run(eventType, JSON.stringify(labels), occurredAt ?? new Date().toISOString());
+  }
+
+  // PANT-3819 (heimdall#184): app tokens for the local chat endpoint. Only a
+  // SHA-256 of each token is kept; the token itself is shown once, at creation.
+  insertChatApp(app: { app_id: string; name: string; token_hash: string; created_at: string }): void {
+    this.db
+      .prepare(`INSERT INTO chat_apps (app_id, name, token_hash, created_at) VALUES (?, ?, ?, ?)`)
+      .run(app.app_id, app.name, app.token_hash, app.created_at);
+  }
+
+  findChatAppByTokenHash(tokenHash: string): ChatAppRow | null {
+    const row = this.db
+      .prepare(`SELECT app_id, name, created_at, disabled_at, last_used_at FROM chat_apps WHERE token_hash = ?`)
+      .get(tokenHash) as unknown as ChatAppRow | undefined;
+    return row ?? null;
+  }
+
+  listChatApps(): ChatAppRow[] {
+    return this.db
+      .prepare(`SELECT app_id, name, created_at, disabled_at, last_used_at FROM chat_apps ORDER BY created_at, app_id`)
+      .all() as unknown as ChatAppRow[];
+  }
+
+  /** Switches an app off (disabled=true) or back on. False for an unknown app. */
+  setChatAppDisabled(appId: string, disabled: boolean, at: string = new Date().toISOString()): boolean {
+    const result = this.db
+      .prepare(`UPDATE chat_apps SET disabled_at = ? WHERE app_id = ?`)
+      .run(disabled ? at : null, appId);
+    return Number(result.changes) > 0;
+  }
+
+  touchChatApp(appId: string, at: string = new Date().toISOString()): void {
+    this.db.prepare(`UPDATE chat_apps SET last_used_at = ? WHERE app_id = ?`).run(at, appId);
   }
 
   /** Grouped counts for one event type — one row per distinct label combination seen. Used by GET /metrics. */

@@ -13,6 +13,8 @@
 //   - status_push:      an external observer pushed a lane status
 //                       (PATCH /lanes/:id, Pantheon's Multica quota-failure
 //                       watcher, PANT-185).
+//   - chat_failure:     a chat request (POST /v1/chat/completions, PANT-3819)
+//                       failed on the lane before its answer started.
 //   - dispatch_suspect: a dispatch asked for a route while the lane was
 //                       suspect (degraded / down / out_of_credit).
 //
@@ -22,7 +24,7 @@
 // that lane's InProcessScheduler.probeNow(). In-process only: the CLI and MCP
 // processes have no subscriber, so a request there is a no-op.
 
-export type ProbeTriggerReason = "route_outcome" | "status_push" | "dispatch_suspect";
+export type ProbeTriggerReason = "route_outcome" | "status_push" | "dispatch_suspect" | "chat_failure";
 
 export interface ProbeTriggerEvent {
   laneId: string;

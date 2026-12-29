@@ -19,6 +19,8 @@ Heimdall's HTTP API changes routing for the whole fleet. It can switch lanes and
 
 **Which requests are guarded:** every request whose method is not `GET`, `HEAD` or `OPTIONS`. That is every `POST`, `PATCH`, `PUT` and `DELETE`, including routes added later. The [API reference](api-reference.md#authentication) marks them.
 
+**One exception, the chat routes (heimdall#184):** `POST /v1/chat/completions` takes an **app token**, not the operator token, and the operator token does not open it. `/v1/*` also answers only requests from this computer. Creating, disabling and enabling apps (`POST /apps…`) still needs the operator token. See [Chat endpoint](chat-endpoint.md#who-may-call-it).
+
 **Open without a token:** every read, including `GET /lanes`, `/status`, `/fleet`, `/fleet/available`, `/available-route`, `/healthz`, `/readyz`, `/metrics`, `/events`, the dashboard page and `/docs`.
 
 **How to send it:** either header works.
@@ -65,4 +67,5 @@ Why fail closed: an unconfigured Heimdall that accepted writes would leave the f
 ## Other boundaries
 
 - Lane credentials resolve through `credential_ref`. API-created lane tokens are stored in the state DB and never returned by any API. See [Configuration](configuration.md#credential-security).
+- The chat routes `/v1/*` check the caller's address as well as its app token: only loopback, or exact addresses listed in `HEIMDALL_CHAT_ALLOWED_ADDRESSES`. When Heimdall runs in a container, a request from the host usually arrives from the container network's gateway address, not loopback, so list that address. Don't list an address other machines can send from. Request and answer texts are never logged or stored.
 - In the Pantheon deployment, the HTTP port is published on `127.0.0.1` only. The token check is a second layer, not a replacement for keeping the port off public networks.
