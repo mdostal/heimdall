@@ -72,6 +72,7 @@ import { getModelRole, getModelRoles } from "../core/model-roles.js";
 import { NoHealthyAccountsAvailableError, type RotationController } from "../core/rotation-controller.js";
 import { renderMetrics } from "./metrics.js";
 import { createOperatorTokenGuard, requiresOperatorToken, type OperatorTokenGuard } from "./operator-token.js";
+import { createChatRoutes, type ChatRoutes } from "./chat-routes.js";
 import { evaluateReadiness, resolveReadinessStalenessMs } from "./readiness.js";
 import type { SensingMetrics } from "../core/telemetry/sensing-metrics.js";
 import type { JsonValue } from "../core/routing/route-ledger.js";
@@ -1062,6 +1063,8 @@ export function createHttpServer(
   fleet: Fleet = new Fleet(store),
   // PANT-2108: the Pantheon operator token on every write (operator-token.ts).
   operatorToken: OperatorTokenGuard = createOperatorTokenGuard(process.env),
+  // PANT-3819: the local chat endpoint (/v1/chat/completions, /v1/models, /health, /apps).
+  chat: ChatRoutes = createChatRoutes(registry, store, { fetchImpl }),
 ): Server {
   const eventStreams = new Set<ServerResponse>();
   const failoverTransitions = new FailoverTransitionLog();
@@ -1089,6 +1092,9 @@ export function createHttpServer(
     void refreshCatalog().catch((error) => console.error("[model-catalog] refresh failed:", error));
   };
   const handleRequest = (req: IncomingMessage, res: ServerResponse): void => {
+    // PANT-3819: app management (operator token on writes, like every route).
+    if (chat.handleOperator(req, res)) return;
+
     // Liveness alias — distinct from /lanes on purpose: a monitor (e.g.
     // Salus) should be able to confirm the process is up and serving HTTP
     // without that check depending on lane declarations or StateStore reads.
@@ -2338,6 +2344,14 @@ export function createHttpServer(
     }
   };
   const server = createServer((req, res) => {
+    // PANT-3819: the chat routes take an app token and answer only local
+    // requests (chat-routes.ts); an app never holds the operator token.
+    try {
+      if (chat.handlePublic(req, res)) return;
+    } catch (err) {
+      sendHandlerError(res, err);
+      return;
+    }
     // PANT-2108: every write (any method but GET/HEAD/OPTIONS) needs the
     // Pantheon operator token, checked before any route sees the request.
     if (!requiresOperatorToken(req.method)) {
