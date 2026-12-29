@@ -46,6 +46,19 @@ Where Heimdall reads the token from, and who sends it: [Security](security.md). 
 | `GET` | `/healthz` | Liveness check. Always returns `{"status":"ok"}`. |
 | `GET` | `/readyz` | Readiness check: are lanes actually being sensed? `200 {"status":"ready"}` or `503 {"status":"degraded","reasons":[...]}` with per-check detail. See [operations](operations.md#health-and-readiness-endpoints). |
 | `GET` | `/metrics` | Prometheus-compatible metrics scrape endpoint. |
+| `GET` | `/health` | Liveness plus what chat this Heimdall offers (`chat.chat_completions`, `chat.models`, `chat.available`). See [Chat endpoint](chat-endpoint.md). |
+
+### Chat for apps (heimdall#184, PANT-3819)
+
+OpenAI-format chat answered on a healthy lane, for apps on this computer. Full guide: [Chat endpoint](chat-endpoint.md).
+
+| Method | Path | Auth | Description |
+|---|---|---|---|
+| `GET` | `/v1/models` | local + app token | Models the chat-capable lanes serve, with per-lane availability and tool-call support; `heimdall.excluded_lanes` names lanes that can't do chat and why. |
+| `POST` | `/v1/chat/completions` | local + app token | OpenAI chat completions, streamed or not, with tool calls. Fails over to the next lane before the answer starts. Answers carry `X-Heimdall-Lane`, `X-Heimdall-Provider`, `X-Heimdall-Model` and a `heimdall` field. |
+| `POST` | `/apps` | operator token | `{"name"}` → `201` with the app's token, shown once. |
+| `GET` | `/apps` | open read | Apps with `enabled`, `last_used_at` and usage per lane. Tokens are never listed. |
+| `POST` | `/apps/:id/disable`, `/apps/:id/enable` | operator token | Switch an app off or on. |
 
 ### Lanes
 
