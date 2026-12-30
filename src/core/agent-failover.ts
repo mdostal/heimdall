@@ -1,3 +1,4 @@
+import { subscription } from "./lending.js";
 // PANT-2954 (heimdall#141): failover binding for Multica agents.
 //
 // Each agent names a preferred lane plus ordered fallbacks. This module
@@ -182,6 +183,9 @@ function assess(
   const current = store.hasRecordedStatus(laneId) ? store.getCurrentStatus(laneId) : null;
   const status = current?.status ?? null;
   const base = { lane_id: laneId, role, status, error_code: current?.error_code ?? null, level };
+  if (subscription(lane) === "personal") {
+    return { ...base, eligible: false, reason: "personal subscriptions require per-task runtime dispatch" };
+  }
   const override = store.getManualOverride(laneId);
   if (override === "disabled") return { ...base, eligible: false, reason: "disabled by operator" };
   if (override !== "enabled" && status !== "up") {
@@ -223,7 +227,7 @@ export function planAgentFailover(
         failed_over: false,
         held: true,
         reason: "no listed lane is eligible; staying on the preferred lane",
-        env: config.lane_env[preferred],
+        env: registry.get(preferred) && subscription(registry.get(preferred)!) === "personal" ? {} : config.lane_env[preferred],
         candidates,
       };
     }

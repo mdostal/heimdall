@@ -1,3 +1,4 @@
+import { permitsDispatch } from "./lending.js";
 // heimdall#142 slice 6: one operator alert the moment a premium model becomes
 // unavailable.
 //
@@ -123,7 +124,7 @@ function modelsAtLevels(lane: Lane, store: StateStore, policy: LevelPolicy, leve
 }
 
 function laneRoutable(lane: Lane, store: StateStore, excluded: ReadonlySet<string>): boolean {
-  if (lane.credential === null || excluded.has(lane.lane_id)) return false;
+  if (lane.credential === null || !permitsDispatch(store, lane) || excluded.has(lane.lane_id)) return false;
   const override = store.getManualOverride(lane.lane_id);
   if (override === "disabled") return false;
   if (override === "enabled") return true;

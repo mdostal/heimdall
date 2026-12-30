@@ -1,3 +1,4 @@
+import { lendingStatus } from "./lending.js";
 // PANT-1948: the worker fleet across machines.
 //
 // A *worker* is one runtime on one machine, bound to a credential lane:
@@ -127,6 +128,8 @@ interface FleetState {
 
 /** The lane facts the fleet needs; a subset of GET /lanes. */
 export interface FleetLaneInfo {
+  lending?: ReturnType<typeof lendingStatus>;
+  multica_runtime_id?: string;
   lane_id: string;
   provider: string;
   status: string;
@@ -778,7 +781,9 @@ export class Fleet {
         const why = state.workers[worker.worker_id]?.reason;
         blocked = why ? `worker switched off in Heimdall: ${why}` : "worker switched off in Heimdall";
       } else if (!lane) blocked = `lane ${worker.lane_id} is not registered in Heimdall`;
-      else if (!lane.effective_enabled) {
+      else if (lane.lending?.role === "personal" && (!lane.lending.lending || !worker.runtime_id || worker.runtime_id !== lane.multica_runtime_id)) {
+        blocked = lane.lending.lending ? "personal runtime mismatch" : lane.lending.reason;
+      } else if (!lane.effective_enabled) {
         blocked = lane.manual_override === "disabled"
           ? `lane ${lane.lane_id} is disabled by the operator`
           : `lane ${lane.lane_id} is ${lane.status}${lane.reason ? `: ${lane.reason}` : ""}`;
@@ -908,16 +913,18 @@ export class Fleet {
  * for callers (status view, CLI, MCP) that do not go through GET /lanes.
  * effective_enabled follows the same rule as GET /lanes.
  */
-export function getFleetLanes(registry: LaneRegistry, store: StateStore): FleetLaneInfo[] {
+export function getFleetLanes(registry: LaneRegistry, store: StateStore, now = new Date()): FleetLaneInfo[] {
   return registry.list().map((lane) => {
     const status = store.getCurrentStatus(lane.lane_id);
     const override = store.getManualOverride(lane.lane_id);
     const value = status?.status ?? "down";
+    const lending = lendingStatus(store, lane, now);
     return {
       lane_id: lane.lane_id,
       provider: lane.provider,
       status: value,
-      effective_enabled: (lane.source === "multica" || lane.credential != null) && (override === "enabled" || (override === null && value === "up")),
+      ...(lending ? { lending, multica_runtime_id: lane.multica_runtime_id } : {}),
+      effective_enabled: (lending?.role !== "personal" || lending.lending) && (lane.source === "multica" || lane.credential != null) && (override === "enabled" || (override === null && value === "up")),
       reset_at: status?.reset_at ?? null,
       manual_reset_at: store.getManualResetAt(lane.lane_id),
       manual_override: override,

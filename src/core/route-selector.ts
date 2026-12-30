@@ -1,3 +1,4 @@
+import { permitsDispatch, subscription } from "./lending.js";
 import { requestProbe } from "./probe-triggers.js";
 import { existsSync } from "node:fs";
 import type { Lane, LaneRegistry } from "./lane-registry.js";
@@ -33,6 +34,7 @@ import { buildModelMixReport, DEFAULT_REPORT_DAYS, reportWindow, type ModelMixRe
 export { TASK_TYPES, type TaskType, parseTaskType };
 
 export interface AvailableRoute {
+  multica_runtime_id?: string;
   runtime: string;
   model: string;
   "token-ref": string;
@@ -309,7 +311,11 @@ function getRoutingCandidates(
     if (override === "enabled") return true;
     return statuses.get(lane.lane_id)?.status === "up";
   };
-  const credentialed = registry.list().filter((lane) => lane.credential !== null && !options.excludeLanes?.has(lane.lane_id));
+  const now = options.now ?? new Date();
+  const credentialed = registry.list().filter((lane) =>
+    !options.excludeLanes?.has(lane.lane_id) &&
+    (lane.credential !== null || subscription(lane) === "personal") &&
+    permitsDispatch(store, lane, now));
   const eligible = credentialed.filter(statusAllows);
 
   // heimdall#123: applied after status, so it wins over a manual "enabled"
@@ -342,7 +348,6 @@ function getRoutingCandidates(
     if (error instanceof LevelConfigError) throw new PolicyValidationError(error.message);
     throw error;
   }
-  const now = options.now ?? new Date();
   // heimdall#142 slice 5: lanes the operator put in max-usage mode (unexpired).
   const maxUsageLanes = new Set(store.getLaneMaxUsage(undefined, now).map((row) => row.lane_id));
   const gate = allowedLevels(levels, taskType, options.workClass);
@@ -732,6 +737,7 @@ function toAvailableRoute(
     runtime: lane.provider,
     model,
     "token-ref": lane.credential_ref,
+    ...(lane.multica_runtime_id ? { multica_runtime_id: lane.multica_runtime_id } : {}),
     lane_id: lane.lane_id,
     task_type: taskType,
     headroom: true,
@@ -804,6 +810,7 @@ export function parseAttempt(value: unknown): number | undefined | null {
 }
 
 export interface RouteResult {
+  multica_runtime_id?: string;
   decision_id: string | null;
   chosen_lane: string | null;
   ranked_candidates: ReadonlyArray<{ laneId: string; score: number }>;
@@ -968,6 +975,7 @@ export function getScoredRoute(
   const result: RouteResult = {
     decision_id: detail?.decisionId ?? null,
     chosen_lane: lane?.lane_id ?? null,
+    ...(lane?.multica_runtime_id ? { multica_runtime_id: lane.multica_runtime_id } : {}),
     ranked_candidates: detail?.rankedCandidates ?? [],
     rationale: detail?.rationale ?? "",
     experiment_arm: detail?.experimentArm ?? null,
