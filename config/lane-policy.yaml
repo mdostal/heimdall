@@ -1,0 +1,18 @@
+# Routing policy migrated from pantheon-v2/pantheon.lane-runners.yaml.
+# Runtime and runner IDs stay in Pantheon. Empty lists intentionally prohibit failover.
+lanes:
+  codex: {}
+  claude@ffevents:
+    failover:
+      to: []
+      return_home: false
+  claude-api@mathew.dostal:
+    failover:
+      to: []
+      return_home: false
+  claude-api@me.mdostal:
+    failover:
+      to: []
+      return_home: false
+  claude@mathew.dostal:
+    personal: true

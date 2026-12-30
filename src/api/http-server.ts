@@ -1,3 +1,5 @@
+import { RunnerPolicy, type DesiredRunnerState } from "../core/runner-policy.js";
+import { loadRunnerPolicies } from "../core/runner-policy-config.js";
 import { lendingStatus, observeSubscription, setLending, subscription } from "../core/lending.js";
 // GET /lanes — now backed by real credential loading + SQLite state storage
 // (REQ-07 + architecture.md's data model), replacing lhs-01's hardcoded
@@ -242,6 +244,7 @@ function handleJsonBody(
  * behavior change — null when unset.
  */
 export interface LaneStatusWithOverride extends LaneStatus {
+  desired: DesiredRunnerState;
   manual_override: ManualOverride;
   override_until: string | null;
   effective_enabled: boolean;
@@ -797,7 +800,7 @@ export function buildLaneRegistry(env: NodeJS.ProcessEnv = process.env, store?: 
   return new LaneRegistry([...declarations, ...persisted.map(({ token: _token, ...lane }) => lane)], {
     resolve: (ref) => tokens.get(ref) ?? source.resolve(ref),
     resolveDetailed: (ref) => tokens.has(ref) ? { state: "resolved", value: tokens.get(ref)! } : resolveCredential(source, ref),
-  });
+  }, { policies: loadRunnerPolicies(env) });
 }
 
 // hdl-rr-04: rotation status/action for one provider — never returns the
@@ -831,6 +834,8 @@ export function rotateProvider(rotationControllers: Map<string, RotationControll
   }
 }
 
+const runnerPolicies = new WeakMap<StateStore, RunnerPolicy>();
+
 export function getLaneStatuses(
   registry: LaneRegistry,
   store: StateStore,
@@ -852,7 +857,7 @@ export function getLaneStatuses(
     if (lane.credential_state === "credential_unavailable") registry.retryCredential(lane.lane_id);
   }
   const limitsByLane = store.getAllLimits(now);
-  return store.getAllCurrentStatuses().map((status) => {
+  const rows = store.getAllCurrentStatuses().map((status) => {
     const declared = registry.get(status.lane_id);
     const lending = declared ? lendingStatus(store, declared, now) : null;
     const override = store.getManualOverride(status.lane_id);
@@ -897,6 +902,10 @@ export function getLaneStatuses(
       max_usage: getMaxUsageStatus(store, status.lane_id, now),
     };
   });
+  let policy = runnerPolicies.get(store);
+  if (!policy) { policy = new RunnerPolicy(); runnerPolicies.set(store, policy); }
+  const decisions = policy.decide(rows, registry.policies, now);
+  return rows.map((row) => ({ ...row, desired: decisions.get(row.lane_id)! }));
 }
 
 /**
