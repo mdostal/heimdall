@@ -436,3 +436,16 @@ test("error code: Codex usage limit prefers retry-after over the 'try again at' 
   assert.equal(result.error_code, "quota_exceeded");
   assert.equal(result.reset_at, "2026-09-27T12:01:00.000Z");
 });
+
+for (const [message, expected] of [
+  ["resets Jan 1, 2027, 7pm (UTC)", "2027-01-01T19:00:00.000Z"],
+  ["resets Jan 1, 7pm (UTC)", "2027-01-01T19:00:00.000Z"],
+  ["resets January 1, 2027, 7pm (America/Chicago)", "2027-01-02T01:00:00.000Z"],
+]) {
+  test(`PANT-4517: provider date ${message}`, () => {
+    const signal = parseClaudeCapSignal(new Error(`You've hit your weekly limit · ${message}`), new Date("2026-12-30T18:00:00Z"));
+    assert.equal(signal?.reset_at, expected);
+    assert.equal(signal?.reset_at_known, true);
+    assert.equal(signal?.reset_at_fallback, false);
+  });
+}

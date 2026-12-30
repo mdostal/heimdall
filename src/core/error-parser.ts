@@ -244,6 +244,34 @@ const WEEKDAYS = ["sun", "mon", "tue", "wed", "thu", "fri", "sat"];
 // `rollover` is how far a reset time that already passed today moves forward:
 // a week for the weekly cap, a day for the 5-hour session limit.
 export function parseCliStyleResetTime(message: string, now: Date, rollover: number = WEEK_MS): string | null {
+  // Provider dates take precedence over recurring clocks, including year rollover.
+  const dated = message.match(/resets\s+([a-z]{3,9})\.?\s+(\d{1,2})(?:st|nd|rd|th)?(?:,?\s+(\d{4}))?(?:,?\s+|\s+at\s+)(\d{1,2})(?::(\d{2}))?\s*([ap]m)\s*\(([^)]+)\)/i);
+  if (dated) {
+    const [, monthName, dayText, yearText, hourText, minuteText = "0", ampm, zone] = dated;
+    const month = MONTHS.indexOf(monthName.slice(0, 3).toLowerCase());
+    const day = Number(dayText), clock = Number(hourText), minute = Number(minuteText);
+    if (month < 0 || day < 1 || clock < 1 || clock > 12 || minute > 59) return null;
+    const hour = clock % 12 + (ampm.toLowerCase() === "pm" ? 12 : 0);
+    try {
+      const fmt = new Intl.DateTimeFormat("en-US", { timeZone: zone, year: "numeric", month: "numeric", day: "numeric", hour: "numeric", minute: "numeric", hourCycle: "h23" });
+      for (const year of yearText ? [Number(yearText)] : [now.getUTCFullYear(), now.getUTCFullYear() + 1]) {
+        const wall = Date.UTC(year, month, day, hour, minute);
+        if (new Date(wall).getUTCMonth() !== month) continue;
+        let instant = wall;
+        for (let i = 0; i < 3; i++) {
+          const parts = Object.fromEntries(fmt.formatToParts(new Date(instant)).map(p => [p.type, p.value]));
+          const rendered = Date.UTC(Number(parts.year), Number(parts.month) - 1, Number(parts.day), Number(parts.hour), Number(parts.minute));
+          const delta = wall - rendered;
+          instant += delta;
+          if (!delta) {
+            if (yearText || instant > now.getTime()) return new Date(instant).toISOString();
+            break;
+          }
+        }
+      }
+    } catch { return null; }
+    return null;
+  }
   // heimdall#142: weekly resets name the day too ("resets Fri 1pm (America/Chicago)").
   const match = message.match(
     /resets\s+(?:(sun|mon|tue|wed|thu|fri|sat)[a-z]*,?\s+)?(\d{1,2})(?::(\d{2}))?\s*([ap]m)\s*\(([^)]+)\)/i,
