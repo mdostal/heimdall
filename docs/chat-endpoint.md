@@ -94,6 +94,8 @@ A request the provider rejects as malformed (another 4xx) goes back to the app w
 
 ### Claude plan lanes
 
+Only the shared subscription is eligible for local chat. See [subscription lending and migration](configuration.md#subscription-lending) before upgrading.
+
 Claude plans are used only the way the health check already uses them: Heimdall runs the owner's own, unchanged `claude` command on the owner's own computer, for the owner's own apps. The plan's sign-in token is never used for direct API calls, and must not be shared with other people ([Anthropic's terms](https://code.claude.com/docs/en/legal-and-compliance)). Don't expose this endpoint to anyone else.
 
 The command runs with its own tools switched off:

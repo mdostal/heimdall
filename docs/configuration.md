@@ -180,3 +180,82 @@ The `codex` CLI must be on `PATH` (`npm install -g @openai/codex`).
 - The `credential_ref` indirection means lane IDs (logged, reported) never contain the secret itself.
 - `HEIMDALL_TOKEN_REGISTRY_PATH` is chmod 600 by `scripts/setup-token-registry.sh`.
 - Never commit `.env` — it is in `.gitignore`.
+
+## Subscription lending
+
+Use one Claude subscription lane per account. The shared subscription uses
+`claude@ffevents` or `claude@ff.events`. Keep each API key in its own
+`claude-api@<account>` lane with a separate Portunus reference. Key routing
+has no lending switch.
+
+**Migration.** Heimdall treats other Claude OAuth credentials as private.
+They cannot supply a local chat backend, rotate into another account, run
+scheduled probes or lend via credential substitution. Check existing lane
+names before rollout. Never rename a personal lane to a shared ID.
+
+Register each personal subscription through the existing operator
+`POST /lanes` with a distinct runtime. For example, the following declaration
+starts with lending off.
+
+```json
+{
+  "lane_id": "claude@owner-a",
+  "provider": "claude",
+  "model": "claude-opus-5-5",
+  "source": "multica",
+  "multica_runtime_id": "dedicated-runtime-a",
+  "multica_agent_ids": []
+}
+```
+
+The runtime must already run on that account's box with its own login and
+config directory. No subscription token belongs in the declaration. Match
+the fleet worker's `runtime_id` to that runtime. Send new jobs only to the
+returned `multica_runtime_id`, rechecking availability at dispatch. A loan
+has an empty token reference. Never substitute the dispatcher's login.
+A shared runtime, missing runtime or changed binding cannot inherit an offer.
+
+### Observations
+
+On each box, combine the [Claude Code status line](https://code.claude.com/docs/en/statusline)
+`rate_limits` object with a UTC `observed_at` from the actual sample, the
+registered `runtime_id` (null for a credential-backed shared subscription)
+and the box guard's observed `operator_active` boolean. Pipe the JSON into
+`node bin/subscription-report.js` locally. Only the two usage windows,
+resets, timestamp, runtime ID and activity leave this filter. Never forward
+the raw status line or a login. Missing measurements stay unknown.
+
+Have a trusted relay send the filtered output to
+`POST /lanes/<encoded-lane-id>/subscription-usage` with the Portunus
+operator header. On a trusted host, the helper can also take the original
+observation on stdin and post directly with `--post <lane-id>` using
+`HEIMDALL_URL` (HTTPS or loopback) and a Portunus-injected
+`PANTHEON_OPERATOR_TOKEN`. Keep the operator secret away from personal
+sessions. The helper is a one-shot reader. Wire the guard to send a new
+observation immediately on activity, even if usage is missing. Send fresh
+idle evidence more often than once a minute. Never refresh a timestamp on
+cached measurements. With no guard feed, lending stays closed.
+
+### Controls and inspection
+
+Read `GET /lanes/<encoded-lane-id>/lending`, `GET /status`, the dashboard
+or `heimdall status`. The reason explains whether the account offers
+capacity before task policy and model selection. To configure a personal
+lane while leaving it off, the operator can POST the following to its
+`/lending` endpoint. These are example values only.
+
+```json
+{"enabled":false,"window_hours":3,"below_percent":55,"reserve_percent":20}
+```
+
+Only an explicit authenticated operator write with all four fields can
+enable lending. Send `{"enabled":false}` to stop new work immediately.
+SQLite stores the switch and thresholds per lane and runtime. Startup
+invalidates idle evidence. The open development mode cannot change these
+controls or submit observations.
+
+The final window includes its start and excludes reset. Weekly usage must
+be strictly below the threshold. Both windows must have strictly more
+than the reserve remaining. Activity, missing data, samples aged 60 seconds
+or more, either reset, or a disabled or unhealthy lane close the offer.
+Running jobs finish. No paid settings change.
