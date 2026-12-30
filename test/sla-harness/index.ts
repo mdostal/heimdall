@@ -234,7 +234,7 @@ export async function measureTransition(scenario: TransitionScenario): Promise<M
   const store = new StateStore(":memory:");
   const registry = new LaneRegistry(
     [
-      { lane_id: HARNESS_LANE_ID, provider: "claude", credential_ref: "SLA_HARNESS_TOKEN" },
+      { lane_id: HARNESS_LANE_ID, provider: "claude", model: "claude-test-model", credential_ref: "SLA_HARNESS_TOKEN" },
       { lane_id: BACKUP_LANE_ID, provider: "codex", credential_ref: "SLA_HARNESS_BACKUP_TOKEN" },
     ],
     { resolve: () => "fake-credential" },
