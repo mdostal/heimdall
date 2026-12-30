@@ -774,7 +774,11 @@ export class Fleet {
       const reported = reportFresh ? saved.report?.workers[worker.worker_id] : undefined;
       const running = reported?.running ?? null;
       let online: boolean | null = reported?.online ?? null;
-      if (online === null && runtimes && worker.runtime_id) online = runtimes[worker.runtime_id] === true;
+      // Core's snapshot may cover only one workspace. An absent ID is no
+      // observation, not evidence that another workspace's runtime is offline.
+      if (online === null && runtimes && worker.runtime_id && Object.hasOwn(runtimes, worker.runtime_id)) {
+        online = runtimes[worker.runtime_id];
+      }
 
       let blocked: string | null = null;
       if (override === "off") {

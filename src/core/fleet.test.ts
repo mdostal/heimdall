@@ -377,3 +377,15 @@ test("renderFleetText shows per machine and per worker: running/cap, provider, s
     assert.match(text, /host-b \(operator@host-b\): running \?, level 0\/8, drain: no report from the machine guard yet/);
   });
 });
+
+test("PANT-4517: a workspace-scoped runtime snapshot does not mark other workspaces offline", () => {
+  withStore((store) => {
+    const fleet = fleetOf(store);
+    fleet.noteRuntimes({ "rt-host-a-claude": true }, at(0));
+    const codex = fleet.view(lanes(), at(1)).machines[0].workers[1];
+    assert.equal(codex.online, null);
+    assert.equal(codex.available, true);
+    fleet.report("host-a", { workers: { "host-a-codex": { online: false } } }, lanes(), at(1));
+    assert.equal(fleet.view(lanes(), at(1)).machines[0].workers[1].available, false);
+  });
+});

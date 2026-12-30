@@ -54,15 +54,11 @@ export async function probeClaudeLane(
   return probeClaudeApiKeyLane(credential, fetchImpl);
 }
 
-// PANT-2954 (heimdall#141): GET /v1/models proves the key and the API, not
-// the key's credit: a prepaid key with no credit left still lists models, so
-// it probes `up` while every task on it fails "Credit balance is too low". So once a
-// lane is flagged billing_error, LanePipeline asks this instead: a real
-// one-token completion on the lane's own model, which a zero-credit key
-// cannot pass. It only runs while the lane is flagged (the billing backoff is
-// a day), so the cost is one token a day per out-of-credit key. A
-// subscription token's normal probe is already a real completion. Returns
-// null when credit can't be checked (no model id to call).
+// PANT-2954 / PANT-4517: GET /v1/models succeeds even for a prepaid key
+// with no credit. LanePipeline uses this real one-token completion for every
+// API-key health probe, including admission before the first routed task.
+// Billing failures retain their daily backoff. Subscription probes already
+// perform real completions. A missing model returns null, never proof of credit.
 const CLAUDE_MESSAGES_URL = "https://api.anthropic.com/v1/messages";
 
 export async function probeClaudeCredit(

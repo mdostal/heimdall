@@ -103,7 +103,7 @@ export interface ProviderAdapters {
   /**
    * PANT-2954: a probe that proves the credential has credit, for a provider
    * whose `probe` can pass on a key with none (Claude's GET /v1/models). Run
-   * instead of `probe` while the lane is flagged billing_error. Resolves null
+   * instead of `probe` for API-key admission and while billing_error is open. Resolves null
    * when it can't check (e.g. no model id to call); the lane then stays
    * out_of_credit until a routed task succeeds or an operator clears it,
    * rather than trusting a probe that can't see credit. A provider without
@@ -307,7 +307,12 @@ export class LanePipeline {
     if (this.adapters.probeCredit && this.store.hasOpenBillingError(lane.lane_id)) {
       return this.refreshBillingFlagged(lane, lane.credential, now);
     }
-    const probe = await this.adapters.probe(lane.credential, this.deps.fetchImpl);
+    // A model listing proves authentication, but not prepaid credit. Check a
+    // real completion before admitting an API-key lane, including its first probe.
+    const probe: Awaited<ReturnType<ProviderAdapters["probe"]>> = this.adapters.probeCredit && !lane.credential.startsWith("sk-ant-oat01-")
+      ? await this.adapters.probeCredit(lane.credential, probeModelId(lane), this.deps.fetchImpl)
+        ?? { status: "degraded" as const, reset_at: null, reason: "no model to verify credit with", error_code: "unknown" as const }
+      : await this.adapters.probe(lane.credential, this.deps.fetchImpl);
     this.recordLimits(lane.lane_id, probe.limits, "active_probe", now);
     return this.persistResolved(lane.lane_id, resolveStatus(probe), "active_probe", now, probe.reset_at_fallback === true);
   }
@@ -399,7 +404,11 @@ export class LanePipeline {
       }
     }
     const priorRawVerdict = this.lastRawVerdictByLane.get(laneId) ?? null;
-    const corroboration = resolveWithCorroboration({
+    // An authenticated billing rejection is definitive account evidence.
+    // Keep corroboration for transient failures and public status signals.
+    const corroboration = source !== "public_status" && resolved.status === "out_of_credit" && resolved.error_code === "billing_error"
+      ? { verdict: resolved.status, corroborated: true }
+      : resolveWithCorroboration({
       latestVerdict: resolved.status,
       priorVerdict: priorRawVerdict,
     });

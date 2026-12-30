@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { LanePipeline, claudeAdapters, codexAdapters, type RefreshDeps } from "./lane-pipeline.js";
+import { LanePipeline, claudeAdapters, codexAdapters, openrouterAdapters, type RefreshDeps } from "./lane-pipeline.js";
 import { StateStore } from "./state-store.js";
 import type { Lane } from "./lane-registry.js";
 
@@ -9,6 +9,7 @@ const CLAUDE_LANE: Lane = {
   provider: "claude",
   credential_ref: "CLAUDE_TOKEN",
   credential: "sk-ant-fake",
+  model: "claude-sonnet-4-6",
 };
 
 const CODEX_LANE: Lane = {
@@ -323,7 +324,7 @@ test("PANT-932: an unreachable credential source reports down/credential_unavail
 
 test("PANT-932: once the credential source recovers, the next tick resolves the credential and probes the lane up", async () => {
   const store = new StateStore(":memory:");
-  const lane: Lane = { ...UNCONFIGURED_LANE, credential_state: "credential_unavailable", credential_detail: "down" };
+  const lane: Lane = { ...UNCONFIGURED_LANE, model: "claude-sonnet-4-6", credential_state: "credential_unavailable", credential_detail: "down" };
   store.upsertLane({ lane_id: lane.lane_id, provider: lane.provider, credential_ref: lane.credential_ref });
   const pipeline = new LanePipeline(
     store,
@@ -427,7 +428,7 @@ test("PANT-2954: with no model to call, the lane holds its billing verdict inste
   const { fetchImpl, calls } = creditFetch(200, {});
   const pipeline = new LanePipeline(store, baseDeps({ fetchImpl }), claudeAdapters());
 
-  await pipeline.refresh({ ...CLAUDE_LANE, models: [] });
+  await pipeline.refresh({ ...CLAUDE_LANE, model: undefined, models: [] });
 
   const status = store.getCurrentStatus(CLAUDE_LANE.lane_id);
   assert.equal(status?.status, "out_of_credit");
@@ -451,7 +452,7 @@ test("PANT-2954: the hold never escalates a single uncorroborated billing report
   const { fetchImpl } = creditFetch(200, {});
   const pipeline = new LanePipeline(store, baseDeps({ fetchImpl }), claudeAdapters());
 
-  for (let tick = 0; tick < 3; tick++) await pipeline.refresh({ ...CLAUDE_LANE, models: [] });
+  for (let tick = 0; tick < 3; tick++) await pipeline.refresh({ ...CLAUDE_LANE, model: undefined, models: [] });
 
   const status = store.getCurrentStatus(CLAUDE_LANE.lane_id);
   assert.equal(status?.status, "degraded");
@@ -500,7 +501,7 @@ test("PANT-2954: a later non-billing row (e.g. a pushed failure with other text)
 test("PANT-2954: a lane that probed up earlier in the same process is corroborated in one tick once flagged", async () => {
   const store = new StateStore(":memory:");
   store.upsertLane({ lane_id: CLAUDE_API_LANE.lane_id, provider: "claude", credential_ref: CLAUDE_API_LANE.credential_ref });
-  const { fetchImpl } = creditFetch(400, { type: "error", error: { type: "invalid_request_error", message: "Your credit balance is too low to access the Anthropic API." } });
+  const { fetchImpl } = creditFetch([200, 400], { type: "error", error: { type: "invalid_request_error", message: "Your credit balance is too low to access the Anthropic API." } });
   const pipeline = new LanePipeline(store, baseDeps({ fetchImpl }), claudeAdapters());
   await pipeline.refresh(CLAUDE_API_LANE);
   assert.equal(store.getCurrentStatus(CLAUDE_API_LANE.lane_id)?.status, "up");
@@ -519,14 +520,28 @@ test("PANT-2954: a lane that probed up earlier in the same process is corroborat
   assert.equal(store.getCurrentStatus(CLAUDE_API_LANE.lane_id)?.status, "out_of_credit");
 });
 
-test("PANT-2954: a lane that isn't billing-flagged keeps the cheap models probe", async () => {
+test("PANT-4517: a newly exhausted API lane is detected before any task fails", async () => {
   const { store, setup } = seedStore();
   setup();
-  const { fetchImpl, calls } = creditFetch(400);
+  const { fetchImpl, calls } = creditFetch(400, { error: { message: "Your credit balance is too low to access the Anthropic API." } });
   const pipeline = new LanePipeline(store, baseDeps({ fetchImpl }), claudeAdapters());
 
   await pipeline.refresh(CLAUDE_API_LANE);
 
-  assert.equal(store.getCurrentStatus(CLAUDE_API_LANE.lane_id)?.status, "up");
-  assert.ok(!calls.some((url) => url.endsWith("/v1/messages")));
+  assert.equal(store.getCurrentStatus(CLAUDE_API_LANE.lane_id)?.status, "out_of_credit");
+  assert.ok(calls.some((url) => url.endsWith("/v1/messages")));
+  assert.equal(store.getCurrentStatus(CLAUDE_API_LANE.lane_id)?.error_code, "billing_error");
+});
+
+
+test("PANT-4517: authenticated OpenRouter zero balance is immediately out of credit", async () => {
+  const store = new StateStore(":memory:");
+  const lane: Lane = { lane_id: "openrouter", provider: "openrouter", credential_ref: "OPENROUTER_API_KEY", credential: "sk-fake" };
+  store.upsertLane({ lane_id: lane.lane_id, provider: lane.provider, credential_ref: lane.credential_ref });
+  const fetchImpl = (async () => new Response(JSON.stringify({ data: { limit_remaining: 0 } }), { status: 200 })) as typeof fetch;
+  const pipeline = new LanePipeline(store, baseDeps({ fetchImpl }), openrouterAdapters());
+  await pipeline.refresh(lane);
+  assert.equal(store.getCurrentStatus(lane.lane_id)?.status, "out_of_credit");
+  assert.equal(store.getCurrentStatus(lane.lane_id)?.error_code, "billing_error");
+  store.close();
 });

@@ -48,10 +48,10 @@ function tmpEnvPath(): string {
   return path.join(os.tmpdir(), `heimdall-http-server-test-${Date.now()}-${Math.random().toString(36).slice(2)}.env`);
 }
 
-function registryWithOneConfiguredLane(): LaneRegistry {
+function registryWithOneConfiguredLane(model?: string): LaneRegistry {
   const env = { CLAUDE_TOKEN: "secret" };
   return new LaneRegistry(
-    [{ lane_id: "claude@demo-lane", provider: "claude", credential_ref: "CLAUDE_TOKEN" }],
+    [{ lane_id: "claude@demo-lane", provider: "claude", model, credential_ref: "CLAUDE_TOKEN" }],
     new EnvCredentialSource(env),
   );
 }
@@ -191,7 +191,7 @@ test("GET /lanes returns 200 with JSON matching getLaneStatuses", async () => {
 });
 
 test("GET /lanes reflects a status persisted by the Claude signal pipeline (lhs-03f end-to-end)", async () => {
-  const registry = registryWithOneConfiguredLane();
+  const registry = registryWithOneConfiguredLane("claude-test-model");
   const store = new StateStore(":memory:");
   const lane = registry.get("claude@demo-lane");
   assert.ok(lane);
