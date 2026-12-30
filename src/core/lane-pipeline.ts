@@ -309,9 +309,9 @@ export class LanePipeline {
     }
     // A model listing proves authentication, but not prepaid credit. Check a
     // real completion before admitting an API-key lane, including its first probe.
-    const probe = this.adapters.probeCredit && !lane.credential.startsWith("sk-ant-oat01-")
+    const probe: Awaited<ReturnType<ProviderAdapters["probe"]>> = this.adapters.probeCredit && !lane.credential.startsWith("sk-ant-oat01-")
       ? await this.adapters.probeCredit(lane.credential, probeModelId(lane), this.deps.fetchImpl)
-        ?? { status: "degraded" as const, reset_at: null, reason: "no model to verify credit with", error_code: "unconfigured" as const }
+        ?? { status: "degraded" as const, reset_at: null, reason: "no model to verify credit with", error_code: "unknown" as const }
       : await this.adapters.probe(lane.credential, this.deps.fetchImpl);
     this.recordLimits(lane.lane_id, probe.limits, "active_probe", now);
     return this.persistResolved(lane.lane_id, resolveStatus(probe), "active_probe", now, probe.reset_at_fallback === true);
@@ -404,7 +404,11 @@ export class LanePipeline {
       }
     }
     const priorRawVerdict = this.lastRawVerdictByLane.get(laneId) ?? null;
-    const corroboration = resolveWithCorroboration({
+    // An authenticated billing rejection is definitive account evidence.
+    // Keep corroboration for transient failures and public status signals.
+    const corroboration = source !== "public_status" && resolved.status === "out_of_credit" && resolved.error_code === "billing_error"
+      ? { verdict: resolved.status, corroborated: true }
+      : resolveWithCorroboration({
       latestVerdict: resolved.status,
       priorVerdict: priorRawVerdict,
     });

@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { LanePipeline, claudeAdapters, codexAdapters, type RefreshDeps } from "./lane-pipeline.js";
+import { LanePipeline, claudeAdapters, codexAdapters, openrouterAdapters, type RefreshDeps } from "./lane-pipeline.js";
 import { StateStore } from "./state-store.js";
 import type { Lane } from "./lane-registry.js";
 
@@ -528,7 +528,20 @@ test("PANT-4517: a newly exhausted API lane is detected before any task fails", 
 
   await pipeline.refresh(CLAUDE_API_LANE);
 
-  assert.equal(store.getCurrentStatus(CLAUDE_API_LANE.lane_id)?.status, "degraded");
+  assert.equal(store.getCurrentStatus(CLAUDE_API_LANE.lane_id)?.status, "out_of_credit");
   assert.ok(calls.some((url) => url.endsWith("/v1/messages")));
   assert.equal(store.getCurrentStatus(CLAUDE_API_LANE.lane_id)?.error_code, "billing_error");
+});
+
+
+test("PANT-4517: authenticated OpenRouter zero balance is immediately out of credit", async () => {
+  const store = new StateStore(":memory:");
+  const lane: Lane = { lane_id: "openrouter", provider: "openrouter", credential_ref: "OPENROUTER_API_KEY", credential: "sk-fake" };
+  store.upsertLane({ lane_id: lane.lane_id, provider: lane.provider, credential_ref: lane.credential_ref });
+  const fetchImpl = (async () => new Response(JSON.stringify({ data: { limit_remaining: 0 } }), { status: 200 })) as typeof fetch;
+  const pipeline = new LanePipeline(store, baseDeps({ fetchImpl }), openrouterAdapters());
+  await pipeline.refresh(lane);
+  assert.equal(store.getCurrentStatus(lane.lane_id)?.status, "out_of_credit");
+  assert.equal(store.getCurrentStatus(lane.lane_id)?.error_code, "billing_error");
+  store.close();
 });
