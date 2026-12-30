@@ -1,4 +1,4 @@
-import { spawnSync } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdtempSync, rmSync } from "node:fs";
@@ -9,7 +9,7 @@ import { LaneRegistry, type LaneDeclaration } from "./lane-registry.js";
 import { StateStore } from "./state-store.js";
 import { lendingStatus, observeSubscription, setLending } from "./lending.js";
 import { getAvailableRoute, getScoredRoute, useRouteLedgerPath } from "./route-selector.js";
-import { getFleetLanes } from "./fleet.js";
+import { Fleet, getFleetLanes, parseFleetConfig } from "./fleet.js";
 import { RotationController } from "./rotation-controller.js";
 import { planAgentFailover } from "./agent-failover.js";
 import { createHttpServer, getLaneStatuses } from "../api/http-server.js";
@@ -173,6 +173,18 @@ test("HTTP requires operator authorization even with dev writes open and rejects
       const report = await post({ ...sample, observed_at: new Date().toISOString(), operator_active: true }, true, "subscription-usage");
       assert.equal(report.status, 200);
       assert.equal((await report.json()).reason, "operator_active");
+      const relay = spawn(process.execPath, ["bin/subscription-report.js", "--post", first], {
+        env: { HEIMDALL_URL: new URL(url).origin, PANTHEON_OPERATOR_TOKEN: "fixture" }, timeout: 10000,
+      });
+      relay.stdin.end(JSON.stringify({ observed_at: new Date().toISOString(), runtime_id: sample.runtime_id,
+        operator_active: false, rate_limits: { seven_day: { used_percentage: 17 } } }));
+      const [code] = await once(relay, "exit");
+      assert.equal(code, 0);
+      const current = await (await fetch(url + "lending")).json();
+      assert.equal(current.weekly_all_models.used_percent, 17);
+      assert.equal(current.weekly_all_models.resets_at, null);
+      assert.equal(current.five_hour.used_percent, null);
+      assert.equal(current.reason, "usage_unknown");
       assert.equal((await post({ enabled: false })).status, 200);
     } finally { await new Promise<void>(resolve => server.close(() => resolve())); }
   }
@@ -201,4 +213,28 @@ test("box reader forwards only observed status-line fields and rejects mismatche
   assert.equal(getAvailableRoute("build", registry, store, { now })?.lane_id, first);
   registry.register({ lane_id: "claude@collision", provider: "claude", credential_ref: "", source: "multica", multica_runtime_id: lane.multica_runtime_id });
   assert.equal(getAvailableRoute("build", registry, store, { now }), null);
+});
+
+test("fleet drains new starts on activity and preserves running work on the original box", t => {
+  const store = new StateStore();
+  t.after(() => store.close());
+  const registry = setup(store);
+  const lane = registry.get(first)!;
+  const fleet = new Fleet(store, parseFleetConfig({
+    machines: [{ machine: "host" }],
+    workers: ["correct", "other"].map(worker_id => ({
+      worker_id, machine: "host", lane_id: first, runtime: "claude", capacity: 2,
+      runtime_id: worker_id === "correct" ? lane.multica_runtime_id : "other-box",
+      agents: [{ name: worker_id, boards: ["TEST"] }],
+    })),
+  }));
+  assert.ok(setLending(store, lane, policy));
+  assert.ok(observeSubscription(store, lane, sample, now));
+  const lanes = () => getFleetLanes(registry, store, now);
+  fleet.report("host", { workers: { correct: { running: 1, online: true } } }, lanes(), now);
+  assert.deepEqual(fleet.available(lanes(), { now }).candidates.map(c => c.worker_id), ["correct"]);
+  assert.ok(observeSubscription(store, lane, { ...sample, operator_active: true }, now));
+  assert.equal(observeSubscription(store, lane, sample, now), false);
+  assert.deepEqual(fleet.available(lanes(), { now }).candidates, []);
+  assert.equal(fleet.view(lanes(), now).machines[0].workers[0].running, 1);
 });

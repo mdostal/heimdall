@@ -1125,7 +1125,7 @@ const DISPATCH_PROBE_STATUSES: readonly string[] = ["degraded", "down", "out_of_
  */
 function requestDispatchProbes(registry: LaneRegistry, store: StateStore): void {
   for (const lane of registry.list()) {
-    if (lane.credential === null || store.getManualOverride(lane.lane_id) === "disabled") continue;
+    if (lane.credential === null || subscription(lane) === "personal" || store.getManualOverride(lane.lane_id) === "disabled") continue;
     const status = store.getCurrentStatus(lane.lane_id)?.status;
     if (status && DISPATCH_PROBE_STATUSES.includes(status)) requestProbe(lane.lane_id, "dispatch_suspect");
   }

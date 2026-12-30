@@ -1,3 +1,4 @@
+import { subscription } from "./core/lending.js";
 // Real service entrypoint — composes everything built across the
 // lane-health-status, hdl-scheduler, and hdl-actuation epics into one
 // running Heimdall: lane registry + state store + Argus telemetry + per-lane
@@ -169,7 +170,7 @@ export function composeService(options: ComposeServiceOptions = {}): ComposedSer
       credential_ref: lane.credential_ref,
     });
 
-    if (lane.source === "multica") continue;
+    if (lane.source === "multica" || subscription(lane) === "personal") continue;
     const buildAdapters = PROVIDER_ADAPTERS[lane.provider];
     if (!buildAdapters) {
       console.error(

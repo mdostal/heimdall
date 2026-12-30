@@ -82,7 +82,8 @@ export function observeSubscription(store: StateStore, lane: Lane, input: Record
     const active = typeof input.operator_active === "boolean" ? Number(input.operator_active) : null;
     const result = db.prepare(`INSERT INTO subscription_activity(binding, observed_ms, active) VALUES (?, ?, ?)
       ON CONFLICT(binding) DO UPDATE SET observed_ms=excluded.observed_ms, active=excluded.active
-      WHERE excluded.observed_ms > subscription_activity.observed_ms`).run(key(lane), at, active);
+      WHERE excluded.observed_ms > subscription_activity.observed_ms
+        OR (excluded.observed_ms = subscription_activity.observed_ms AND excluded.active IS NOT 0)`).run(key(lane), at, active);
     if (!result.changes) {
       db.exec("ROLLBACK");
       return false;
@@ -116,6 +117,12 @@ export function lendingStatus(store: StateStore, lane: Lane, now = new Date()) {
   const active = activity && fresh(activity.observed_ms) ? activity.active : null;
   const limits = store.getLimits(lane.lane_id, now);
   const [week, session] = kinds.map(kind => limits.find(l => l.kind === kind));
+  // A previous window's percentage is never current after its reset.
+  function current(limit: typeof week) {
+    if (!limit) return null;
+    if (instant(limit.resets_at) <= time) return { ...limit, used_percent: null, state: "unknown" as const };
+    return limit;
+  }
   const reset = instant(week?.resets_at);
   const reason = (): string => {
     if (role === "shared") return "shared_default";
@@ -140,7 +147,7 @@ export function lendingStatus(store: StateStore, lane: Lane, now = new Date()) {
   const why = reason();
   return { role, enabled: settings?.enabled ?? false, settings, lending: why === "lending", reason: why,
     operator_active: active === null ? null : active === 1,
-    weekly_all_models: week ?? null, five_hour: session ?? null };
+    weekly_all_models: current(week), five_hour: current(session) };
 }
 
 export function permitsDispatch(store: StateStore, lane: Lane, now = new Date()): boolean {
