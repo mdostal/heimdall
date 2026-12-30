@@ -21,6 +21,7 @@ function testEnv(): NodeJS.ProcessEnv {
   return {
     HEIMDALL_LANE_1_ID: "claude@demo-lane",
     HEIMDALL_LANE_1_PROVIDER: "claude",
+    HEIMDALL_LANE_1_MODEL: "claude-test-model",
     HEIMDALL_LANE_1_CREDENTIAL_REF: "CLAUDE_TOKEN",
     CLAUDE_TOKEN: "sk-ant-fake",
     HEIMDALL_LANE_2_ID: "codex",
@@ -33,7 +34,13 @@ function testEnv(): NodeJS.ProcessEnv {
 }
 
 function mockFetch(): typeof fetch {
-  return (async (url: unknown) => {
+  return (async (url: unknown, init?: RequestInit) => {
+    if (url === "https://api.anthropic.com/v1/messages") {
+      assert.equal(init?.method, "POST");
+      const body = JSON.parse(String(init?.body));
+      assert.equal(body.model, "claude-test-model");
+      assert.equal(body.max_tokens, 1);
+    }
     if (typeof url === "string" && url.includes("incidents.json")) {
       // Gemini's public-status feed is a flat incident array, not a
       // StatusPage.io component snapshot — see signal-sources/public-status/gemini.ts.
@@ -65,7 +72,7 @@ test("composeService wires one InProcessScheduler per configured lane", () => {
   service.stopAll();
 });
 
-test("PANT-753: every lane is probed at startup (never left on the all-down fallback)", async () => {
+test("PANT-753: every lane is probed at startup (never left on the all-down fallback)", async (t) => {
   const env = testEnv();
   const service = composeService({
     env,
@@ -73,6 +80,7 @@ test("PANT-753: every lane is probed at startup (never left on the all-down fall
     skipHttpListen: true,
     port: 0,
   });
+  t.after(() => service.stopAll());
 
   assert.equal(service.inProcessSchedulers.length, 2);
 
@@ -88,8 +96,6 @@ test("PANT-753: every lane is probed at startup (never left on the all-down fall
     const current = service.store.getCurrentStatus(id);
     assert.equal(current?.status, "up", `${id} should be probed up at startup, got ${current?.status} (${current?.reason})`);
   }
-
-  service.stopAll();
 });
 
 test("hdl-rr-04: a provider with only 1 credentialed lane gets no RotationController", () => {
@@ -111,6 +117,7 @@ test("hdl-rr-04: a provider with 2+ credentialed lanes gets a RotationController
       ...testEnv(),
       HEIMDALL_LANE_3_ID: "claude-b",
       HEIMDALL_LANE_3_PROVIDER: "claude",
+      HEIMDALL_LANE_3_MODEL: "claude-test-model",
       HEIMDALL_LANE_3_CREDENTIAL_REF: "CLAUDE_TOKEN_B",
       CLAUDE_TOKEN_B: "sk-ant-fake-b",
     },
@@ -124,13 +131,14 @@ test("hdl-rr-04: a provider with 2+ credentialed lanes gets a RotationController
   service.stopAll();
 });
 
-test("a lane seeded as degraded gets engaged by its InProcessScheduler end-to-end", async () => {
+test("a lane seeded as degraded gets engaged by its InProcessScheduler end-to-end", async (t) => {
   const service = composeService({
     env: testEnv(),
     fetchImpl: mockFetch(),
     skipHttpListen: true,
     port: 0,
   });
+  t.after(() => service.stopAll());
 
   service.store.recordStatus({
     lane_id: "claude@demo-lane",
@@ -147,8 +155,6 @@ test("a lane seeded as degraded gets engaged by its InProcessScheduler end-to-en
   // mockFetch returns healthy responses, so the lane should resolve to up.
   const current = service.store.getCurrentStatus("claude@demo-lane");
   assert.equal(current?.status, "up");
-
-  service.stopAll();
 });
 
 test("a gemini-provider lane gets a real pipeline + schedulers wired up, resolving end-to-end", async () => {
@@ -593,6 +599,7 @@ test("PANT-829: shutdown() clears every timer composeService started and closes 
     // Two credentialed claude lanes, so a cap-reset rotation job starts too.
     HEIMDALL_LANE_3_ID: "claude@second",
     HEIMDALL_LANE_3_PROVIDER: "claude",
+    HEIMDALL_LANE_3_MODEL: "claude-test-model",
     HEIMDALL_LANE_3_CREDENTIAL_REF: "CLAUDE_TOKEN_2",
     CLAUDE_TOKEN_2: "sk-ant-fake-2",
   };
@@ -732,6 +739,7 @@ function singleClaudeLaneEnv(dbPath?: string): NodeJS.ProcessEnv {
   return {
     HEIMDALL_LANE_1_ID: "claude@demo-lane",
     HEIMDALL_LANE_1_PROVIDER: "claude",
+    HEIMDALL_LANE_1_MODEL: "claude-test-model",
     HEIMDALL_LANE_1_CREDENTIAL_REF: "CLAUDE_TOKEN",
     CLAUDE_TOKEN: "sk-ant-fake",
     PANTHEON_OPERATOR_TOKEN: TEST_OPERATOR_TOKEN,
@@ -958,6 +966,7 @@ test("PANT-932: started with core-api unreachable, lanes report credential_unava
   const env: NodeJS.ProcessEnv = {
     HEIMDALL_LANE_1_ID: "claude@demo-work",
     HEIMDALL_LANE_1_PROVIDER: "claude",
+    HEIMDALL_LANE_1_MODEL: "claude-test-model",
     HEIMDALL_LANE_1_CREDENTIAL_REF: "CLAUDE_DEMO_WORK_TOKEN",
     HEIMDALL_CREDENTIAL_SOURCE: "pantheon",
     PANTHEON_API_URL: `http://127.0.0.1:${coreApiPort}`,
