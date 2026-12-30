@@ -41,6 +41,7 @@ export function resolveDefaultDbPath(
 }
 
 const SCHEMA = `
+CREATE TABLE IF NOT EXISTS subscription_activity (binding TEXT PRIMARY KEY, observed_ms INTEGER NOT NULL, active INTEGER);
 CREATE TABLE IF NOT EXISTS api_lane_declarations (
   lane_id TEXT PRIMARY KEY,
   provider TEXT NOT NULL,
