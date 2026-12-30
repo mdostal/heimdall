@@ -1,3 +1,4 @@
+import { lendingStatus, observeSubscription, setLending, subscription } from "../core/lending.js";
 // GET /lanes — now backed by real credential loading + SQLite state storage
 // (REQ-07 + architecture.md's data model), replacing lhs-01's hardcoded
 // fixture. Status values are still placeholders (down/unconfigured for every
@@ -294,6 +295,7 @@ export interface LaneStatusWithOverride extends LaneStatus {
   /** heimdall#142 slice 5 — the account's max-usage switch (with expiry)
    * and its paid switches (`credits`, `spend_cap`), reported only. */
   max_usage: MaxUsageStatus;
+  lending: ReturnType<typeof lendingStatus>;
 }
 
 const VALID_OVERRIDE_STATES = new Set(["enabled", "disabled", "auto"]);
@@ -852,6 +854,7 @@ export function getLaneStatuses(
   const limitsByLane = store.getAllLimits(now);
   return store.getAllCurrentStatuses().map((status) => {
     const declared = registry.get(status.lane_id);
+    const lending = declared ? lendingStatus(store, declared, now) : null;
     const override = store.getManualOverride(status.lane_id);
     const limits = limitsByLane.get(status.lane_id) ?? [];
     const headroom = getLaneHeadroom(
@@ -867,7 +870,8 @@ export function getLaneStatuses(
       ...status,
       manual_override: override,
       override_until: store.getOverrideUntil(status.lane_id),
-      effective_enabled: (declared?.source === "multica" || declared?.credential != null) && (override === "enabled" || (override === null && status.status === "up")),
+      lending,
+      effective_enabled: (lending?.role !== "personal" || lending.lending) && (declared?.source === "multica" || declared?.credential != null) && (override === "enabled" || (override === null && status.status === "up")),
       override_reason: store.getOverrideReason(status.lane_id),
       credential_configured: declared?.credential != null,
       credential_state: declared?.credential_state ?? "unconfigured",
@@ -2255,6 +2259,24 @@ export function createHttpServer(
       res.end(JSON.stringify(wire));
       return;
     }
+    const loan = req.url?.match(/^\/lanes\/([^/]+)\/(lending|subscription-usage)$/);
+    if (loan && (req.method === "POST" || req.method === "GET")) {
+      const lane = registry.get(decodeURIComponent(loan[1]));
+      if (!lane || !subscription(lane)) return json(res, 404, { error: "unknown_subscription" });
+      if (req.method === "GET") return json(res, 200, lendingStatus(store, lane));
+      // Even local development's open-write mode cannot grant consent or report idle.
+      if (operatorToken.mode === "open") return json(res, 403, { error: "operator_required" });
+      handleJsonBody(req, res, (body) => {
+        if (!body.ok) return writeBodyError(res, body);
+        if (!body.data || typeof body.data !== "object" || Array.isArray(body.data)) return json(res, 400, { error: "invalid_input" });
+        const input = body.data as Record<string, unknown>;
+        const ok = loan[2] === "lending" ? setLending(store, lane, input) : observeSubscription(store, lane, input);
+        if (!ok) return json(res, 400, { error: "invalid_or_outdated_report_or_policy" });
+        json(res, 200, lendingStatus(store, lane));
+      });
+      return;
+    }
+
     const maxUsageGetMatch = req.method === "GET" && req.url?.match(/^\/lanes\/([^/]+)\/max-usage$/);
     if (maxUsageGetMatch) {
       const result = getMaxUsageReport(registry, store, decodeURIComponent(maxUsageGetMatch[1]));

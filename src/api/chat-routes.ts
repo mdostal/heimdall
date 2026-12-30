@@ -1,3 +1,4 @@
+import { subscription } from "../core/lending.js";
 // PANT-3819 (heimdall#184): the local chat endpoint.
 //
 //   POST /v1/chat/completions  OpenAI's format, streamed or not, tool calls included
@@ -139,6 +140,7 @@ export function createChatRoutes(registry: LaneRegistry, store: StateStore, opti
     const byModel = new Map<string, Array<Record<string, unknown>>>();
     let anyUsable = false;
     for (const lane of registry.list()) {
+      if (subscription(lane) === "personal") continue;
       const choice = backends.forLane(lane);
       if (choice.backend === null) {
         excluded.push({ lane_id: lane.lane_id, provider: lane.provider, reason: choice.reason });

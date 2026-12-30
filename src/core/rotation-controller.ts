@@ -1,3 +1,4 @@
+import { subscription } from "./lending.js";
 import type { Lane, LaneRegistry } from "./lane-registry.js";
 import type { StateStore } from "./state-store.js";
 import { parseClaudeCapSignal, type ClaudeCapSignal } from "./error-parser.js";
@@ -203,6 +204,7 @@ export class RotationController {
   }
 
   private isHealthy(lane: Lane): boolean {
+    if (subscription(lane) === "personal") return false;
     const status = this.store.getCurrentStatus(lane.lane_id);
     return status?.status === "up";
   }

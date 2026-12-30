@@ -1,3 +1,4 @@
+import { subscription } from "./core/lending.js";
 // Real service entrypoint — composes everything built across the
 // lane-health-status, hdl-scheduler, and hdl-actuation epics into one
 // running Heimdall: lane registry + state store + Argus telemetry + per-lane
@@ -130,6 +131,8 @@ export function composeService(options: ComposeServiceOptions = {}): ComposedSer
 
   const dbPath = resolveDefaultDbPath(env);
   const store = new StateStore(dbPath);
+  // A restart requires fresh activity evidence, without changing operator consent.
+  store.database.exec("UPDATE subscription_activity SET active = NULL");
   const registry = buildLaneRegistry(env, store);
   // PANT-1567: sync config/model-roles.yaml into the store so GET
   // /model-roles and heimdall.modelRoles.* answer "which model runs X".
@@ -167,7 +170,7 @@ export function composeService(options: ComposeServiceOptions = {}): ComposedSer
       credential_ref: lane.credential_ref,
     });
 
-    if (lane.source === "multica") continue;
+    if (lane.source === "multica" || subscription(lane) === "personal") continue;
     const buildAdapters = PROVIDER_ADAPTERS[lane.provider];
     if (!buildAdapters) {
       console.error(

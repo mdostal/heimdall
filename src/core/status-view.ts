@@ -1,3 +1,4 @@
+import { lendingStatus } from "./lending.js";
 // heimdall#142 slice 6: the limits / models / mode / swaps status view.
 //
 // One read shared by GET /status, MCP heimdall.status, the CLI
@@ -48,6 +49,7 @@ export interface StatusModel {
 }
 
 export interface StatusAccount {
+  lending: ReturnType<typeof lendingStatus>;
   lane_id: string;
   provider: string;
   model: string;
@@ -97,6 +99,7 @@ export function getStatusView(registry: LaneRegistry, store: StateStore, options
     const limits = store.getLimits(lane.lane_id, now);
     return {
       lane_id: lane.lane_id,
+      lending: lendingStatus(store, lane, now),
       provider: lane.provider,
       model: lane.model,
       status: store.getCurrentStatus(lane.lane_id)?.status ?? UNKNOWN,
@@ -149,7 +152,7 @@ export function getStatusView(registry: LaneRegistry, store: StateStore, options
       open: listOperatorAlerts(store, { openOnly: true }),
       recent: listOperatorAlerts(store, { limit: 10 }),
     },
-    fleet: (options.fleet ?? new Fleet(store)).view(getFleetLanes(registry, store), now),
+    fleet: (options.fleet ?? new Fleet(store)).view(getFleetLanes(registry, store, now), now),
   };
 }
 
@@ -164,6 +167,13 @@ export function renderStatusText(view: StatusView): string {
   for (const account of view.accounts) {
     lines.push("", `${account.lane_id} (${account.provider}) status ${account.status}${account.manual_override ? `, forced ${account.manual_override}` : ""}`);
     lines.push(`  mode: max usage ${account.mode.max_usage ? `on until ${account.mode.until}${account.mode.effective ? "" : ` (not effective: ${account.mode.ineffective_reason})`}` : "off"}`);
+    if (account.lending) {
+      const loan = account.lending;
+      lines.push(`  lending: ${loan.enabled ? "on" : "off"} (${loan.reason})`);
+      for (const kind of ["weekly_all_models", "five_hour"] as const) {
+        if (!loan[kind]) lines.push(`    ${kind}: usage unknown, reset unknown`);
+      }
+    }
     if (account.current_swap) lines.push(`  swapped: ${account.current_swap.preferred_model} -> ${account.current_swap.model} since ${account.current_swap.swapped_at}`);
     lines.push(`  headroom: ${describeHeadroom(account.headroom)}`);
     lines.push("  limits:");

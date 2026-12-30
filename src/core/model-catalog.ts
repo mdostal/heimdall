@@ -1,3 +1,4 @@
+import { subscription } from "./lending.js";
 // Model catalog orchestration — hdl-mc-04. The shared-function home for
 // model-catalog operations, mirroring http-server.ts's role for lane
 // operations (getLaneStatuses/setLaneOverride/etc): one implementation,
@@ -82,7 +83,7 @@ export async function refreshModelCatalog(
     const listFn = GATED_PROVIDER_LIST_FNS[lane.provider];
     if (!listFn) continue; // ungated provider (ollama or unknown) — skip silently
     registry.retryCredential(lane.lane_id);
-    if (!lane.credential) continue; // unconfigured lane — nothing to fetch with
+    if (!lane.credential || subscription(lane) === "personal") continue; // unconfigured lane — nothing to fetch with
 
     // Dedup by credential_ref (the env-var NAME), never the resolved
     // secret value itself — matches this codebase's established

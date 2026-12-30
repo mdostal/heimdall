@@ -934,6 +934,18 @@ heimdall agent status</code>
   // heimdall#142 slice 5: max-usage mode for this account, with its expiry,
   // and the account's paid switches (credits / spend cap), shown read-only:
   // Heimdall never turns those on.
+  function lendingBlock(loan) {
+    if (!loan) return "";
+    return "<div><h4>Subscription lending</h4>Switch " + (loan.enabled ? "on" : "off") +
+      " · " + (loan.lending ? "lending" : escapeHtml(loan.reason)) +
+      ["weekly_all_models", "five_hour"].map(function (kind) {
+        var limit = loan[kind] || {};
+        return "<div>" + (kind === "five_hour" ? "5 hours" : "Week") + " · " +
+          (limit.used_percent == null ? "unknown" : escapeHtml(String(limit.used_percent)) + "%") +
+          " · resets " + (limit.resets_at ? escapeHtml(formatResetAt(limit.resets_at)) : "unknown") + "</div>";
+      }).join("") + "</div>";
+  }
+
   function maxUsageBlock(lane) {
     var mu = lane.max_usage;
     if (!mu) return "";
@@ -1031,6 +1043,7 @@ heimdall agent status</code>
         headroomControls(lane) + costTierControls(lane) +
         (lane.limits && lane.limits.length ? "<div><h4>Limits</h4>" + limitsBlock(lane, true) + "</div>" : "") +
         (lane.models && lane.models.length ? "<div><h4>Models</h4>" + laneModelsBlock(lane) + "</div>" : "") +
+        lendingBlock(lane.lending) +
         (lane.max_usage ? "<div><h4>Max usage</h4>" + maxUsageBlock(lane) + "</div>" : "") +
         "<div class='cell-sub'>Last updated " + escapeHtml(lane.last_updated || "never") + "</div>" +
       "</div></details></td>" +

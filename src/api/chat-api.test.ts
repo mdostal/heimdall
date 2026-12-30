@@ -409,7 +409,7 @@ test("isLocalRequest: loopback, or an address the owner listed", () => {
 test("GET /v1/models and /health tell an app what this Heimdall can do", async () => {
   const lanes: LaneDeclaration[] = [
     { lane_id: "grok-first", provider: "grok", credential_ref: "key-good-a", model: "grok-4" },
-    { lane_id: "claude-plan", provider: "claude", credential_ref: "sk-ant-oat01-plan", model: "claude-opus-5-5" },
+    { lane_id: "claude@ffevents", provider: "claude", credential_ref: "sk-ant-oat01-plan", model: "claude-opus-5-5" },
     { lane_id: "subq-lane", provider: "subq", credential_ref: "key-subq", model: "subq-1" },
     { lane_id: "codex-chatgpt", provider: "codex", credential_ref: "{\"tokens\":{}}", model: "gpt-5" },
   ];
@@ -432,7 +432,7 @@ test("GET /v1/models and /health tell an app what this Heimdall can do", async (
 
 test("a request with tools skips a Claude plan lane; a text request can use it", async () => {
   const lanes: LaneDeclaration[] = [
-    { lane_id: "claude-plan", provider: "claude", credential_ref: "sk-ant-oat01-plan", model: "claude-opus-5-5", priority: 0 },
+    { lane_id: "claude@ffevents", provider: "claude", credential_ref: "sk-ant-oat01-plan", model: "claude-opus-5-5", priority: 0 },
     { lane_id: "grok-second", provider: "grok", credential_ref: "key-good-a", model: "grok-4", priority: 1 },
   ];
   const seen: string[] = [];
@@ -454,9 +454,9 @@ test("a request with tools skips a Claude plan lane; a text request can use it",
     assert.equal(withTools.headers.get("x-heimdall-lane"), "grok-second");
     await withTools.text();
     const text = await chatRequest(base, token, { messages: [{ role: "user", content: "hi" }] });
-    assert.equal(text.headers.get("x-heimdall-lane"), "claude-plan");
+    assert.equal(text.headers.get("x-heimdall-lane"), "claude@ffevents");
     assert.equal((await text.json()).choices[0].message.content, "from the plan");
-    assert.deepEqual(seen, ["claude-plan:claude-opus-5-5"]);
+    assert.deepEqual(seen, ["claude@ffevents:claude-opus-5-5"]);
 
     const pinned = await chatRequest(base, token, { model: "grok-4", messages: [{ role: "user", content: "hi" }] });
     assert.equal(pinned.headers.get("x-heimdall-lane"), "grok-second");
