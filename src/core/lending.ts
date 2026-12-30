@@ -10,10 +10,10 @@ const HOUR = 3_600_000;
 
 export function subscription(lane: Lane): "shared" | "personal" | null {
   if (lane.provider !== "claude") return null;
-  if (lane.credential?.startsWith("sk-ant-api")) return null;
+  if (lane.credential?.trim().startsWith("sk-ant-api")) return null;
   if (SHARED.has(lane.lane_id)) return "shared";
   if (lane.lane_id.startsWith("claude-personal@") ||
-      (lane.source === "multica" && lane.lane_id.startsWith("claude@")) ||
+      (lane.source === "multica" && !lane.lane_id.startsWith("claude-api@")) ||
       (lane.credential && isClaudePlanCredential(lane.credential.trim()))) return "personal";
   return null;
 }
@@ -52,7 +52,7 @@ export function setLending(store: StateStore, lane: Lane, input: Record<string, 
     if (previous) store.setSetting(key(lane), JSON.stringify({ ...previous, enabled: false }));
     return true;
   }
-  if (!validPolicy(input) || !lane.multica_runtime_id || lane.source !== "multica") return false;
+  if (!validPolicy(input) || lane.runtime_shared || !lane.multica_runtime_id || lane.source !== "multica") return false;
   store.setSetting(key(lane), JSON.stringify(input));
   return true;
 }
@@ -73,8 +73,9 @@ const kinds = ["weekly_all_models", "five_hour"] as const;
 // previous sample. Only normalized numbers and timestamps reach storage.
 export function observeSubscription(store: StateStore, lane: Lane, input: Record<string, unknown>, now = new Date()): boolean {
   const at = instant(input.observed_at);
+  if ((input.runtime_id ?? null) !== (lane.multica_runtime_id ?? null)) return false;
   if (!subscription(lane) || !Number.isFinite(at) || at > now.getTime() ||
-      Object.keys(input).some(k => !["observed_at", "operator_active", ...kinds].includes(k))) return false;
+      Object.keys(input).some(k => !["observed_at", "operator_active", "runtime_id", ...kinds].includes(k))) return false;
   const db = store.database;
   db.exec("BEGIN IMMEDIATE");
   try {
@@ -119,18 +120,19 @@ export function lendingStatus(store: StateStore, lane: Lane, now = new Date()) {
   const reason = (): string => {
     if (role === "shared") return "shared_default";
     if (!settings?.enabled) return "off";
-    if (lane.source !== "multica" || !lane.multica_runtime_id) return "dedicated_runtime_required";
+    if (lane.runtime_shared || lane.source !== "multica" || !lane.multica_runtime_id) return "dedicated_runtime_required";
     if (active === 1) return "operator_active";
     if (active !== 0 || !activity) return "activity_unknown";
     if (reset <= time) return "weekly_reset";
     if (instant(session?.resets_at) <= time) return "session_reset";
+    if (!week || !session) return "usage_unknown";
     for (const limit of [week, session]) {
-      if (!limit || limit.state === "unknown" || !percent(limit.used_percent) ||
+      if (limit.state === "unknown" || !percent(limit.used_percent) ||
           !Number.isFinite(instant(limit.resets_at)) || instant(limit.observed_at) !== activity.observed_ms) return "usage_unknown";
       if (limit.state === "exhausted" || 100 - limit.used_percent <= settings.reserve_percent) return "reserve";
     }
     if (reset - time > settings.window_hours * HOUR) return "outside_window";
-    if (week!.used_percent! >= settings.below_percent) return "threshold";
+    if ((week.used_percent ?? 100) >= settings.below_percent) return "threshold";
     if (store.getManualOverride(lane.lane_id) === "disabled" ||
         store.getCurrentStatus(lane.lane_id)?.status !== "up") return "unavailable";
     return "lending";

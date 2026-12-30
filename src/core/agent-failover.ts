@@ -219,6 +219,7 @@ export function planAgentFailover(
     const chosen = candidates.find((candidate) => candidate.eligible);
     const preferredCandidate = candidates[0];
     if (!chosen) {
+      const preferredLane = registry.get(preferred);
       return {
         agent_id: agent.agent_id,
         name: agent.name,
@@ -227,7 +228,7 @@ export function planAgentFailover(
         failed_over: false,
         held: true,
         reason: "no listed lane is eligible; staying on the preferred lane",
-        env: registry.get(preferred) && subscription(registry.get(preferred)!) === "personal" ? {} : config.lane_env[preferred],
+        env: preferredLane && subscription(preferredLane) === "personal" ? {} : config.lane_env[preferred],
         candidates,
       };
     }

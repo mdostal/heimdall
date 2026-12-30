@@ -1,3 +1,4 @@
+import { spawnSync } from "node:child_process";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdtempSync, rmSync } from "node:fs";
@@ -22,7 +23,7 @@ const now = new Date("2026-12-30T11:00:00Z");
 const iso = (ms: number) => new Date(now.getTime() + ms).toISOString();
 const policy = { enabled: true, window_hours: 3, below_percent: 55, reserve_percent: 20 };
 const sample = {
-  observed_at: now.toISOString(), operator_active: false,
+  runtime_id: "box-" + first, observed_at: now.toISOString(), operator_active: false,
   weekly_all_models: { used_percent: 40, resets_at: iso(3 * 3600000) },
   five_hour: { used_percent: 12, resets_at: iso(3600000) },
 };
@@ -47,7 +48,7 @@ test("off survives shared exhaustion, forced enable, rotation, max usage and age
   for (const id of [first, second, "legacy-oauth"]) {
     const lane = registry.get(id)!;
     assert.equal(lendingStatus(store, lane, now)?.enabled, false);
-    assert.ok(observeSubscription(store, lane, sample, now));
+    assert.ok(observeSubscription(store, lane, { ...sample, runtime_id: lane.multica_runtime_id }, now));
     store.setManualOverride(id, "enabled");
     store.setLaneMaxUsage(id, null, iso(3600000), now);
   }
@@ -109,7 +110,7 @@ test("withdraw on stale data, active report, missing usage, reset and explicit o
   assert.ok(observeSubscription(store, lane, { ...sample, observed_at: iso(61000), operator_active: true }, at(61000)));
   assert.equal(observeSubscription(store, lane, sample, at(61000)), false);
   assert.equal(allowed(61000), undefined);
-  assert.ok(observeSubscription(store, lane, { observed_at: iso(62000), operator_active: false }, at(62000)));
+  assert.ok(observeSubscription(store, lane, { runtime_id: lane.multica_runtime_id, observed_at: iso(62000), operator_active: false }, at(62000)));
   assert.equal(allowed(62000), undefined);
   assert.ok(observeSubscription(store, lane, { ...sample, observed_at: iso(63000), weekly_all_models: { used_percent: 0, resets_at: iso(64000) } }, at(63000)));
   assert.equal(allowed(63000), first);
@@ -139,7 +140,7 @@ test("each account reports its own usage and routes its API key independently", 
   t.after(() => store.close());
   const registry = setup(store);
   for (const [index, lane] of registry.list().entries()) {
-    assert.ok(observeSubscription(store, lane, { ...sample, five_hour: { ...sample.five_hour, used_percent: index } }, now));
+    assert.ok(observeSubscription(store, lane, { ...sample, runtime_id: lane.multica_runtime_id, five_hour: { ...sample.five_hour, used_percent: index } }, now));
     const api = lane.lane_id.replace("claude@", "claude-api@");
     const keys = setup(store, [api]);
     assert.equal(getAvailableRoute("build", keys, store, { now })?.lane_id, api);
@@ -175,4 +176,29 @@ test("HTTP requires operator authorization even with dev writes open and rejects
       assert.equal((await post({ enabled: false })).status, 200);
     } finally { await new Promise<void>(resolve => server.close(() => resolve())); }
   }
+});
+
+test("box reader forwards only observed status-line fields and rejects mismatched or shared runtimes", t => {
+  const store = new StateStore();
+  t.after(() => store.close());
+  const registry = setup(store);
+  const lane = registry.get(first)!;
+  const read = spawnSync(process.execPath, ["bin/subscription-report.js"], { encoding: "utf8", input: JSON.stringify({
+    runtime_id: lane.multica_runtime_id, observed_at: sample.observed_at, operator_active: false,
+    session_id: "private", rate_limits: {
+      seven_day: { used_percentage: 40, resets_at: Date.parse(iso(10800000)) / 1000 },
+      five_hour: { used_percentage: 12, resets_at: Date.parse(iso(3600000)) / 1000 },
+      spend_limit: { used_percentage: 50 },
+    },
+  }) });
+  assert.equal(read.status, 0);
+  assert.equal(read.stderr, "");
+  const report = JSON.parse(read.stdout);
+  assert.deepEqual(report, sample);
+  assert.equal(observeSubscription(store, registry.get(second)!, report, now), false);
+  assert.ok(observeSubscription(store, lane, report, now));
+  assert.ok(setLending(store, lane, policy));
+  assert.equal(getAvailableRoute("build", registry, store, { now })?.lane_id, first);
+  registry.register({ lane_id: "claude@collision", provider: "claude", credential_ref: "", source: "multica", multica_runtime_id: lane.multica_runtime_id });
+  assert.equal(getAvailableRoute("build", registry, store, { now }), null);
 });

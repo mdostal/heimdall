@@ -84,6 +84,8 @@ export interface LaneDeclaration {
 }
 
 export interface Lane extends LaneDeclaration {
+  /** A personal loan needs an unambiguous destination, even after hot registration. */
+  runtime_shared?: boolean;
   model: string;
   headroom: number;
   cost_tier: LaneCostTier;
@@ -221,6 +223,13 @@ export class LaneRegistry {
       credential_detail: null,
     };
     if (lane.source !== "multica") this.applyResolution(lane);
+    if (lane.multica_runtime_id) {
+      for (const existing of this.lanes) {
+        if (existing.multica_runtime_id === lane.multica_runtime_id) {
+          existing.runtime_shared = lane.runtime_shared = true;
+        }
+      }
+    }
     this.lanes.push(lane);
   }
 
