@@ -178,13 +178,15 @@ test("the limits of a number are those of the policy loader", () => {
   const folder = mkdtempSync(join(tmpdir(), "vesta-settings-"));
   const file = join(folder, "routing-policy.yaml");
   try {
-    for (const { place, min, max } of policy.filter((setting) => setting.min !== undefined)) {
+    for (const { place, min, max } of policy.filter((setting) => setting.type === "number")) {
+      assert.notEqual(min, undefined, `${place.join("/")} has no limit`);
       const read = (value: number) => {
         writeFileSync(file, stringify(set(source, place, value)));
         return at(PolicyLoader.load(file), place);
       };
       assert.equal(read(min!), min);
-      assert.throws(() => read(min! - 1), undefined, place.join("/"));
+      // Below a fraction, such as 0.01 for "more than 0", comes 0.
+      assert.throws(() => read(Math.ceil(min!) - 1), undefined, place.join("/"));
       if (max !== undefined) {
         assert.equal(read(max), max);
         assert.throws(() => read(max + 1), undefined, place.join("/"));

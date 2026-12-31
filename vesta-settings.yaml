@@ -71,6 +71,7 @@ settings:
     file: policy
     place: [complexity_routing, pacing, window_hours]
     type: number
+    min: 0.01
     about: How long Fable's allowance has to last, in hours. More than 0. The default is 168, a week.
   - key: heimdall.policy.pacing.slack_percent
     label: How far Fable may run ahead
