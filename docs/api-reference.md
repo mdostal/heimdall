@@ -142,9 +142,11 @@ same-provider, non-personal lanes are candidates and return-home is disabled
 (sticky failover). A named allow-list can cross providers and include personal
 accounts. `return_home` defaults to true inside a failover block;
 `return_after_ms` defaults to 60000, Pantheon's default debounce window.
-Continuous healthy time is held in memory and restarts conservatively after a
-Heimdall restart. Decisions refresh on status/limit events and reads, including
-time-based changes. CLI/MCP processes compute their own decision view.
+HTTP, CLI and MCP readers using the same SQLite database share the last
+decision and healthy interval. Opening a new reader preserves both. Starting
+the Heimdall daemon resets the healthy interval so downtime cannot satisfy
+the return delay. Decisions refresh on status/limit events and reads, including
+time-based changes.
 
 The same `personal` and `failover` fields can be supplied per lane in
 `HEIMDALL_LANES_JSON`, or as `HEIMDALL_LANE_<N>_PERSONAL=true|false` and

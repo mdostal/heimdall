@@ -1,3 +1,6 @@
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import type { AddressInfo } from "node:net";
@@ -46,4 +49,38 @@ test("GET /lanes publishes desired for every row, preserves status, and recomput
     await new Promise<void>((resolve) => server.close(() => resolve()));
     store.close();
   }
+});
+
+test("independent readers share decision changes and the return-home interval", (t) => {
+  const dir = mkdtempSync(join(tmpdir(), "heimdall-policy-"));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const path = join(dir, "state.db");
+  const now = new Date();
+  function reader() {
+    const store = new StateStore(path);
+    t.after(() => store.close());
+    const registry = buildLaneRegistry({ HEIMDALL_LANES_JSON: JSON.stringify([
+      { lane_id: "home", provider: "claude", credential_ref: "TOKEN", failover: { to: [], return_after_ms: 1000 } },
+    ]), TOKEN: "configured" }, store);
+    const read = (ms: number) => getLaneStatuses(registry, store, undefined, new Date(+now + ms))[0].desired;
+    return { store, read };
+  }
+  const http = reader();
+  http.read(0);
+  http.store.recordStatus({ lane_id: "home", status: "up", reset_at: null, reason: null,
+    signal_source: "active_probe", observed_at: now.toISOString() });
+  const first = http.read(0);
+  const mcp = reader();
+  assert.deepEqual(mcp.read(999), first);
+  const ready = mcp.read(1000);
+  assert.equal(ready.return_home, true);
+  assert.equal(ready.decided_at, new Date(+now + 1000).toISOString());
+  assert.deepEqual(http.read(1100), ready);
+  mcp.store.setManualOverride("home", "disabled");
+  assert.equal(mcp.read(1200).runner_mode, "paused");
+  mcp.store.setManualOverride("home", null);
+  const recovered = http.read(1300);
+  assert.equal(recovered.return_home, false);
+  assert.equal(recovered.decided_at, new Date(+now + 1300).toISOString());
+  assert.deepEqual(mcp.read(1400), recovered);
 });
