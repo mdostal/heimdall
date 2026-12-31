@@ -1886,6 +1886,8 @@ export function createHttpServer(
           task_type?: unknown;
           estimated_cost?: unknown;
           work_class?: unknown;
+          credential_for?: unknown;
+          model?: unknown;
           complexity?: unknown;
           workspace?: unknown;
           priority?: unknown;
@@ -1933,8 +1935,18 @@ export function createHttpServer(
           );
           return;
         }
+        // PANT-4768: "which credential pays for this run", in the policy's credential_order.
+        const optionalName = (value: unknown): string | undefined | null =>
+          value === undefined || value === null ? undefined : typeof value === "string" && value.trim() !== "" ? value.trim() : null;
+        const credentialFor = optionalName(data.credential_for);
+        const model = optionalName(data.model);
+        if (credentialFor === null || model === null) {
+          res.writeHead(400, { "content-type": "application/json" });
+          res.end(JSON.stringify({ error: credentialFor === null ? "invalid_credential_for" : "invalid_model", message: "expected a non-empty string" }));
+          return;
+        }
         const result = getScoredRoute(
-          { task_id: taskId, task_type: taskType, estimated_cost: estimatedCost, work_class: workClass, complexity, workspace, priority, queued_since: queuedSince, attempt },
+          { task_id: taskId, task_type: taskType, estimated_cost: estimatedCost, work_class: workClass, complexity, workspace, priority, queued_since: queuedSince, attempt, credential_for: credentialFor, model },
           registry,
           store,
         );

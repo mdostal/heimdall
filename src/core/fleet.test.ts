@@ -389,3 +389,33 @@ test("PANT-4517: a workspace-scoped runtime snapshot does not mark other workspa
     assert.equal(fleet.view(lanes(), at(1)).machines[0].workers[1].available, false);
   });
 });
+
+test("PANT-4768: a worker with fallback lanes stays available on the first lane that is up, and returns to its own", () => {
+  withStore((store) => {
+    const down = { status: "out_of_credit" as const, effective_enabled: false, reset_at: "2026-12-06T19:00:00.000Z" };
+    const [home] = lanes();
+    const api = (lane_id: string, extra: Partial<FleetLaneInfo> = {}): FleetLaneInfo => ({ ...home!, lane_id, ...extra });
+    const fleet = fleetOf(store, {
+      machines: [{ machine: "host-a" }],
+      workers: [{ worker_id: "w", machine: "host-a", lane_id: "claude@demo-work", fallback_lanes: ["api@one", "api@two"], capacity: 2, account: "demo", agents: ["builder"] }],
+    });
+    const pick = (known: FleetLaneInfo[]) => fleet.available(known, { now: at(0) }).candidates.map((c) => c.lane_id);
+
+    assert.deepEqual(pick([api("claude@demo-work"), api("api@one"), api("api@two")]), ["claude@demo-work"]);
+    assert.deepEqual(pick([api("claude@demo-work", down), api("api@one"), api("api@two")]), ["api@one"]);
+    assert.deepEqual(pick([api("claude@demo-work", down), api("api@one", down), api("api@two")]), ["api@two"]);
+    // A lane Heimdall doesn't know is skipped, never assumed usable.
+    assert.deepEqual(pick([api("claude@demo-work", down), api("api@two")]), ["api@two"]);
+    assert.deepEqual(pick([api("claude@demo-work", down), api("api@one", down), api("api@two", down)]), []);
+    assert.deepEqual(pick([api("claude@demo-work"), api("api@one", down), api("api@two", down)]), ["claude@demo-work"]);
+    // Callers read per_run_lane so they don't bench the agent for an earlier run's limit.
+    assert.equal(fleet.available([api("claude@demo-work")], { now: at(0) }).candidates[0]!.per_run_lane, true);
+    assert.equal(fleet.available([api("claude@demo-work", down)], { now: at(0) }).unavailable_agents[0]!.per_run_lane, true);
+  });
+});
+
+test("PANT-4768: fallback_lanes must be a list of lane ids", () => {
+  const parsed = parseFleetConfig({ machines: [{ machine: "m" }], workers: [{ worker_id: "w", machine: "m", lane_id: "l", capacity: 1, fallback_lanes: "api", agents: ["a"] }] });
+  assert.equal(parsed.config.workers.length, 0);
+  assert.match(parsed.errors.join("\n"), /fallback_lanes must be a list of lane ids/);
+});

@@ -64,6 +64,14 @@ Policy fields: `max_level` (required), `step` (how much the level rises at a tim
 (default 180), and the `stop` and `busy` thresholds, each optional. Agent `role` is `builder`
 (default), `reviewer` or `other`; an agent with no `boards` serves every board.
 
+A worker's `fallback_lanes` (optional, a list of lane ids) are the lanes that can pay for it when
+`lane_id` can't, in order. Heimdall then reports the first of them that is up as the worker's lane,
+so the worker keeps getting work, and goes back to `lane_id` when that lane recovers. Set it only
+for a worker whose CLI asks `POST /route` with `credential_for` before each run (see
+[api-reference.md](api-reference.md)); on any other worker the run would still use the lane that is
+down. `GET /fleet/available` marks such a worker `per_run_lane: true`: a limit one of its runs hit says
+nothing about the next run's lane, so a dispatcher follows Heimdall's answer instead of holding the agent.
+
 A worker can also be registered at runtime with `POST /fleet/workers` (persisted in the state
 DB). A declared worker wins over a registered one with the same id. An entry Heimdall can't use
 is dropped and listed under `config_errors` on `GET /fleet`. A machine whose `policy` is invalid
