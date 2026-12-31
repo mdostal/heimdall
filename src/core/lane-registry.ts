@@ -9,6 +9,8 @@
 // what REQ-07 requires: report down/unconfigured, don't crash, don't
 // silently drop the lane.
 
+import type { LaneRunnerPolicy } from "./runner-policy.js";
+import { parseRunnerPolicy } from "./runner-policy-config.js";
 import { resolveCredential, type CredentialSource } from "./credential-source.js";
 
 import { isTier, type Tier } from "./routing/class-policy.js";
@@ -68,7 +70,7 @@ function parseJsonLaneModels(value: unknown): LaneModelConfig[] | null {
  */
 export type CredentialState = "resolved" | "unconfigured" | "credential_unavailable";
 
-export interface LaneDeclaration {
+export interface LaneDeclaration extends LaneRunnerPolicy {
   lane_id: string;
   provider: string;
   credential_ref: string;
@@ -127,6 +129,11 @@ export function loadLaneDeclarations(
     const rawTier = env[`HEIMDALL_LANE_${i}_TIER`];
     const rawCostTier = env[`HEIMDALL_LANE_${i}_COST_TIER`];
     const models = parseLaneModels(env[`HEIMDALL_LANE_${i}_MODELS`]);
+    const personal = env[`HEIMDALL_LANE_${i}_PERSONAL`];
+    if (personal !== undefined && personal !== "true" && personal !== "false") {
+      throw new Error(`HEIMDALL_LANE_${i}_PERSONAL must be true or false`);
+    }
+    const failover = env[`HEIMDALL_LANE_${i}_FAILOVER`];
     if (!provider || !credentialRef) {
       // Malformed declaration (missing a required field) — skip this lane
       // rather than crashing the whole service.
@@ -172,6 +179,10 @@ export function loadLaneDeclarations(
       ...(rawHeadroom !== undefined ? { headroom: Number(rawHeadroom) } : {}),
       ...(rawCostTier !== undefined ? { cost_tier: rawCostTier as LaneCostTier } : {}),
       ...(models.length > 0 ? { models } : {}),
+      ...parseRunnerPolicy({
+        ...(personal !== undefined ? { personal: personal === "true" } : {}),
+        ...(failover !== undefined ? { failover: JSON.parse(failover) } : {}),
+      }),
     });
   }
   // A single JSON value crosses container boundaries without numbered compose slots.
@@ -194,7 +205,7 @@ export function loadLaneDeclarations(
         throw new Error("Invalid models in HEIMDALL_LANES_JSON: expected an array of model ids or { id, tier } objects");
       }
       const { lane_id, provider, credential_ref, model, priority, headroom, cost_tier, tier } = value;
-      const lane: LaneDeclaration = { lane_id, provider, credential_ref, model, priority, headroom, cost_tier, tier, ...(models.length > 0 ? { models } : {}) };
+      const lane: LaneDeclaration = { ...parseRunnerPolicy(value), lane_id, provider, credential_ref, model, priority, headroom, cost_tier, tier, ...(models.length > 0 ? { models } : {}) };
       const index = declarations.findIndex((entry) => entry.lane_id === lane_id);
       if (index < 0) declarations.push(lane);
       else declarations[index] = lane;
@@ -204,12 +215,14 @@ export function loadLaneDeclarations(
 }
 
 export interface LaneRegistryOptions {
+  policies?: Record<string, LaneRunnerPolicy>;
   /** Injected clock (epoch ms) for the credential retry backoff. Defaults to Date.now. */
   nowMs?: () => number;
 }
 
 export class LaneRegistry {
   private readonly lanes: Lane[];
+  readonly policies: Record<string, LaneRunnerPolicy>;
   private readonly nowMs: () => number;
   private readonly retryState = new Map<string, { attempts: number; nextAttemptAtMs: number }>();
 
@@ -219,11 +232,16 @@ export class LaneRegistry {
     options: LaneRegistryOptions = {},
   ) {
     this.nowMs = options.nowMs ?? Date.now;
+    this.policies = { ...options.policies };
     this.lanes = [];
     for (const declaration of declarations) this.register(declaration);
   }
 
   register(declaration: LaneDeclaration): void {
+    const configured = this.policies[declaration.lane_id] ?? {};
+    this.policies[declaration.lane_id] = { ...configured,
+      ...(declaration.personal !== undefined ? { personal: declaration.personal } : {}),
+      ...(declaration.failover !== undefined ? { failover: declaration.failover } : {}) };
     const lane: Lane = {
       ...declaration,
       model: declaration.model ?? declaration.provider,
