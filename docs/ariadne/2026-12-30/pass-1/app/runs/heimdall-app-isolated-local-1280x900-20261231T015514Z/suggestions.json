@@ -1,0 +1,32 @@
+{
+  "suggestionsVersion": 1,
+  "snapshotId": "heimdall-app-isolated-local-1280x900-20261231T015514Z",
+  "crawlSet": "heimdall-app-isolated-local-set-20261231T015508Z",
+  "suggestions": [
+    {
+      "id": "4982a9755bb58b2e",
+      "routePrefix": "/dashboard",
+      "name": "Add lane",
+      "from": {
+        "route": "/dashboard"
+      },
+      "to": {
+        "control": {
+          "role": "button",
+          "name": "Add lane"
+        }
+      },
+      "evidence": [
+        {
+          "rule": "verb",
+          "stateId": "d9a578b129500ac4",
+          "detail": "button \"Add lane\" (verb \"add\")"
+        }
+      ],
+      "featureId": "/dashboard|",
+      "score": 3,
+      "firstSeenAt": "2026-12-31T01:55:17.017Z",
+      "snapshotId": "heimdall-app-isolated-local-1280x900-20261231T015514Z"
+    }
+  ]
+}

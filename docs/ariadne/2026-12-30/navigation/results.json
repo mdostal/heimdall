@@ -1,0 +1,222 @@
+[
+  {
+    "path": "/dashboard",
+    "width": 390,
+    "colorScheme": "light",
+    "overflow": 0,
+    "title": "Lanes · Heimdall",
+    "heading": "Lanes",
+    "visibleText": "Lanes\n\nLive health for every provider lane. Heimdall routes work only to lanes that are up and have headroom; override any lane by hand below.\n\nAdd lane\n0 up\n0 degraded\n0 out of credit\n0 down\n0 no signal\nAll lanes\n\nEnable, Disable and Auto go through the same control path as automatic sensing. Manag",
+    "reducedAnimations": 0,
+    "errors": []
+  },
+  {
+    "path": "/dashboard/fleet",
+    "width": 390,
+    "colorScheme": "light",
+    "overflow": 0,
+    "title": "Fleet · Heimdall",
+    "heading": "Lanes",
+    "visibleText": "Fleet\n\nMachines, their workers, and whether each lane is actually being sensed.\n\nWorker fleet\n\nEach machine and its workers: lane, provider, running / allowed now / capacity, and the lane's reset time. Heimdall decides the level; the machine guard and the dispatcher apply it.\n\nNo workers registered ",
+    "reducedAnimations": 0,
+    "errors": []
+  },
+  {
+    "path": "/dashboard/models",
+    "width": 390,
+    "colorScheme": "light",
+    "overflow": 0,
+    "title": "Models · Heimdall",
+    "heading": "Lanes",
+    "visibleText": "Models\n\nWhat each provider can serve right now. When a lane's declared model is disabled or gone, GET /available-route substitutes the newest enabled one.\n\nAdd lane\nModel catalog\nRefresh from providers\nUntick a model to stop routing to it. Create route prefills a new lane.\nNo models seen yet — click",
+    "reducedAnimations": 0,
+    "errors": []
+  },
+  {
+    "path": "/dashboard/routing",
+    "width": 390,
+    "colorScheme": "light",
+    "overflow": 0,
+    "title": "Routing · Heimdall",
+    "heading": "Lanes",
+    "visibleText": "Routing\n\nHow Heimdall picks a lane for each request.\n\nRouting strategy\nActive: priority\nStrategy\npriority\nround-robin\nscored\noff\nSave\nRouting policy\n\nRead-only view of config/routing-policy.yaml. Edit the file to change it.\n\ncost preference: balanced · headroom floor: 1000\nTASK TYPE\tPROVIDER WEIGHTS",
+    "reducedAnimations": 0,
+    "errors": []
+  },
+  {
+    "path": "/dashboard/settings",
+    "width": 390,
+    "colorScheme": "light",
+    "overflow": 0,
+    "title": "Settings · Heimdall",
+    "heading": "Lanes",
+    "visibleText": "Settings\n\nAppearance, the desktop app icon, and how fast Heimdall backs off a failing lane.\n\nShortcuts: g then l Lanes, f Fleet, m Models, r Routing, s Settings.\n\nTheme\n\nApplies immediately and is saved for every browser and the desktop app.\n\nMission Control\nMatch system\nHarbor Watch\nTerminal\nDeskto",
+    "reducedAnimations": 0,
+    "errors": []
+  },
+  {
+    "path": "/dashboard",
+    "width": 390,
+    "colorScheme": "dark",
+    "overflow": 0,
+    "title": "Lanes · Heimdall",
+    "heading": "Lanes",
+    "visibleText": "Lanes\n\nLive health for every provider lane. Heimdall routes work only to lanes that are up and have headroom; override any lane by hand below.\n\nAdd lane\n0 up\n0 degraded\n0 out of credit\n0 down\n0 no signal\nAll lanes\n\nEnable, Disable and Auto go through the same control path as automatic sensing. Manag",
+    "reducedAnimations": 0,
+    "errors": []
+  },
+  {
+    "path": "/dashboard/fleet",
+    "width": 390,
+    "colorScheme": "dark",
+    "overflow": 0,
+    "title": "Fleet · Heimdall",
+    "heading": "Lanes",
+    "visibleText": "Fleet\n\nMachines, their workers, and whether each lane is actually being sensed.\n\nWorker fleet\n\nEach machine and its workers: lane, provider, running / allowed now / capacity, and the lane's reset time. Heimdall decides the level; the machine guard and the dispatcher apply it.\n\nNo workers registered ",
+    "reducedAnimations": 0,
+    "errors": []
+  },
+  {
+    "path": "/dashboard/models",
+    "width": 390,
+    "colorScheme": "dark",
+    "overflow": 0,
+    "title": "Models · Heimdall",
+    "heading": "Lanes",
+    "visibleText": "Models\n\nWhat each provider can serve right now. When a lane's declared model is disabled or gone, GET /available-route substitutes the newest enabled one.\n\nAdd lane\nModel catalog\nRefresh from providers\nUntick a model to stop routing to it. Create route prefills a new lane.\nNo models seen yet — click",
+    "reducedAnimations": 0,
+    "errors": []
+  },
+  {
+    "path": "/dashboard/routing",
+    "width": 390,
+    "colorScheme": "dark",
+    "overflow": 0,
+    "title": "Routing · Heimdall",
+    "heading": "Lanes",
+    "visibleText": "Routing\n\nHow Heimdall picks a lane for each request.\n\nRouting strategy\nActive: priority\nStrategy\npriority\nround-robin\nscored\noff\nSave\nRouting policy\n\nRead-only view of config/routing-policy.yaml. Edit the file to change it.\n\ncost preference: balanced · headroom floor: 1000\nTASK TYPE\tPROVIDER WEIGHTS",
+    "reducedAnimations": 0,
+    "errors": []
+  },
+  {
+    "path": "/dashboard/settings",
+    "width": 390,
+    "colorScheme": "dark",
+    "overflow": 0,
+    "title": "Settings · Heimdall",
+    "heading": "Lanes",
+    "visibleText": "Settings\n\nAppearance, the desktop app icon, and how fast Heimdall backs off a failing lane.\n\nShortcuts: g then l Lanes, f Fleet, m Models, r Routing, s Settings.\n\nTheme\n\nApplies immediately and is saved for every browser and the desktop app.\n\nMission Control\nMatch system\nHarbor Watch\nTerminal\nDeskto",
+    "reducedAnimations": 0,
+    "errors": []
+  },
+  {
+    "path": "/dashboard",
+    "width": 1280,
+    "colorScheme": "light",
+    "overflow": 0,
+    "title": "Lanes · Heimdall",
+    "heading": "Lanes",
+    "visibleText": "Lanes\n\nLive health for every provider lane. Heimdall routes work only to lanes that are up and have headroom; override any lane by hand below.\n\nAdd lane\n0 up\n0 degraded\n0 out of credit\n0 down\n0 no signal\nAll lanes\n\nEnable, Disable and Auto go through the same control path as automatic sensing. Manag",
+    "reducedAnimations": 0,
+    "errors": []
+  },
+  {
+    "path": "/dashboard/fleet",
+    "width": 1280,
+    "colorScheme": "light",
+    "overflow": 0,
+    "title": "Fleet · Heimdall",
+    "heading": "Lanes",
+    "visibleText": "Fleet\n\nMachines, their workers, and whether each lane is actually being sensed.\n\nWorker fleet\n\nEach machine and its workers: lane, provider, running / allowed now / capacity, and the lane's reset time. Heimdall decides the level; the machine guard and the dispatcher apply it.\n\nNo workers registered ",
+    "reducedAnimations": 0,
+    "errors": []
+  },
+  {
+    "path": "/dashboard/models",
+    "width": 1280,
+    "colorScheme": "light",
+    "overflow": 0,
+    "title": "Models · Heimdall",
+    "heading": "Lanes",
+    "visibleText": "Models\n\nWhat each provider can serve right now. When a lane's declared model is disabled or gone, GET /available-route substitutes the newest enabled one.\n\nAdd lane\nModel catalog\nRefresh from providers\nUntick a model to stop routing to it. Create route prefills a new lane.\nNo models seen yet — click",
+    "reducedAnimations": 0,
+    "errors": []
+  },
+  {
+    "path": "/dashboard/routing",
+    "width": 1280,
+    "colorScheme": "light",
+    "overflow": 0,
+    "title": "Routing · Heimdall",
+    "heading": "Lanes",
+    "visibleText": "Routing\n\nHow Heimdall picks a lane for each request.\n\nRouting strategy\nActive: priority\nStrategy\npriority\nround-robin\nscored\noff\nSave\nRouting policy\n\nRead-only view of config/routing-policy.yaml. Edit the file to change it.\n\ncost preference: balanced · headroom floor: 1000\nTASK TYPE\tPROVIDER WEIGHTS",
+    "reducedAnimations": 0,
+    "errors": []
+  },
+  {
+    "path": "/dashboard/settings",
+    "width": 1280,
+    "colorScheme": "light",
+    "overflow": 0,
+    "title": "Settings · Heimdall",
+    "heading": "Lanes",
+    "visibleText": "Settings\n\nAppearance, the desktop app icon, and how fast Heimdall backs off a failing lane.\n\nShortcuts: g then l Lanes, f Fleet, m Models, r Routing, s Settings.\n\nTheme\n\nApplies immediately and is saved for every browser and the desktop app.\n\nMission Control\nMatch system\nHarbor Watch\nTerminal\nDeskto",
+    "reducedAnimations": 0,
+    "errors": []
+  },
+  {
+    "path": "/dashboard",
+    "width": 1280,
+    "colorScheme": "dark",
+    "overflow": 0,
+    "title": "Lanes · Heimdall",
+    "heading": "Lanes",
+    "visibleText": "Lanes\n\nLive health for every provider lane. Heimdall routes work only to lanes that are up and have headroom; override any lane by hand below.\n\nAdd lane\n0 up\n0 degraded\n0 out of credit\n0 down\n0 no signal\nAll lanes\n\nEnable, Disable and Auto go through the same control path as automatic sensing. Manag",
+    "reducedAnimations": 0,
+    "errors": []
+  },
+  {
+    "path": "/dashboard/fleet",
+    "width": 1280,
+    "colorScheme": "dark",
+    "overflow": 0,
+    "title": "Fleet · Heimdall",
+    "heading": "Lanes",
+    "visibleText": "Fleet\n\nMachines, their workers, and whether each lane is actually being sensed.\n\nWorker fleet\n\nEach machine and its workers: lane, provider, running / allowed now / capacity, and the lane's reset time. Heimdall decides the level; the machine guard and the dispatcher apply it.\n\nNo workers registered ",
+    "reducedAnimations": 0,
+    "errors": []
+  },
+  {
+    "path": "/dashboard/models",
+    "width": 1280,
+    "colorScheme": "dark",
+    "overflow": 0,
+    "title": "Models · Heimdall",
+    "heading": "Lanes",
+    "visibleText": "Models\n\nWhat each provider can serve right now. When a lane's declared model is disabled or gone, GET /available-route substitutes the newest enabled one.\n\nAdd lane\nModel catalog\nRefresh from providers\nUntick a model to stop routing to it. Create route prefills a new lane.\nNo models seen yet — click",
+    "reducedAnimations": 0,
+    "errors": []
+  },
+  {
+    "path": "/dashboard/routing",
+    "width": 1280,
+    "colorScheme": "dark",
+    "overflow": 0,
+    "title": "Routing · Heimdall",
+    "heading": "Lanes",
+    "visibleText": "Routing\n\nHow Heimdall picks a lane for each request.\n\nRouting strategy\nActive: priority\nStrategy\npriority\nround-robin\nscored\noff\nSave\nRouting policy\n\nRead-only view of config/routing-policy.yaml. Edit the file to change it.\n\ncost preference: balanced · headroom floor: 1000\nTASK TYPE\tPROVIDER WEIGHTS",
+    "reducedAnimations": 0,
+    "errors": []
+  },
+  {
+    "path": "/dashboard/settings",
+    "width": 1280,
+    "colorScheme": "dark",
+    "overflow": 0,
+    "title": "Settings · Heimdall",
+    "heading": "Lanes",
+    "visibleText": "Settings\n\nAppearance, the desktop app icon, and how fast Heimdall backs off a failing lane.\n\nShortcuts: g then l Lanes, f Fleet, m Models, r Routing, s Settings.\n\nTheme\n\nApplies immediately and is saved for every browser and the desktop app.\n\nMission Control\nMatch system\nHarbor Watch\nTerminal\nDeskto",
+    "reducedAnimations": 0,
+    "errors": []
+  }
+]

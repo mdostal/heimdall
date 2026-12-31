@@ -1,0 +1,160 @@
+{
+  "schema": 1,
+  "kind": "ariadne-quality-findings",
+  "rules_version": "1.1.0",
+  "run": "heimdall-page-isolated-local-390x844-20261231T020154Z",
+  "target": "heimdall-page",
+  "member": {
+    "name": "390x844",
+    "width": 390,
+    "height": 844
+  },
+  "signed_in": false,
+  "facts": "stored+live",
+  "findings": [
+    {
+      "id": "q-d1f6c66f0bfd",
+      "state": "62afd82f7b3058a4",
+      "path": "/heimdall/docs",
+      "check": "target-size",
+      "class": "decisive",
+      "severity": "minor",
+      "boxes": [
+        {
+          "x": 171,
+          "y": 729,
+          "width": 78,
+          "height": 17
+        }
+      ],
+      "tiles": [
+        0
+      ],
+      "controls": [
+        "link|Install guide|0"
+      ],
+      "evidence": "inline link \"Install guide\" 78x17 px, under the 24 px inline link minimum for touch"
+    },
+    {
+      "id": "q-23eea89b4eb0",
+      "state": "62afd82f7b3058a4",
+      "path": "/heimdall/docs",
+      "check": "target-size",
+      "class": "decisive",
+      "severity": "minor",
+      "boxes": [
+        {
+          "x": 54,
+          "y": 5666,
+          "width": 67,
+          "height": 18
+        }
+      ],
+      "tiles": [
+        6
+      ],
+      "controls": [
+        "link|Overview|0"
+      ],
+      "evidence": "inline link \"Overview\" 67x18 px, under the 24 px inline link minimum for touch"
+    },
+    {
+      "id": "q-41a287a03e51",
+      "state": "62afd82f7b3058a4",
+      "path": "/heimdall/docs",
+      "check": "target-size",
+      "class": "decisive",
+      "severity": "minor",
+      "boxes": [
+        {
+          "x": 261,
+          "y": 729,
+          "width": 53,
+          "height": 17
+        }
+      ],
+      "tiles": [
+        0
+      ],
+      "controls": [
+        "link|Security|0"
+      ],
+      "evidence": "inline link \"Security\" 53x17 px, under the 24 px inline link minimum for touch"
+    },
+    {
+      "id": "q-33192c91056d",
+      "state": "62afd82f7b3058a4",
+      "path": "/heimdall/docs",
+      "check": "target-size",
+      "class": "decisive",
+      "severity": "minor",
+      "boxes": [
+        {
+          "x": 129,
+          "y": 5666,
+          "width": 87,
+          "height": 18
+        }
+      ],
+      "tiles": [
+        6
+      ],
+      "controls": [
+        "link|architecture|0"
+      ],
+      "evidence": "inline link \"architecture\" 87x18 px, under the 24 px inline link minimum for touch"
+    },
+    {
+      "id": "q-6e5990d6a808",
+      "state": "62afd82f7b3058a4",
+      "path": "/heimdall/docs",
+      "check": "target-size",
+      "class": "decisive",
+      "severity": "minor",
+      "boxes": [
+        {
+          "x": 225,
+          "y": 5666,
+          "width": 51,
+          "height": 18
+        }
+      ],
+      "tiles": [
+        6
+      ],
+      "controls": [
+        "link|routing|0"
+      ],
+      "evidence": "inline link \"routing\" 51x18 px, under the 24 px inline link minimum for touch"
+    },
+    {
+      "id": "q-dd3e3cf64422",
+      "state": "62afd82f7b3058a4",
+      "path": "/heimdall/docs",
+      "check": "target-size",
+      "class": "decisive",
+      "severity": "minor",
+      "boxes": [
+        {
+          "x": 184,
+          "y": 5692,
+          "width": 114,
+          "height": 18
+        }
+      ],
+      "tiles": [
+        6
+      ],
+      "controls": [
+        "link|troubleshooting|0"
+      ],
+      "evidence": "inline link \"troubleshooting\" 114x18 px, under the 24 px inline link minimum for touch"
+    }
+  ],
+  "undecided": {
+    "dead-end": {
+      "coverage": 1
+    }
+  },
+  "excluded": []
+}

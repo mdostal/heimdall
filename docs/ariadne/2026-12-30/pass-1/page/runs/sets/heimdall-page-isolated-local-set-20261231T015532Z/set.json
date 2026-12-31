@@ -1,0 +1,42 @@
+{
+  "setVersion": 1,
+  "id": "heimdall-page-isolated-local-set-20261231T015532Z",
+  "target": "heimdall-page",
+  "role": "isolated-local",
+  "mode": "bounded",
+  "configPath": "$WORKSPACE/heimdall/docs/ariadne/2026-12-30/pass-1/page/config.json",
+  "configHash": "6fe3d32782d15a1a09b6a41c01faa6f1f40bf128ac11c01a3bf5ef35974ade4b",
+  "createdAt": "2026-12-31T01:55:32.741Z",
+  "viewports": [
+    {
+      "name": "390x844",
+      "width": 390,
+      "height": 844,
+      "class": "custom",
+      "source": "custom"
+    },
+    {
+      "name": "1280x900",
+      "width": 1280,
+      "height": 900,
+      "class": "custom",
+      "source": "custom"
+    }
+  ],
+  "members": [
+    {
+      "viewportName": "390x844",
+      "snapshotId": "heimdall-page-isolated-local-390x844-20261231T015533Z",
+      "runDir": "$WORKSPACE/heimdall/docs/ariadne/2026-12-30/pass-1/page/runs/heimdall-page-isolated-local-390x844-20261231T015533Z",
+      "status": "complete"
+    },
+    {
+      "viewportName": "1280x900",
+      "snapshotId": "heimdall-page-isolated-local-1280x900-20261231T015538Z",
+      "runDir": "$WORKSPACE/heimdall/docs/ariadne/2026-12-30/pass-1/page/runs/heimdall-page-isolated-local-1280x900-20261231T015538Z",
+      "status": "complete"
+    }
+  ],
+  "status": "complete",
+  "breakpoints": null
+}

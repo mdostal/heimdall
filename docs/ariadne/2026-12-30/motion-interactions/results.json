@@ -1,0 +1,624 @@
+[
+  {
+    "width": 390,
+    "colorScheme": "light",
+    "reducedMotion": "no-preference",
+    "url": "http://127.0.0.1:14870/dashboard/fleet",
+    "samples": [
+      {
+        "afterWaitMs": 0,
+        "animations": [
+          {
+            "name": "background-color",
+            "state": "running",
+            "duration": 120,
+            "iterations": 1
+          },
+          {
+            "name": "color",
+            "state": "running",
+            "duration": 120,
+            "iterations": 1
+          },
+          {
+            "name": "hd-beat",
+            "state": "running",
+            "duration": 2400,
+            "iterations": 3
+          }
+        ]
+      },
+      {
+        "afterWaitMs": 80,
+        "animations": [
+          {
+            "name": "background-color",
+            "state": "running",
+            "duration": 120,
+            "iterations": 1
+          },
+          {
+            "name": "box-shadow",
+            "state": "running",
+            "duration": 120,
+            "iterations": 1
+          },
+          {
+            "name": "color",
+            "state": "running",
+            "duration": 120,
+            "iterations": 1
+          },
+          {
+            "name": "background-color",
+            "state": "running",
+            "duration": 120,
+            "iterations": 1
+          },
+          {
+            "name": "box-shadow",
+            "state": "running",
+            "duration": 120,
+            "iterations": 1
+          },
+          {
+            "name": "color",
+            "state": "running",
+            "duration": 120,
+            "iterations": 1
+          },
+          {
+            "name": "hd-beat",
+            "state": "running",
+            "duration": 2400,
+            "iterations": 3
+          },
+          {
+            "name": "hd-rise",
+            "state": "running",
+            "duration": 200,
+            "iterations": 1
+          },
+          {
+            "name": "-ua-view-transition-group-anim-root",
+            "state": "running",
+            "duration": 250,
+            "iterations": 1
+          },
+          {
+            "name": "-ua-view-transition-fade-in",
+            "state": "running",
+            "duration": 200,
+            "iterations": 1
+          },
+          {
+            "name": "-ua-mix-blend-mode-plus-lighter",
+            "state": "running",
+            "duration": 200,
+            "iterations": 1
+          },
+          {
+            "name": "-ua-view-transition-fade-out",
+            "state": "running",
+            "duration": 200,
+            "iterations": 1
+          },
+          {
+            "name": "-ua-mix-blend-mode-plus-lighter",
+            "state": "running",
+            "duration": 200,
+            "iterations": 1
+          }
+        ]
+      },
+      {
+        "afterWaitMs": 350,
+        "animations": [
+          {
+            "name": "hd-beat",
+            "state": "running",
+            "duration": 2400,
+            "iterations": 3
+          },
+          {
+            "name": "-ua-view-transition-group-anim-root",
+            "state": "running",
+            "duration": 250,
+            "iterations": 1
+          },
+          {
+            "name": "-ua-view-transition-fade-in",
+            "state": "finished",
+            "duration": 200,
+            "iterations": 1
+          },
+          {
+            "name": "-ua-mix-blend-mode-plus-lighter",
+            "state": "finished",
+            "duration": 200,
+            "iterations": 1
+          },
+          {
+            "name": "-ua-view-transition-fade-out",
+            "state": "finished",
+            "duration": 200,
+            "iterations": 1
+          },
+          {
+            "name": "-ua-mix-blend-mode-plus-lighter",
+            "state": "finished",
+            "duration": 200,
+            "iterations": 1
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "width": 390,
+    "colorScheme": "light",
+    "reducedMotion": "reduce",
+    "url": "http://127.0.0.1:14870/dashboard/fleet",
+    "samples": [
+      {
+        "afterWaitMs": 0,
+        "animations": []
+      },
+      {
+        "afterWaitMs": 80,
+        "animations": []
+      },
+      {
+        "afterWaitMs": 350,
+        "animations": []
+      }
+    ]
+  },
+  {
+    "width": 390,
+    "colorScheme": "dark",
+    "reducedMotion": "no-preference",
+    "url": "http://127.0.0.1:14870/dashboard/fleet",
+    "samples": [
+      {
+        "afterWaitMs": 0,
+        "animations": [
+          {
+            "name": "background-color",
+            "state": "running",
+            "duration": 120,
+            "iterations": 1
+          },
+          {
+            "name": "color",
+            "state": "running",
+            "duration": 120,
+            "iterations": 1
+          },
+          {
+            "name": "hd-beat",
+            "state": "running",
+            "duration": 2400,
+            "iterations": 3
+          }
+        ]
+      },
+      {
+        "afterWaitMs": 80,
+        "animations": [
+          {
+            "name": "background-color",
+            "state": "running",
+            "duration": 120,
+            "iterations": 1
+          },
+          {
+            "name": "box-shadow",
+            "state": "running",
+            "duration": 120,
+            "iterations": 1
+          },
+          {
+            "name": "color",
+            "state": "running",
+            "duration": 120,
+            "iterations": 1
+          },
+          {
+            "name": "background-color",
+            "state": "running",
+            "duration": 120,
+            "iterations": 1
+          },
+          {
+            "name": "box-shadow",
+            "state": "running",
+            "duration": 120,
+            "iterations": 1
+          },
+          {
+            "name": "color",
+            "state": "running",
+            "duration": 120,
+            "iterations": 1
+          },
+          {
+            "name": "hd-beat",
+            "state": "running",
+            "duration": 2400,
+            "iterations": 3
+          },
+          {
+            "name": "hd-rise",
+            "state": "running",
+            "duration": 200,
+            "iterations": 1
+          }
+        ]
+      },
+      {
+        "afterWaitMs": 350,
+        "animations": [
+          {
+            "name": "hd-beat",
+            "state": "running",
+            "duration": 2400,
+            "iterations": 3
+          },
+          {
+            "name": "-ua-view-transition-group-anim-root",
+            "state": "finished",
+            "duration": 250,
+            "iterations": 1
+          },
+          {
+            "name": "-ua-view-transition-fade-in",
+            "state": "finished",
+            "duration": 200,
+            "iterations": 1
+          },
+          {
+            "name": "-ua-mix-blend-mode-plus-lighter",
+            "state": "finished",
+            "duration": 200,
+            "iterations": 1
+          },
+          {
+            "name": "-ua-view-transition-fade-out",
+            "state": "finished",
+            "duration": 200,
+            "iterations": 1
+          },
+          {
+            "name": "-ua-mix-blend-mode-plus-lighter",
+            "state": "finished",
+            "duration": 200,
+            "iterations": 1
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "width": 390,
+    "colorScheme": "dark",
+    "reducedMotion": "reduce",
+    "url": "http://127.0.0.1:14870/dashboard/fleet",
+    "samples": [
+      {
+        "afterWaitMs": 0,
+        "animations": []
+      },
+      {
+        "afterWaitMs": 80,
+        "animations": []
+      },
+      {
+        "afterWaitMs": 350,
+        "animations": []
+      }
+    ]
+  },
+  {
+    "width": 1280,
+    "colorScheme": "light",
+    "reducedMotion": "no-preference",
+    "url": "http://127.0.0.1:14870/dashboard/fleet",
+    "samples": [
+      {
+        "afterWaitMs": 0,
+        "animations": [
+          {
+            "name": "background-color",
+            "state": "running",
+            "duration": 120,
+            "iterations": 1
+          },
+          {
+            "name": "color",
+            "state": "running",
+            "duration": 120,
+            "iterations": 1
+          },
+          {
+            "name": "hd-beat",
+            "state": "running",
+            "duration": 2400,
+            "iterations": 3
+          }
+        ]
+      },
+      {
+        "afterWaitMs": 80,
+        "animations": [
+          {
+            "name": "background-color",
+            "state": "running",
+            "duration": 120,
+            "iterations": 1
+          },
+          {
+            "name": "color",
+            "state": "running",
+            "duration": 120,
+            "iterations": 1
+          },
+          {
+            "name": "hd-beat",
+            "state": "running",
+            "duration": 2400,
+            "iterations": 3
+          }
+        ]
+      },
+      {
+        "afterWaitMs": 350,
+        "animations": [
+          {
+            "name": "background-color",
+            "state": "running",
+            "duration": 120,
+            "iterations": 1
+          },
+          {
+            "name": "box-shadow",
+            "state": "running",
+            "duration": 120,
+            "iterations": 1
+          },
+          {
+            "name": "color",
+            "state": "running",
+            "duration": 120,
+            "iterations": 1
+          },
+          {
+            "name": "background-color",
+            "state": "running",
+            "duration": 120,
+            "iterations": 1
+          },
+          {
+            "name": "box-shadow",
+            "state": "running",
+            "duration": 120,
+            "iterations": 1
+          },
+          {
+            "name": "color",
+            "state": "running",
+            "duration": 120,
+            "iterations": 1
+          },
+          {
+            "name": "hd-beat",
+            "state": "running",
+            "duration": 2400,
+            "iterations": 3
+          },
+          {
+            "name": "hd-rise",
+            "state": "running",
+            "duration": 200,
+            "iterations": 1
+          },
+          {
+            "name": "-ua-view-transition-group-anim-root",
+            "state": "running",
+            "duration": 250,
+            "iterations": 1
+          },
+          {
+            "name": "-ua-view-transition-fade-in",
+            "state": "running",
+            "duration": 200,
+            "iterations": 1
+          },
+          {
+            "name": "-ua-mix-blend-mode-plus-lighter",
+            "state": "running",
+            "duration": 200,
+            "iterations": 1
+          },
+          {
+            "name": "-ua-view-transition-fade-out",
+            "state": "running",
+            "duration": 200,
+            "iterations": 1
+          },
+          {
+            "name": "-ua-mix-blend-mode-plus-lighter",
+            "state": "running",
+            "duration": 200,
+            "iterations": 1
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "width": 1280,
+    "colorScheme": "light",
+    "reducedMotion": "reduce",
+    "url": "http://127.0.0.1:14870/dashboard/fleet",
+    "samples": [
+      {
+        "afterWaitMs": 0,
+        "animations": []
+      },
+      {
+        "afterWaitMs": 80,
+        "animations": []
+      },
+      {
+        "afterWaitMs": 350,
+        "animations": []
+      }
+    ]
+  },
+  {
+    "width": 1280,
+    "colorScheme": "dark",
+    "reducedMotion": "no-preference",
+    "url": "http://127.0.0.1:14870/dashboard/fleet",
+    "samples": [
+      {
+        "afterWaitMs": 0,
+        "animations": [
+          {
+            "name": "background-color",
+            "state": "running",
+            "duration": 120,
+            "iterations": 1
+          },
+          {
+            "name": "box-shadow",
+            "state": "running",
+            "duration": 120,
+            "iterations": 1
+          },
+          {
+            "name": "color",
+            "state": "running",
+            "duration": 120,
+            "iterations": 1
+          },
+          {
+            "name": "background-color",
+            "state": "running",
+            "duration": 120,
+            "iterations": 1
+          },
+          {
+            "name": "box-shadow",
+            "state": "running",
+            "duration": 120,
+            "iterations": 1
+          },
+          {
+            "name": "color",
+            "state": "running",
+            "duration": 120,
+            "iterations": 1
+          },
+          {
+            "name": "hd-beat",
+            "state": "running",
+            "duration": 2400,
+            "iterations": 3
+          },
+          {
+            "name": "hd-rise",
+            "state": "running",
+            "duration": 200,
+            "iterations": 1
+          }
+        ]
+      },
+      {
+        "afterWaitMs": 80,
+        "animations": [
+          {
+            "name": "background-color",
+            "state": "running",
+            "duration": 120,
+            "iterations": 1
+          },
+          {
+            "name": "box-shadow",
+            "state": "running",
+            "duration": 120,
+            "iterations": 1
+          },
+          {
+            "name": "color",
+            "state": "running",
+            "duration": 120,
+            "iterations": 1
+          },
+          {
+            "name": "background-color",
+            "state": "running",
+            "duration": 120,
+            "iterations": 1
+          },
+          {
+            "name": "box-shadow",
+            "state": "running",
+            "duration": 120,
+            "iterations": 1
+          },
+          {
+            "name": "color",
+            "state": "running",
+            "duration": 120,
+            "iterations": 1
+          },
+          {
+            "name": "hd-beat",
+            "state": "running",
+            "duration": 2400,
+            "iterations": 3
+          },
+          {
+            "name": "hd-rise",
+            "state": "running",
+            "duration": 200,
+            "iterations": 1
+          }
+        ]
+      },
+      {
+        "afterWaitMs": 350,
+        "animations": [
+          {
+            "name": "hd-beat",
+            "state": "running",
+            "duration": 2400,
+            "iterations": 3
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "width": 1280,
+    "colorScheme": "dark",
+    "reducedMotion": "reduce",
+    "url": "http://127.0.0.1:14870/dashboard/fleet",
+    "samples": [
+      {
+        "afterWaitMs": 0,
+        "animations": []
+      },
+      {
+        "afterWaitMs": 80,
+        "animations": []
+      },
+      {
+        "afterWaitMs": 350,
+        "animations": []
+      }
+    ]
+  }
+]

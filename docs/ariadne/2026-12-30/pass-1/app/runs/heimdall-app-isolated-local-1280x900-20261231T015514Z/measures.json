@@ -1,0 +1,255 @@
+{
+  "measuresVersion": 1,
+  "snapshotId": "heimdall-app-isolated-local-1280x900-20261231T015514Z",
+  "target": "heimdall-app",
+  "role": "isolated-local",
+  "viewport": "1280x900",
+  "contrastThemes": [
+    "light",
+    "dark"
+  ],
+  "config": {
+    "weights": {
+      "controls": 3,
+      "controlsAboveFold": 1,
+      "words": 2,
+      "sections": 1,
+      "fields": 2,
+      "requiredFields": 1,
+      "depth": 1,
+      "modals": 1,
+      "linksOut": 0.5,
+      "contrastFailures": 2
+    },
+    "scales": {
+      "controls": 60,
+      "controlsAboveFold": 25,
+      "words": 600,
+      "sections": 8,
+      "fields": 6,
+      "requiredFields": 4,
+      "depth": 3,
+      "modals": 2,
+      "linksOut": 10,
+      "contrastFailures": 5
+    },
+    "thresholds": {
+      "screen": {
+        "score": 55,
+        "controls": 100,
+        "controlsAboveFold": 40,
+        "words": 1500,
+        "fields": 12,
+        "contrastFailures": 10
+      },
+      "flow": {
+        "steps": 10,
+        "clicks": 10,
+        "typingFields": 8,
+        "screens": 6,
+        "resultMs": 3000
+      }
+    },
+    "flows": [],
+    "laws": {
+      "primaryActionsTarget": 1,
+      "primaryMinRatio": 3,
+      "accentMinChroma": 0.06,
+      "accentMaxShare": 0.15,
+      "progressMinSteps": 3
+    }
+  },
+  "screens": [
+    {
+      "stateId": "d9a578b129500ac4",
+      "route": "/dashboard",
+      "title": "Lanes · Heimdall",
+      "dialogs": [],
+      "controls": 18,
+      "controlsAboveFold": 18,
+      "controlsHidden": 46,
+      "words": 225,
+      "wordsEstimated": false,
+      "sections": 8,
+      "fields": 0,
+      "requiredFields": 0,
+      "optionalFields": 0,
+      "depth": 0,
+      "modals": 0,
+      "modalsOpen": 0,
+      "modalsReachable": 0,
+      "linksOut": 1,
+      "contrast": {
+        "light": 0,
+        "dark": 0
+      },
+      "contrastFailures": 0,
+      "score": 15.2,
+      "terms": [
+        {
+          "measure": "controls",
+          "value": 18,
+          "weight": 3,
+          "scale": 60,
+          "normalized": 0.23076923076923078,
+          "points": 4.774535809018568
+        },
+        {
+          "measure": "words",
+          "value": 225,
+          "weight": 2,
+          "scale": 600,
+          "normalized": 0.2727272727272727,
+          "points": 3.7617554858934166
+        },
+        {
+          "measure": "sections",
+          "value": 8,
+          "weight": 1,
+          "scale": 8,
+          "normalized": 0.5,
+          "points": 3.4482758620689653
+        },
+        {
+          "measure": "controlsAboveFold",
+          "value": 18,
+          "weight": 1,
+          "scale": 25,
+          "normalized": 0.4186046511627907,
+          "points": 2.8869286287089015
+        },
+        {
+          "measure": "linksOut",
+          "value": 1,
+          "weight": 0.5,
+          "scale": 10,
+          "normalized": 0.09090909090909091,
+          "points": 0.31347962382445144
+        },
+        {
+          "measure": "fields",
+          "value": 0,
+          "weight": 2,
+          "scale": 6,
+          "normalized": 0,
+          "points": 0
+        },
+        {
+          "measure": "requiredFields",
+          "value": 0,
+          "weight": 1,
+          "scale": 4,
+          "normalized": 0,
+          "points": 0
+        },
+        {
+          "measure": "depth",
+          "value": 0,
+          "weight": 1,
+          "scale": 3,
+          "normalized": 0,
+          "points": 0
+        },
+        {
+          "measure": "modals",
+          "value": 0,
+          "weight": 1,
+          "scale": 2,
+          "normalized": 0,
+          "points": 0
+        },
+        {
+          "measure": "contrastFailures",
+          "value": 0,
+          "weight": 2,
+          "scale": 5,
+          "normalized": 0,
+          "points": 0
+        }
+      ],
+      "heavy": false,
+      "heavyReasons": [],
+      "deadEnd": false,
+      "edgesNotRecorded": null,
+      "uiLaws": {
+        "primaryActions": {
+          "light": {
+            "count": 1,
+            "actions": [
+              {
+                "name": "Add lane",
+                "fill": "#2452cc",
+                "surround": "#f4f7fc",
+                "ratio": 6.2,
+                "apca": 77.3
+              }
+            ],
+            "standout": {
+              "ratio": 6.2,
+              "nextRatio": 1.14
+            }
+          },
+          "dark": {
+            "count": 0,
+            "actions": [],
+            "standout": null
+          }
+        },
+        "colourShare": {
+          "light": {
+            "top": [
+              {
+                "hex": "#fafcfe",
+                "share": 0.9455,
+                "chroma": 0.003
+              },
+              {
+                "hex": "#d5deeb",
+                "share": 0.0206,
+                "chroma": 0.02
+              },
+              {
+                "hex": "#485876",
+                "share": 0.0113,
+                "chroma": 0.053
+              }
+            ],
+            "dominant": 0.9455,
+            "secondary": 0.0206,
+            "accent": 0,
+            "accentColours": []
+          },
+          "dark": {
+            "top": [
+              {
+                "hex": "#101a30",
+                "share": 0.948,
+                "chroma": 0.046
+              },
+              {
+                "hex": "#23304d",
+                "share": 0.0141,
+                "chroma": 0.055
+              },
+              {
+                "hex": "#a3b1c9",
+                "share": 0.0121,
+                "chroma": 0.038
+              }
+            ],
+            "dominant": 0.948,
+            "secondary": 0.0141,
+            "accent": 0.0066,
+            "accentColours": [
+              "#34456a"
+            ]
+          }
+        },
+        "flags": []
+      }
+    }
+  ],
+  "flows": [],
+  "deadEnds": [],
+  "edgesNotRecorded": []
+}

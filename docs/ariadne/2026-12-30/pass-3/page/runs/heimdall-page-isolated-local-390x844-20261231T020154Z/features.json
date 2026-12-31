@@ -1,0 +1,53 @@
+{
+  "featuresVersion": 1,
+  "snapshotId": "heimdall-page-isolated-local-390x844-20261231T020154Z",
+  "graphHash": "46221fb942d70bf9e1ab7381b854bba238191fee2e6fbeeed74bc2cf5054e119",
+  "derivedAt": "2026-12-31T02:01:58.230Z",
+  "features": [
+    {
+      "id": "/heimdall/docs|install",
+      "name": "Install",
+      "routePrefix": "/heimdall/docs",
+      "navLabel": "Install",
+      "states": [
+        "62afd82f7b3058a4"
+      ],
+      "flows": [],
+      "coverage": {
+        "complete": 0,
+        "partial": 1,
+        "unexplored": 0,
+        "ratio": 0
+      }
+    },
+    {
+      "id": "/heimdall/docs/overview.html|docs",
+      "name": "Docs",
+      "routePrefix": "/heimdall/docs/overview.html",
+      "navLabel": "Docs",
+      "states": [],
+      "flows": [],
+      "coverage": {
+        "complete": 0,
+        "partial": 0,
+        "unexplored": 0,
+        "ratio": 0
+      }
+    },
+    {
+      "id": "/heimdall/docs/vision.html|roadmap",
+      "name": "Roadmap",
+      "routePrefix": "/heimdall/docs/vision.html",
+      "navLabel": "Roadmap",
+      "states": [],
+      "flows": [],
+      "coverage": {
+        "complete": 0,
+        "partial": 0,
+        "unexplored": 0,
+        "ratio": 0
+      }
+    }
+  ],
+  "unassigned": []
+}

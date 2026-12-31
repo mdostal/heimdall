@@ -1,0 +1,1518 @@
+{
+  "snapshot": {
+    "id": "heimdall-page-isolated-local-390x844-20261231T015533Z",
+    "schemaVersion": 2,
+    "target": "heimdall-page",
+    "startUrl": "http://127.0.0.1:18080/heimdall/docs/",
+    "appVersion": null,
+    "role": "isolated-local",
+    "usedStorageState": false,
+    "viewport": {
+      "name": "390x844",
+      "width": 390,
+      "height": 844,
+      "class": "custom"
+    },
+    "crawlSet": "heimdall-page-isolated-local-set-20261231T015532Z",
+    "mode": "bounded",
+    "theme": "default",
+    "configHash": "6fe3d32782d15a1a09b6a41c01faa6f1f40bf128ac11c01a3bf5ef35974ade4b",
+    "measureConfigHash": null,
+    "exemplar": null,
+    "robots": {
+      "fetched": true,
+      "status": 404,
+      "optOut": false,
+      "optOutReason": null,
+      "crawlDelaySec": null,
+      "disallowedHits": 0
+    },
+    "startedAt": "2026-12-31T01:55:33.146Z",
+    "finishedAt": "2026-12-31T01:55:37.712Z",
+    "status": "complete",
+    "stopReason": null,
+    "ariadneVersion": "0.3.1",
+    "budget": {
+      "maxStates": 1,
+      "maxDepth": 0,
+      "timeLimitSec": 60,
+      "perRouteCap": 8,
+      "maxActionsPerState": 60,
+      "maxSelectOptions": 3,
+      "replayChainLimit": 10,
+      "hardMaxStates": 5000
+    },
+    "stats": {
+      "actionsPerformed": 0,
+      "actionsFailed": 0,
+      "replays": 0,
+      "unreachableStates": 0,
+      "blockedRequests": 0,
+      "nearDuplicateMerges": 0,
+      "budgetSkips": 0,
+      "elapsedSec": 5,
+      "screenshotSec": 0.6057,
+      "auditSec": 0.467909,
+      "styleSec": 0.0047,
+      "checkpointSec": 0.02838
+    }
+  },
+  "states": [
+    {
+      "id": "62afd82f7b3058a4",
+      "url": "http://127.0.0.1:18080/heimdall/docs/",
+      "route": "/heimdall/docs",
+      "title": "Heimdall · Route agent work to lanes that can take it",
+      "headings": [
+        "Route agent work to lanes that can actually take it.",
+        "One place that knows which lanes can take work",
+        "Sense, decide, route, learn",
+        "Running in about a minute"
+      ],
+      "dialogs": [],
+      "selectedTabs": [
+        "Install"
+      ],
+      "depth": 0,
+      "entryUrl": "http://127.0.0.1:18080/heimdall/docs/",
+      "parent": null,
+      "via": null,
+      "textLength": 4046,
+      "wordCount": 635,
+      "sectionCount": 10,
+      "pageHeight": 6055,
+      "controls": [
+        {
+          "key": "link|Skip to content|0",
+          "role": "link",
+          "name": "Skip to content",
+          "tag": "a",
+          "selector": {
+            "role": "link",
+            "name": "Skip to content",
+            "nth": 0,
+            "testId": null,
+            "css": "html > body > a"
+          },
+          "box": {
+            "x": 12,
+            "y": -48,
+            "width": 134,
+            "height": 42
+          },
+          "visibility": "visible",
+          "disabled": false,
+          "inDialog": false,
+          "href": "http://127.0.0.1:18080/heimdall/docs/#main",
+          "risk": null,
+          "riskReason": null,
+          "required": null,
+          "groupId": null,
+          "landmark": null,
+          "navLandmark": null
+        },
+        {
+          "key": "link|Heimdall|0",
+          "role": "link",
+          "name": "Heimdall",
+          "tag": "a",
+          "selector": {
+            "role": "link",
+            "name": "Heimdall",
+            "nth": 0,
+            "testId": null,
+            "css": "html > body > header > div > a"
+          },
+          "box": {
+            "x": 18,
+            "y": 15,
+            "width": 109,
+            "height": 30
+          },
+          "visibility": "visible",
+          "disabled": false,
+          "inDialog": false,
+          "href": "http://127.0.0.1:18080/heimdall/docs/#top",
+          "risk": null,
+          "riskReason": null,
+          "required": null,
+          "groupId": null,
+          "landmark": 0,
+          "navLandmark": null
+        },
+        {
+          "key": "link|Features|0",
+          "role": "link",
+          "name": "Features",
+          "tag": "a",
+          "selector": {
+            "role": "link",
+            "name": "Features",
+            "nth": 0,
+            "testId": null,
+            "css": "html > body > header > div > nav > a:nth-of-type(1)"
+          },
+          "box": {
+            "x": 0,
+            "y": 0,
+            "width": 0,
+            "height": 0
+          },
+          "visibility": "hidden",
+          "disabled": false,
+          "inDialog": false,
+          "href": "http://127.0.0.1:18080/heimdall/docs/#features",
+          "risk": null,
+          "riskReason": null,
+          "required": null,
+          "groupId": null,
+          "landmark": 1,
+          "navLandmark": 1
+        },
+        {
+          "key": "link|How it works|0",
+          "role": "link",
+          "name": "How it works",
+          "tag": "a",
+          "selector": {
+            "role": "link",
+            "name": "How it works",
+            "nth": 0,
+            "testId": null,
+            "css": "html > body > header > div > nav > a:nth-of-type(2)"
+          },
+          "box": {
+            "x": 0,
+            "y": 0,
+            "width": 0,
+            "height": 0
+          },
+          "visibility": "hidden",
+          "disabled": false,
+          "inDialog": false,
+          "href": "http://127.0.0.1:18080/heimdall/docs/#how",
+          "risk": null,
+          "riskReason": null,
+          "required": null,
+          "groupId": null,
+          "landmark": 1,
+          "navLandmark": 1
+        },
+        {
+          "key": "link|Install|0",
+          "role": "link",
+          "name": "Install",
+          "tag": "a",
+          "selector": {
+            "role": "link",
+            "name": "Install",
+            "nth": 0,
+            "testId": null,
+            "css": "html > body > header > div > nav > a:nth-of-type(3)"
+          },
+          "box": {
+            "x": 155,
+            "y": 8,
+            "width": 58,
+            "height": 43
+          },
+          "visibility": "visible",
+          "disabled": false,
+          "inDialog": false,
+          "href": "http://127.0.0.1:18080/heimdall/docs/#quickstart",
+          "risk": null,
+          "riskReason": null,
+          "required": null,
+          "groupId": null,
+          "landmark": 1,
+          "navLandmark": 1
+        },
+        {
+          "key": "link|Docs|0",
+          "role": "link",
+          "name": "Docs",
+          "tag": "a",
+          "selector": {
+            "role": "link",
+            "name": "Docs",
+            "nth": 0,
+            "testId": null,
+            "css": "html > body > header > div > nav > a:nth-of-type(4)"
+          },
+          "box": {
+            "x": 214,
+            "y": 8,
+            "width": 51,
+            "height": 43
+          },
+          "visibility": "visible",
+          "disabled": false,
+          "inDialog": false,
+          "href": "http://127.0.0.1:18080/heimdall/docs/overview.html",
+          "risk": null,
+          "riskReason": null,
+          "required": null,
+          "groupId": null,
+          "landmark": 1,
+          "navLandmark": 1
+        },
+        {
+          "key": "link|GitHub|0",
+          "role": "link",
+          "name": "GitHub",
+          "tag": "a",
+          "selector": {
+            "role": "link",
+            "name": "GitHub",
+            "nth": 0,
+            "testId": null,
+            "css": "html > body > header > div > nav > a:nth-of-type(5)"
+          },
+          "box": {
+            "x": 264,
+            "y": 8,
+            "width": 64,
+            "height": 43
+          },
+          "visibility": "visible",
+          "disabled": false,
+          "inDialog": false,
+          "href": "https://github.com/mdostal/heimdall",
+          "risk": "outbound",
+          "riskReason": "link leaves the app (https://github.com)",
+          "required": null,
+          "groupId": null,
+          "landmark": 1,
+          "navLandmark": 1
+        },
+        {
+          "key": "button|Switch to dark theme|0",
+          "role": "button",
+          "name": "Switch to dark theme",
+          "tag": "button",
+          "selector": {
+            "role": "button",
+            "name": "Switch to dark theme",
+            "nth": 0,
+            "testId": null,
+            "css": "#scheme-toggle"
+          },
+          "box": {
+            "x": 328,
+            "y": 8,
+            "width": 44,
+            "height": 44
+          },
+          "visibility": "visible",
+          "disabled": false,
+          "inDialog": false,
+          "href": null,
+          "risk": null,
+          "riskReason": null,
+          "required": null,
+          "groupId": null,
+          "landmark": 1,
+          "navLandmark": 1
+        },
+        {
+          "key": "link|Install Heimdall|0",
+          "role": "link",
+          "name": "Install Heimdall",
+          "tag": "a",
+          "selector": {
+            "role": "link",
+            "name": "Install Heimdall",
+            "nth": 0,
+            "testId": null,
+            "css": "#top > div > div:nth-of-type(1) > div:nth-of-type(1) > a:nth-of-type(1)"
+          },
+          "box": {
+            "x": 18,
+            "y": 476,
+            "width": 158,
+            "height": 46
+          },
+          "visibility": "visible",
+          "disabled": false,
+          "inDialog": false,
+          "href": "http://127.0.0.1:18080/heimdall/docs/#quickstart",
+          "risk": null,
+          "riskReason": null,
+          "required": null,
+          "groupId": null,
+          "landmark": 3,
+          "navLandmark": null
+        },
+        {
+          "key": "link|View on GitHub|0",
+          "role": "link",
+          "name": "View on GitHub",
+          "tag": "a",
+          "selector": {
+            "role": "link",
+            "name": "View on GitHub",
+            "nth": 0,
+            "testId": null,
+            "css": "#top > div > div:nth-of-type(1) > div:nth-of-type(1) > a:nth-of-type(2)"
+          },
+          "box": {
+            "x": 188,
+            "y": 476,
+            "width": 159,
+            "height": 46
+          },
+          "visibility": "visible",
+          "disabled": false,
+          "inDialog": false,
+          "href": "https://github.com/mdostal/heimdall",
+          "risk": "outbound",
+          "riskReason": "link leaves the app (https://github.com)",
+          "required": null,
+          "groupId": null,
+          "landmark": 3,
+          "navLandmark": null
+        },
+        {
+          "key": "button|Copy|0",
+          "role": "button",
+          "name": "Copy",
+          "tag": "button",
+          "selector": {
+            "role": "button",
+            "name": "Copy",
+            "nth": 0,
+            "testId": null,
+            "css": "#top > div > div:nth-of-type(1) > div:nth-of-type(2) > button"
+          },
+          "box": {
+            "x": 19,
+            "y": 627,
+            "width": 352,
+            "height": 44
+          },
+          "visibility": "visible",
+          "disabled": false,
+          "inDialog": false,
+          "href": null,
+          "risk": null,
+          "riskReason": null,
+          "required": null,
+          "groupId": null,
+          "landmark": 3,
+          "navLandmark": null
+        },
+        {
+          "key": "link|Install guide|0",
+          "role": "link",
+          "name": "Install guide",
+          "tag": "a",
+          "selector": {
+            "role": "link",
+            "name": "Install guide",
+            "nth": 0,
+            "testId": null,
+            "css": "#top > div > div:nth-of-type(1) > p:nth-of-type(2) > a:nth-of-type(1)"
+          },
+          "box": {
+            "x": 171,
+            "y": 729,
+            "width": 78,
+            "height": 17
+          },
+          "visibility": "visible",
+          "disabled": false,
+          "inDialog": false,
+          "href": "http://127.0.0.1:18080/heimdall/docs/getting-started.html",
+          "risk": null,
+          "riskReason": null,
+          "required": null,
+          "groupId": null,
+          "landmark": 3,
+          "navLandmark": null
+        },
+        {
+          "key": "link|Security|0",
+          "role": "link",
+          "name": "Security",
+          "tag": "a",
+          "selector": {
+            "role": "link",
+            "name": "Security",
+            "nth": 0,
+            "testId": null,
+            "css": "#top > div > div:nth-of-type(1) > p:nth-of-type(2) > a:nth-of-type(2)"
+          },
+          "box": {
+            "x": 261,
+            "y": 729,
+            "width": 53,
+            "height": 17
+          },
+          "visibility": "visible",
+          "disabled": false,
+          "inDialog": false,
+          "href": "http://127.0.0.1:18080/heimdall/docs/security.html",
+          "risk": null,
+          "riskReason": null,
+          "required": null,
+          "groupId": null,
+          "landmark": 3,
+          "navLandmark": null
+        },
+        {
+          "key": "button|What the installer changes|0",
+          "role": "button",
+          "name": "What the installer changes",
+          "tag": "summary",
+          "selector": {
+            "role": "button",
+            "name": "What the installer changes",
+            "nth": 0,
+            "testId": null,
+            "css": "#top > div > div:nth-of-type(1) > details > summary"
+          },
+          "box": {
+            "x": 19,
+            "y": 764,
+            "width": 352,
+            "height": 44
+          },
+          "visibility": "visible",
+          "disabled": false,
+          "inDialog": false,
+          "href": null,
+          "risk": null,
+          "riskReason": null,
+          "required": null,
+          "groupId": null,
+          "landmark": 3,
+          "navLandmark": null
+        },
+        {
+          "key": "link|Read install.sh|0",
+          "role": "link",
+          "name": "Read install.sh",
+          "tag": "a",
+          "selector": {
+            "role": "link",
+            "name": "Read install.sh",
+            "nth": 0,
+            "testId": null,
+            "css": "#top > div > div:nth-of-type(1) > details > p > a"
+          },
+          "box": {
+            "x": 67,
+            "y": 1050,
+            "width": 93,
+            "height": 17
+          },
+          "visibility": "hidden",
+          "disabled": false,
+          "inDialog": false,
+          "href": "https://github.com/mdostal/heimdall/blob/dev/scripts/install.sh",
+          "risk": "outbound",
+          "riskReason": "link leaves the app (https://github.com)",
+          "required": null,
+          "groupId": null,
+          "landmark": 3,
+          "navLandmark": null
+        },
+        {
+          "key": "button|Route a build task|0",
+          "role": "button",
+          "name": "Route a build task",
+          "tag": "button",
+          "selector": {
+            "role": "button",
+            "name": "Route a build task",
+            "nth": 0,
+            "testId": null,
+            "css": "#top > div > div:nth-of-type(2) > div:nth-of-type(3) > button:nth-of-type(1)"
+          },
+          "box": {
+            "x": 35,
+            "y": 1458,
+            "width": 154,
+            "height": 44
+          },
+          "visibility": "folded",
+          "disabled": false,
+          "inDialog": false,
+          "href": null,
+          "risk": null,
+          "riskReason": null,
+          "required": null,
+          "groupId": null,
+          "landmark": 4,
+          "navLandmark": null
+        },
+        {
+          "key": "button|Route research|0",
+          "role": "button",
+          "name": "Route research",
+          "tag": "button",
+          "selector": {
+            "role": "button",
+            "name": "Route research",
+            "nth": 0,
+            "testId": null,
+            "css": "#top > div > div:nth-of-type(2) > div:nth-of-type(3) > button:nth-of-type(2)"
+          },
+          "box": {
+            "x": 197,
+            "y": 1458,
+            "width": 136,
+            "height": 44
+          },
+          "visibility": "folded",
+          "disabled": false,
+          "inDialog": false,
+          "href": null,
+          "risk": null,
+          "riskReason": null,
+          "required": null,
+          "groupId": null,
+          "landmark": 4,
+          "navLandmark": null
+        },
+        {
+          "key": "button|Hit atlas's weekly limit|0",
+          "role": "button",
+          "name": "Hit atlas's weekly limit",
+          "tag": "button",
+          "selector": {
+            "role": "button",
+            "name": "Hit atlas's weekly limit",
+            "nth": 0,
+            "testId": null,
+            "css": "#demo-limit"
+          },
+          "box": {
+            "x": 35,
+            "y": 1510,
+            "width": 185,
+            "height": 44
+          },
+          "visibility": "folded",
+          "disabled": false,
+          "inDialog": false,
+          "href": null,
+          "risk": null,
+          "riskReason": null,
+          "required": null,
+          "groupId": null,
+          "landmark": 4,
+          "navLandmark": null
+        },
+        {
+          "key": "tab|Install|0",
+          "role": "tab",
+          "name": "Install",
+          "tag": "button",
+          "selector": {
+            "role": "tab",
+            "name": "Install",
+            "nth": 0,
+            "testId": null,
+            "css": "#tab-install"
+          },
+          "box": {
+            "x": 18,
+            "y": 4875,
+            "width": 77,
+            "height": 44
+          },
+          "visibility": "folded",
+          "disabled": false,
+          "inDialog": false,
+          "href": null,
+          "risk": null,
+          "riskReason": null,
+          "required": null,
+          "groupId": null,
+          "landmark": 7,
+          "navLandmark": null
+        },
+        {
+          "key": "tab|Claude Code / Codex|0",
+          "role": "tab",
+          "name": "Claude Code / Codex",
+          "tag": "button",
+          "selector": {
+            "role": "tab",
+            "name": "Claude Code / Codex",
+            "nth": 0,
+            "testId": null,
+            "css": "#tab-agent"
+          },
+          "box": {
+            "x": 101,
+            "y": 4875,
+            "width": 183,
+            "height": 44
+          },
+          "visibility": "folded",
+          "disabled": false,
+          "inDialog": false,
+          "href": null,
+          "risk": null,
+          "riskReason": null,
+          "required": null,
+          "groupId": null,
+          "landmark": 7,
+          "navLandmark": null
+        },
+        {
+          "key": "tab|From source|0",
+          "role": "tab",
+          "name": "From source",
+          "tag": "button",
+          "selector": {
+            "role": "tab",
+            "name": "From source",
+            "nth": 0,
+            "testId": null,
+            "css": "#tab-source"
+          },
+          "box": {
+            "x": 18,
+            "y": 4925,
+            "width": 123,
+            "height": 44
+          },
+          "visibility": "folded",
+          "disabled": false,
+          "inDialog": false,
+          "href": null,
+          "risk": null,
+          "riskReason": null,
+          "required": null,
+          "groupId": null,
+          "landmark": 7,
+          "navLandmark": null
+        },
+        {
+          "key": "tab|Query it|0",
+          "role": "tab",
+          "name": "Query it",
+          "tag": "button",
+          "selector": {
+            "role": "tab",
+            "name": "Query it",
+            "nth": 0,
+            "testId": null,
+            "css": "#tab-query"
+          },
+          "box": {
+            "x": 147,
+            "y": 4925,
+            "width": 91,
+            "height": 44
+          },
+          "visibility": "folded",
+          "disabled": false,
+          "inDialog": false,
+          "href": null,
+          "risk": null,
+          "riskReason": null,
+          "required": null,
+          "groupId": null,
+          "landmark": 7,
+          "navLandmark": null
+        },
+        {
+          "key": "tabpanel|Install|0",
+          "role": "tabpanel",
+          "name": "Install",
+          "tag": "div",
+          "selector": {
+            "role": "tabpanel",
+            "name": "Install",
+            "nth": 0,
+            "testId": null,
+            "css": "#panel-install"
+          },
+          "box": {
+            "x": 18,
+            "y": 4983,
+            "width": 354,
+            "height": 311
+          },
+          "visibility": "folded",
+          "disabled": false,
+          "inDialog": false,
+          "href": null,
+          "risk": null,
+          "riskReason": null,
+          "required": null,
+          "groupId": null,
+          "landmark": 7,
+          "navLandmark": null
+        },
+        {
+          "key": "tabpanel|Claude Code / Codex|0",
+          "role": "tabpanel",
+          "name": "Claude Code / Codex",
+          "tag": "div",
+          "selector": {
+            "role": "tabpanel",
+            "name": "Claude Code / Codex",
+            "nth": 0,
+            "testId": null,
+            "css": "#panel-agent"
+          },
+          "box": {
+            "x": 0,
+            "y": 0,
+            "width": 0,
+            "height": 0
+          },
+          "visibility": "hidden",
+          "disabled": false,
+          "inDialog": false,
+          "href": null,
+          "risk": null,
+          "riskReason": null,
+          "required": null,
+          "groupId": null,
+          "landmark": 7,
+          "navLandmark": null
+        },
+        {
+          "key": "tabpanel|From source|0",
+          "role": "tabpanel",
+          "name": "From source",
+          "tag": "div",
+          "selector": {
+            "role": "tabpanel",
+            "name": "From source",
+            "nth": 0,
+            "testId": null,
+            "css": "#panel-source"
+          },
+          "box": {
+            "x": 0,
+            "y": 0,
+            "width": 0,
+            "height": 0
+          },
+          "visibility": "hidden",
+          "disabled": false,
+          "inDialog": false,
+          "href": null,
+          "risk": null,
+          "riskReason": null,
+          "required": null,
+          "groupId": null,
+          "landmark": 7,
+          "navLandmark": null
+        },
+        {
+          "key": "tabpanel|Query it|0",
+          "role": "tabpanel",
+          "name": "Query it",
+          "tag": "div",
+          "selector": {
+            "role": "tabpanel",
+            "name": "Query it",
+            "nth": 0,
+            "testId": null,
+            "css": "#panel-query"
+          },
+          "box": {
+            "x": 0,
+            "y": 0,
+            "width": 0,
+            "height": 0
+          },
+          "visibility": "hidden",
+          "disabled": false,
+          "inDialog": false,
+          "href": null,
+          "risk": null,
+          "riskReason": null,
+          "required": null,
+          "groupId": null,
+          "landmark": 7,
+          "navLandmark": null
+        },
+        {
+          "key": "link|Overview|0",
+          "role": "link",
+          "name": "Overview",
+          "tag": "a",
+          "selector": {
+            "role": "link",
+            "name": "Overview",
+            "nth": 0,
+            "testId": null,
+            "css": "#quickstart > div > div:nth-of-type(2) > ul > li:nth-of-type(4) > span:nth-of-type(2) > a:nth-of-type(1)"
+          },
+          "box": {
+            "x": 54,
+            "y": 5666,
+            "width": 67,
+            "height": 18
+          },
+          "visibility": "folded",
+          "disabled": false,
+          "inDialog": false,
+          "href": "http://127.0.0.1:18080/heimdall/docs/overview.html",
+          "risk": null,
+          "riskReason": null,
+          "required": null,
+          "groupId": "list:4",
+          "landmark": 7,
+          "navLandmark": null
+        },
+        {
+          "key": "link|architecture|0",
+          "role": "link",
+          "name": "architecture",
+          "tag": "a",
+          "selector": {
+            "role": "link",
+            "name": "architecture",
+            "nth": 0,
+            "testId": null,
+            "css": "#quickstart > div > div:nth-of-type(2) > ul > li:nth-of-type(4) > span:nth-of-type(2) > a:nth-of-type(2)"
+          },
+          "box": {
+            "x": 129,
+            "y": 5666,
+            "width": 87,
+            "height": 18
+          },
+          "visibility": "folded",
+          "disabled": false,
+          "inDialog": false,
+          "href": "http://127.0.0.1:18080/heimdall/docs/architecture.html",
+          "risk": null,
+          "riskReason": null,
+          "required": null,
+          "groupId": "list:4",
+          "landmark": 7,
+          "navLandmark": null
+        },
+        {
+          "key": "link|routing|0",
+          "role": "link",
+          "name": "routing",
+          "tag": "a",
+          "selector": {
+            "role": "link",
+            "name": "routing",
+            "nth": 0,
+            "testId": null,
+            "css": "#quickstart > div > div:nth-of-type(2) > ul > li:nth-of-type(4) > span:nth-of-type(2) > a:nth-of-type(3)"
+          },
+          "box": {
+            "x": 225,
+            "y": 5666,
+            "width": 51,
+            "height": 18
+          },
+          "visibility": "folded",
+          "disabled": false,
+          "inDialog": false,
+          "href": "http://127.0.0.1:18080/heimdall/docs/routing.html",
+          "risk": null,
+          "riskReason": null,
+          "required": null,
+          "groupId": "list:4",
+          "landmark": 7,
+          "navLandmark": null
+        },
+        {
+          "key": "link|lane management|0",
+          "role": "link",
+          "name": "lane management",
+          "tag": "a",
+          "selector": {
+            "role": "link",
+            "name": "lane management",
+            "nth": 0,
+            "testId": null,
+            "css": "#quickstart > div > div:nth-of-type(2) > ul > li:nth-of-type(4) > span:nth-of-type(2) > a:nth-of-type(4)"
+          },
+          "box": {
+            "x": 54,
+            "y": 5666,
+            "width": 261,
+            "height": 44
+          },
+          "visibility": "folded",
+          "disabled": false,
+          "inDialog": false,
+          "href": "http://127.0.0.1:18080/heimdall/docs/lane-management.html",
+          "risk": null,
+          "riskReason": null,
+          "required": null,
+          "groupId": "list:4",
+          "landmark": 7,
+          "navLandmark": null
+        },
+        {
+          "key": "link|troubleshooting|0",
+          "role": "link",
+          "name": "troubleshooting",
+          "tag": "a",
+          "selector": {
+            "role": "link",
+            "name": "troubleshooting",
+            "nth": 0,
+            "testId": null,
+            "css": "#quickstart > div > div:nth-of-type(2) > ul > li:nth-of-type(4) > span:nth-of-type(2) > a:nth-of-type(5)"
+          },
+          "box": {
+            "x": 184,
+            "y": 5692,
+            "width": 114,
+            "height": 18
+          },
+          "visibility": "folded",
+          "disabled": false,
+          "inDialog": false,
+          "href": "http://127.0.0.1:18080/heimdall/docs/troubleshooting.html",
+          "risk": null,
+          "riskReason": null,
+          "required": null,
+          "groupId": "list:4",
+          "landmark": 7,
+          "navLandmark": null
+        },
+        {
+          "key": "link|Heimdall|1",
+          "role": "link",
+          "name": "Heimdall",
+          "tag": "a",
+          "selector": {
+            "role": "link",
+            "name": "Heimdall",
+            "nth": 1,
+            "testId": null,
+            "css": "html > body > footer > div > a"
+          },
+          "box": {
+            "x": 18,
+            "y": 5794,
+            "width": 105,
+            "height": 27
+          },
+          "visibility": "folded",
+          "disabled": false,
+          "inDialog": false,
+          "href": "http://127.0.0.1:18080/heimdall/docs/#top",
+          "risk": null,
+          "riskReason": null,
+          "required": null,
+          "groupId": null,
+          "landmark": 8,
+          "navLandmark": null
+        },
+        {
+          "key": "link|Docs|1",
+          "role": "link",
+          "name": "Docs",
+          "tag": "a",
+          "selector": {
+            "role": "link",
+            "name": "Docs",
+            "nth": 1,
+            "testId": null,
+            "css": "html > body > footer > div > nav > a:nth-of-type(1)"
+          },
+          "box": {
+            "x": 18,
+            "y": 5845,
+            "width": 35,
+            "height": 44
+          },
+          "visibility": "folded",
+          "disabled": false,
+          "inDialog": false,
+          "href": "http://127.0.0.1:18080/heimdall/docs/overview.html",
+          "risk": null,
+          "riskReason": null,
+          "required": null,
+          "groupId": null,
+          "landmark": 9,
+          "navLandmark": 9
+        },
+        {
+          "key": "link|Roadmap|0",
+          "role": "link",
+          "name": "Roadmap",
+          "tag": "a",
+          "selector": {
+            "role": "link",
+            "name": "Roadmap",
+            "nth": 0,
+            "testId": null,
+            "css": "html > body > footer > div > nav > a:nth-of-type(2)"
+          },
+          "box": {
+            "x": 71,
+            "y": 5845,
+            "width": 65,
+            "height": 44
+          },
+          "visibility": "folded",
+          "disabled": false,
+          "inDialog": false,
+          "href": "http://127.0.0.1:18080/heimdall/docs/vision.html",
+          "risk": null,
+          "riskReason": null,
+          "required": null,
+          "groupId": null,
+          "landmark": 9,
+          "navLandmark": 9
+        },
+        {
+          "key": "link|GitHub|1",
+          "role": "link",
+          "name": "GitHub",
+          "tag": "a",
+          "selector": {
+            "role": "link",
+            "name": "GitHub",
+            "nth": 1,
+            "testId": null,
+            "css": "html > body > footer > div > nav > a:nth-of-type(3)"
+          },
+          "box": {
+            "x": 154,
+            "y": 5845,
+            "width": 48,
+            "height": 44
+          },
+          "visibility": "folded",
+          "disabled": false,
+          "inDialog": false,
+          "href": "https://github.com/mdostal/heimdall",
+          "risk": "outbound",
+          "riskReason": "link leaves the app (https://github.com)",
+          "required": null,
+          "groupId": null,
+          "landmark": 9,
+          "navLandmark": 9
+        },
+        {
+          "key": "link|Changelog|0",
+          "role": "link",
+          "name": "Changelog",
+          "tag": "a",
+          "selector": {
+            "role": "link",
+            "name": "Changelog",
+            "nth": 0,
+            "testId": null,
+            "css": "html > body > footer > div > nav > a:nth-of-type(4)"
+          },
+          "box": {
+            "x": 220,
+            "y": 5845,
+            "width": 74,
+            "height": 44
+          },
+          "visibility": "folded",
+          "disabled": false,
+          "inDialog": false,
+          "href": "https://github.com/mdostal/heimdall/blob/dev/CHANGELOG.md",
+          "risk": "outbound",
+          "riskReason": "link leaves the app (https://github.com)",
+          "required": null,
+          "groupId": null,
+          "landmark": 9,
+          "navLandmark": 9
+        },
+        {
+          "key": "link|MIT license|0",
+          "role": "link",
+          "name": "MIT license",
+          "tag": "a",
+          "selector": {
+            "role": "link",
+            "name": "MIT license",
+            "nth": 0,
+            "testId": null,
+            "css": "html > body > footer > div > nav > a:nth-of-type(5)"
+          },
+          "box": {
+            "x": 18,
+            "y": 5907,
+            "width": 78,
+            "height": 44
+          },
+          "visibility": "folded",
+          "disabled": false,
+          "inDialog": false,
+          "href": "https://github.com/mdostal/heimdall/blob/dev/LICENSE",
+          "risk": "outbound",
+          "riskReason": "link leaves the app (https://github.com)",
+          "required": null,
+          "groupId": null,
+          "landmark": 9,
+          "navLandmark": 9
+        },
+        {
+          "key": "link|Sponsor|0",
+          "role": "link",
+          "name": "Sponsor",
+          "tag": "a",
+          "selector": {
+            "role": "link",
+            "name": "Sponsor",
+            "nth": 0,
+            "testId": null,
+            "css": "html > body > footer > div > nav > a:nth-of-type(6)"
+          },
+          "box": {
+            "x": 114,
+            "y": 5907,
+            "width": 57,
+            "height": 44
+          },
+          "visibility": "folded",
+          "disabled": false,
+          "inDialog": false,
+          "href": "https://github.com/sponsors/mdostal",
+          "risk": "outbound",
+          "riskReason": "link leaves the app (https://github.com)",
+          "required": null,
+          "groupId": null,
+          "landmark": 9,
+          "navLandmark": 9
+        },
+        {
+          "key": "link|More tools|0",
+          "role": "link",
+          "name": "More tools",
+          "tag": "a",
+          "selector": {
+            "role": "link",
+            "name": "More tools",
+            "nth": 0,
+            "testId": null,
+            "css": "html > body > footer > div > nav > a:nth-of-type(7)"
+          },
+          "box": {
+            "x": 189,
+            "y": 5907,
+            "width": 73,
+            "height": 44
+          },
+          "visibility": "folded",
+          "disabled": false,
+          "inDialog": false,
+          "href": "https://tools.mdostal.com/",
+          "risk": "outbound",
+          "riskReason": "link leaves the app (https://tools.mdostal.com)",
+          "required": null,
+          "groupId": null,
+          "landmark": 9,
+          "navLandmark": 9
+        }
+      ],
+      "discoveredAt": "2026-12-31T01:55:36.223Z",
+      "explored": true,
+      "actionsCapped": 0,
+      "depthCapped": true,
+      "screenshot": {
+        "path": "screens/62afd82f7b3058a4.webp",
+        "kind": "full-page",
+        "format": "webp",
+        "width": 390,
+        "height": 6055,
+        "scrollX": 0,
+        "scrollY": 0
+      },
+      "landmarks": [
+        {
+          "role": "banner",
+          "name": null,
+          "box": {
+            "x": 0,
+            "y": 0,
+            "width": 390,
+            "height": 61
+          }
+        },
+        {
+          "role": "navigation",
+          "name": "Site",
+          "box": {
+            "x": 155,
+            "y": 8,
+            "width": 217,
+            "height": 44
+          }
+        },
+        {
+          "role": "main",
+          "name": null,
+          "box": {
+            "x": 0,
+            "y": 61,
+            "width": 390,
+            "height": 5692
+          }
+        },
+        {
+          "role": "region",
+          "name": "Route agent work to lanes that can actually take it.",
+          "box": {
+            "x": 0,
+            "y": 61,
+            "width": 390,
+            "height": 1712
+          }
+        },
+        {
+          "role": "region",
+          "name": "Try it: a sample fleet",
+          "box": {
+            "x": 18,
+            "y": 841,
+            "width": 354,
+            "height": 908
+          }
+        },
+        {
+          "role": "region",
+          "name": "One place that knows which lanes can take work",
+          "box": {
+            "x": 0,
+            "y": 1773,
+            "width": 390,
+            "height": 1773
+          }
+        },
+        {
+          "role": "region",
+          "name": "Sense, decide, route, learn",
+          "box": {
+            "x": 0,
+            "y": 3546,
+            "width": 390,
+            "height": 1104
+          }
+        },
+        {
+          "role": "region",
+          "name": "Running in about a minute",
+          "box": {
+            "x": 0,
+            "y": 4650,
+            "width": 390,
+            "height": 1103
+          }
+        },
+        {
+          "role": "contentinfo",
+          "name": null,
+          "box": {
+            "x": 0,
+            "y": 5753,
+            "width": 390,
+            "height": 302
+          }
+        },
+        {
+          "role": "navigation",
+          "name": "Footer",
+          "box": {
+            "x": 18,
+            "y": 5845,
+            "width": 354,
+            "height": 106
+          }
+        }
+      ],
+      "stepMarkers": {
+        "ariaCurrentStep": false,
+        "text": null,
+        "current": null,
+        "total": null,
+        "progressbar": false,
+        "stepList": false
+      },
+      "styles": {
+        "sampled": 230,
+        "fontSizes": {
+          "16px": 26,
+          "17px": 3,
+          "14.5px": 3,
+          "14px": 39,
+          "36px": 2,
+          "12.5px": 2,
+          "12px": 5,
+          "13px": 16,
+          "28px": 3,
+          "18px": 10,
+          "15px": 24
+        },
+        "fontFamilies": {
+          "system-ui, -apple-system, \"system-ui\", \"Segoe UI\", \"Helvetica Neue\", Arial, sans-serif": 106,
+          "ui-monospace, \"SF Mono\", \"Cascadia Mono\", \"Roboto Mono\", Menlo, Consolas, monospace": 27
+        },
+        "textColors": {
+          "rgb(255, 255, 255)": 3,
+          "rgb(16, 30, 56)": 35,
+          "rgb(36, 82, 204)": 17,
+          "rgb(61, 76, 105)": 62,
+          "rgb(233, 238, 248)": 4,
+          "rgb(163, 177, 201)": 6,
+          "rgb(15, 112, 85)": 3,
+          "rgb(138, 92, 6)": 1,
+          "rgb(168, 50, 110)": 1,
+          "rgb(165, 185, 255)": 1
+        },
+        "spacing": {
+          "8px": 43,
+          "12px": 32,
+          "18px": 15,
+          "16.9062px": 1,
+          "10px": 37,
+          "1px": 2,
+          "6px": 14,
+          "40px": 2,
+          "24px": 3,
+          "32px": 4,
+          "4px": 9,
+          "20px": 7,
+          "28px": 2,
+          "22px": 27,
+          "14px": 22,
+          "16px": 37,
+          "34px": 1,
+          "133.891px": 1,
+          "2px": 15,
+          "52px": 6,
+          "36px": 3,
+          "26px": 3,
+          "56px": 1
+        }
+      },
+      "contrastSamples": [],
+      "audits": {
+        "engines": {
+          "axe": {
+            "engine": "axe",
+            "version": "4.14.1",
+            "sec": 0.467909,
+            "violations": [],
+            "rawPath": null,
+            "error": null
+          },
+          "ibm": null
+        },
+        "contrast": {
+          "wcag2Failures": 0,
+          "apcaFailures": 0,
+          "failing": []
+        }
+      }
+    }
+  ],
+  "edges": [
+    {
+      "from": "62afd82f7b3058a4",
+      "to": null,
+      "action": {
+        "type": "click",
+        "controlKey": "link|GitHub|0",
+        "value": "https://github.com/mdostal/heimdall"
+      },
+      "label": "click link \"GitHub\"",
+      "activated": false,
+      "risk": "outbound",
+      "targetUrl": "https://github.com/mdostal/heimdall",
+      "note": "link leaves the app (https://github.com)"
+    },
+    {
+      "from": "62afd82f7b3058a4",
+      "to": null,
+      "action": {
+        "type": "click",
+        "controlKey": "link|View on GitHub|0",
+        "value": "https://github.com/mdostal/heimdall"
+      },
+      "label": "click link \"View on GitHub\"",
+      "activated": false,
+      "risk": "outbound",
+      "targetUrl": "https://github.com/mdostal/heimdall",
+      "note": "link leaves the app (https://github.com)"
+    },
+    {
+      "from": "62afd82f7b3058a4",
+      "to": null,
+      "action": {
+        "type": "click",
+        "controlKey": "link|GitHub|1",
+        "value": "https://github.com/mdostal/heimdall"
+      },
+      "label": "click link \"GitHub\"",
+      "activated": false,
+      "risk": "outbound",
+      "targetUrl": "https://github.com/mdostal/heimdall",
+      "note": "link leaves the app (https://github.com)"
+    },
+    {
+      "from": "62afd82f7b3058a4",
+      "to": null,
+      "action": {
+        "type": "click",
+        "controlKey": "link|Changelog|0",
+        "value": "https://github.com/mdostal/heimdall/blob/dev/CHANGELOG.md"
+      },
+      "label": "click link \"Changelog\"",
+      "activated": false,
+      "risk": "outbound",
+      "targetUrl": "https://github.com/mdostal/heimdall/blob/dev/CHANGELOG.md",
+      "note": "link leaves the app (https://github.com)"
+    },
+    {
+      "from": "62afd82f7b3058a4",
+      "to": null,
+      "action": {
+        "type": "click",
+        "controlKey": "link|MIT license|0",
+        "value": "https://github.com/mdostal/heimdall/blob/dev/LICENSE"
+      },
+      "label": "click link \"MIT license\"",
+      "activated": false,
+      "risk": "outbound",
+      "targetUrl": "https://github.com/mdostal/heimdall/blob/dev/LICENSE",
+      "note": "link leaves the app (https://github.com)"
+    },
+    {
+      "from": "62afd82f7b3058a4",
+      "to": null,
+      "action": {
+        "type": "click",
+        "controlKey": "link|Sponsor|0",
+        "value": "https://github.com/sponsors/mdostal"
+      },
+      "label": "click link \"Sponsor\"",
+      "activated": false,
+      "risk": "outbound",
+      "targetUrl": "https://github.com/sponsors/mdostal",
+      "note": "link leaves the app (https://github.com)"
+    },
+    {
+      "from": "62afd82f7b3058a4",
+      "to": null,
+      "action": {
+        "type": "click",
+        "controlKey": "link|More tools|0",
+        "value": "https://tools.mdostal.com/"
+      },
+      "label": "click link \"More tools\"",
+      "activated": false,
+      "risk": "outbound",
+      "targetUrl": "https://tools.mdostal.com/",
+      "note": "link leaves the app (https://tools.mdostal.com)"
+    }
+  ]
+}
