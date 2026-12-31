@@ -10,7 +10,7 @@ import { subscription } from "./core/lending.js";
 // Multica's real API has no working disable lever). PANT-2960
 // (docs/decisions/DEC-hdl-control-plane.md): Heimdall owns route policy and
 // Pantheon's core-api actuates it. The StubControlAdapter here is where a
-// lane's decision gets recorded; publishing it on GET /lanes is follow-up work.
+// lane's decision gets recorded and published on GET /lanes.
 //
 // Lanes are probed in-process only (PANT-2106; see docs/decisions/
 // DEC-hdl-scheduler-backend.md).
@@ -19,7 +19,7 @@ import { subscription } from "./core/lending.js";
 // inject a mock fetchImpl and inspect every piece without
 // touching a real Argus connection or binding a real port.
 
-import { buildLaneRegistry, createHttpServer, endEventStreams, type RefreshLaneFn } from "./api/http-server.js";
+import { buildLaneRegistry, getLaneStatuses, createHttpServer, endEventStreams, type RefreshLaneFn } from "./api/http-server.js";
 import { createOperatorTokenGuard } from "./api/operator-token.js";
 import type { Server } from "node:http";
 import { StateStore, resolveDefaultDbPath } from "./core/state-store.js";
@@ -43,6 +43,7 @@ import { LocalTelemetryRecorder } from "./core/telemetry/local-recorder.js";
 import { CompositeTelemetryEmitter } from "./core/telemetry/composite-emitter.js";
 import { InProcessScheduler } from "./core/scheduler/in-process-scheduler.js";
 import { StaticLaneAgentResolver, type LaneAgentResolver } from "./core/actuation/lane-agent-resolver.js";
+import { RunnerPolicy } from "./core/runner-policy.js";
 import { StubControlAdapter, type ControlAdapter } from "./core/actuation/control-adapter.js";
 import { RotationController, ProviderScopedLaneRegistry } from "./core/rotation-controller.js";
 import {
@@ -131,6 +132,7 @@ export function composeService(options: ComposeServiceOptions = {}): ComposedSer
 
   const dbPath = resolveDefaultDbPath(env);
   const store = new StateStore(dbPath);
+  RunnerPolicy.resetHealthWindow(store);
   // A restart requires fresh activity evidence, without changing operator consent.
   store.database.exec("UPDATE subscription_activity SET active = NULL");
   const registry = buildLaneRegistry(env, store);
@@ -155,7 +157,8 @@ export function composeService(options: ComposeServiceOptions = {}): ComposedSer
   // lane->Multica-agent mapping over GET /lanes; it no longer feeds any
   // actuation decision here (hdl-msh-01 — see main.ts's header comment).
   const resolver: LaneAgentResolver = new StaticLaneAgentResolver(env);
-  const sharedStubControlAdapter = new StubControlAdapter();
+  const sharedStubControlAdapter = new StubControlAdapter((lane) =>
+    getLaneStatuses(registry, store, resolver).find((row) => row.lane_id === lane.lane_id)!.desired);
   const controlAdapters = new Map<string, ControlAdapter>();
 
   const sensing = new SensingMetrics();
@@ -226,9 +229,15 @@ export function composeService(options: ComposeServiceOptions = {}): ComposedSer
   // PANT-827 ("nothing polls"): reconcile() runs once per lane.status_changed
   // event — a resolved-status transition, or a manual override/reset_at
   // change — instead of every tick for every lane. Every lane's adapter is
-  // StubControlAdapter (hdl-msh-01), so this only records/logs the lane's
-  // decision via ActuationStub; core-api actuates it (DEC-hdl-control-plane).
+  // StubControlAdapter (hdl-msh-01), so this records the lane's
+  // desired decision; core-api actuates it (DEC-hdl-control-plane).
+  const recordDecisions = () => {
+    getLaneStatuses(registry, store, resolver);
+  };
+  recordDecisions();
+  const stopLimitDecisions = store.events.onLimitsChanged(recordDecisions);
   const stopReconcileSubscription = store.events.onStatusChanged((event) => {
+    recordDecisions();
     const lane = registry.get(event.lane_id);
     const adapter = controlAdapters.get(event.lane_id);
     const current = store.getCurrentStatus(event.lane_id);
@@ -358,6 +367,7 @@ export function composeService(options: ComposeServiceOptions = {}): ComposedSer
 
   function stopBackgroundWork(): void {
     stopReconcileSubscription();
+    stopLimitDecisions();
     for (const s of inProcessSchedulers) s.stop();
     for (const job of backgroundJobs) job.stop();
     stopPremiumAlerts();

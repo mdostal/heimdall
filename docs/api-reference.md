@@ -88,6 +88,77 @@ Heimdall checks Pantheon's `GET /api/runners/failover-routes` on registration an
 
 #### `GET /lanes` response shape
 
+Every row includes `desired`, Heimdall's routing policy decision for core-api to
+apply. Existing observed status and override fields are unchanged:
+
+```json
+{
+  "runner_mode": "archived",
+  "failover": { "lane": "codex", "model": "" },
+  "return_home": false,
+  "reason": "account limit exhausted; failover to codex",
+  "decided_at": "2026-12-30T12:00:00.000Z"
+}
+```
+
+| `desired` field | Meaning |
+| --- | --- |
+| `runner_mode` | `up` → `enabled`, `degraded` → `throttled`, `down` / `out_of_credit` → `archived`. An operator hold → `paused`; an enabled override forces `enabled`. |
+| `failover` | First eligible target `{ lane, model? }`, or `null`. Offered only for an archived lane, never for an operator pause. A cross-provider target without a configured model carries `model: ""` to select its runtime default. |
+| `return_home` | Whether runners away from this home lane may return now: policy permits it and the lane has remained freshly up for `return_after_ms`. |
+| `reason` | Human-readable explanation of the decision. |
+| `decided_at` | ISO timestamp when the decision last changed. Repeated identical reads preserve it. |
+
+Overrides honor `override_until` even before the expiry timer clears the stored
+flag. An invalid expiry keeps the override. For parity with Pantheon,
+`effective_enabled: false` holds an otherwise-up lane; it does not turn a
+degraded lane's throttle into a pause. Exhausted **account-wide** limits archive
+a lane unless manually enabled; model-only limits do not archive the lane.
+Limit reset times use the existing `limits` view. Target selection excludes
+held, exhausted, degraded, stale and never-probed lanes (an explicit force-on
+retains Pantheon's override behavior).
+
+Configure routing policy in `config/lane-policy.yaml`, or set
+`HEIMDALL_LANE_POLICY_PATH` to a YAML file with a `lanes` mapping. Default lookup
+uses `HEIMDALL_REPO_ROOT/config` when set (otherwise the working directory's
+`config`), then
+`~/.config/heimdall`. A missing default file means legacy policy; an explicitly
+configured missing file or invalid policy fails startup. Deploy the supplied
+file to preserve Pantheon's existing empty allow-lists and personal-account
+exclusion. Runtime and runner mappings remain in Pantheon.
+
+```yaml
+lanes:
+  work:
+    failover:
+      to: [backup, { lane: codex, model: gpt-5-codex }]
+      return_home: true
+      return_after_ms: 60000
+  backup:
+    personal: true
+```
+
+`failover.to` is ordered; `[]` forbids failover. With no failover block, only
+same-provider, non-personal lanes are candidates and return-home is disabled
+(sticky failover). A named allow-list can cross providers and include personal
+accounts. `return_home` defaults to true inside a failover block;
+`return_after_ms` defaults to 60000, Pantheon's default debounce window.
+HTTP, CLI and MCP readers using the same SQLite database share the last
+decision and healthy interval. Opening a new reader preserves both. Starting
+the Heimdall daemon resets the healthy interval so downtime cannot satisfy
+the return delay. Decisions refresh on status/limit events and reads, including
+time-based changes.
+
+The same `personal` and `failover` fields can be supplied per lane in
+`HEIMDALL_LANES_JSON`, or as `HEIMDALL_LANE_<N>_PERSONAL=true|false` and
+`HEIMDALL_LANE_<N>_FAILOVER` (JSON object). Explicit inline fields override the
+file's fields; file policy also applies to lanes registered later via the API.
+
+Heimdall holds no Multica credentials. core-api retains runtime availability,
+consent/spend gates, drain/retry and lever mechanics. During the paired actuator
+migration, retain Pantheon's fallback config until its consumers use `desired`.
+
+
 ```json
 [
   {

@@ -1,3 +1,5 @@
+import { RunnerPolicy, type DesiredRunnerState } from "../core/runner-policy.js";
+import { loadRunnerPolicies } from "../core/runner-policy-config.js";
 import { lendingStatus, observeSubscription, setLending, subscription } from "../core/lending.js";
 // GET /lanes — now backed by real credential loading + SQLite state storage
 // (REQ-07 + architecture.md's data model), replacing lhs-01's hardcoded
@@ -243,6 +245,7 @@ function handleJsonBody(
  * behavior change — null when unset.
  */
 export interface LaneStatusWithOverride extends LaneStatus, LaneTier {
+  desired: DesiredRunnerState;
   manual_override: ManualOverride;
   override_until: string | null;
   effective_enabled: boolean;
@@ -798,7 +801,7 @@ export function buildLaneRegistry(env: NodeJS.ProcessEnv = process.env, store?: 
   return new LaneRegistry([...declarations, ...persisted.map(({ token: _token, ...lane }) => lane)], {
     resolve: (ref) => tokens.get(ref) ?? source.resolve(ref),
     resolveDetailed: (ref) => tokens.has(ref) ? { state: "resolved", value: tokens.get(ref)! } : resolveCredential(source, ref),
-  });
+  }, { policies: loadRunnerPolicies(env) });
 }
 
 // hdl-rr-04: rotation status/action for one provider — never returns the
@@ -852,6 +855,10 @@ export function getLaneStatuses(
     // (throttled by the registry's backoff) rather than report it forever.
     if (lane.credential_state === "credential_unavailable") registry.retryCredential(lane.lane_id);
   }
+  return RunnerPolicy.publish(store, registry.policies, now, () => readLaneRows(registry, store, resolver, now));
+}
+
+function readLaneRows(registry: LaneRegistry, store: StateStore, resolver: LaneAgentResolver | undefined, now: Date) {
   const tiers = configuredModelTiers();
   const limitsByLane = store.getAllLimits(now);
   return store.getAllCurrentStatuses().map((status) => {
@@ -2448,6 +2455,7 @@ const isMainModule =
 
 if (isMainModule) {
   const store = new StateStore(resolveDefaultDbPath());
+  RunnerPolicy.resetHealthWindow(store);
   const registry = buildLaneRegistry(process.env, store);
   const port = Number(process.env.PORT ?? 4870);
   createHttpServer(registry, store, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, true).listen(port, () => {
