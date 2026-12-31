@@ -10,6 +10,7 @@ import { createServer, type IncomingMessage, type Server, type ServerResponse } 
 import { EnvCredentialSource, resolveCredential, type CredentialSource } from "../core/credential-source.js";
 import { createMulticaHealthRefresh, MULTICA_HEALTH_INTERVAL_MS } from "../core/multica-runtime-health.js";
 import { PantheonSecretCredentialSource } from "../core/pantheon-secret-credential-source.js";
+import { configuredModelTiers, getLaneTier, setLaneTier, type LaneTier } from "../core/lane-tier.js";
 import { DEFAULT_HEADROOM, loadLaneDeclarations, LaneRegistry, type CredentialState, type LaneCostTier, type LaneDeclaration } from "../core/lane-registry.js";
 import { getLaneHeadroom, type HeadroomSource, type LaneHeadroom } from "../core/headroom.js";
 import { MAX_REPORT_DAYS, parseReportDays } from "../core/routing/model-mix-report.js";
@@ -241,7 +242,7 @@ function handleJsonBody(
  * an active HEIMDALL_LANE_<N>_PRIORITY override so it's never a silent
  * behavior change — null when unset.
  */
-export interface LaneStatusWithOverride extends LaneStatus {
+export interface LaneStatusWithOverride extends LaneStatus, LaneTier {
   manual_override: ManualOverride;
   override_until: string | null;
   effective_enabled: boolean;
@@ -851,6 +852,7 @@ export function getLaneStatuses(
     // (throttled by the registry's backoff) rather than report it forever.
     if (lane.credential_state === "credential_unavailable") registry.retryCredential(lane.lane_id);
   }
+  const tiers = configuredModelTiers();
   const limitsByLane = store.getAllLimits(now);
   return store.getAllCurrentStatuses().map((status) => {
     const declared = registry.get(status.lane_id);
@@ -868,6 +870,7 @@ export function getLaneStatuses(
     );
     return {
       ...status,
+      ...getLaneTier(declared ?? { lane_id: status.lane_id, provider: status.provider, credential_ref: "" }, store, tiers),
       manual_override: override,
       override_until: store.getOverrideUntil(status.lane_id),
       lending,
@@ -2183,6 +2186,30 @@ export function createHttpServer(
         }
         const costTier = (body.data as { cost_tier?: unknown }).cost_tier;
         const result = setLaneCostTier(registry, store, laneId, costTier);
+        if (!result.ok) {
+          const status = result.error === "unknown_lane" ? 404 : 400;
+          const { ok: _ok, ...wire } = result;
+          res.writeHead(status, { "content-type": "application/json" });
+          res.end(JSON.stringify(wire));
+          return;
+        }
+        const { ok: _ok, ...wire } = result;
+        res.writeHead(200, { "content-type": "application/json" });
+        res.end(JSON.stringify(wire));
+      });
+      return;
+    }
+
+    const tierMatch = req.method === "POST" && req.url?.match(/^\/lanes\/([^/]+)\/tier$/);
+    if (tierMatch) {
+      const laneId = decodeURIComponent(tierMatch[1]);
+      handleJsonBody(req, res, (body) => {
+        if (!body.ok) {
+          writeBodyError(res, body);
+          return;
+        }
+        const tier = (body.data as { tier?: unknown } | null)?.tier;
+        const result = setLaneTier(registry, store, laneId, tier);
         if (!result.ok) {
           const status = result.error === "unknown_lane" ? 404 : 400;
           const { ok: _ok, ...wire } = result;

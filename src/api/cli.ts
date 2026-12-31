@@ -4,6 +4,7 @@
 // duplicated query logic. `--format table` for a human-readable table,
 // JSON (default) for scripting.
 
+import { setLaneTier } from "../core/lane-tier.js";
 import { buildLaneRegistry, getLaneStatuses } from "./http-server.js";
 import { StateStore, resolveDefaultDbPath } from "../core/state-store.js";
 import type { LaneStatus } from "../core/status-model.js";
@@ -78,7 +79,11 @@ if (isMainModule) {
   const registry = buildLaneRegistry(process.env, store);
   
   try {
-    if (command === "route") {
+    if (command === "lanes" && args[1] === "set-tier") {
+      const result = setLaneTier(registry, store, args[2] ?? "", args[3] === "auto" ? null : args[3]);
+      console.log(JSON.stringify(result, null, 2));
+      process.exitCode = result.ok ? 0 : 1;
+    } else if (command === "route") {
       runRouteCommand(args.slice(1), registry, store);
     } else if (command === "report") {
       // PANT-2325: reads the same ledger file the service writes.

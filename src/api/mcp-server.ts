@@ -53,6 +53,8 @@ import { StateStore, resolveDefaultDbPath } from "../core/state-store.js";
 import type { LaneRegistry } from "../core/lane-registry.js";
 import type { JsonValue } from "../core/routing/route-ledger.js";
 
+import { setLaneTier } from "../core/lane-tier.js";
+export const LANES_SET_TIER_TOOL_NAME = "heimdall.lanes.setTier";
 export const LANES_LIST_TOOL_NAME = "heimdall.lanes.list";
 export const LANES_OVERRIDE_TOOL_NAME = "heimdall.lanes.override";
 export const LANES_SET_RESET_AT_TOOL_NAME = "heimdall.lanes.setResetAt";
@@ -78,6 +80,18 @@ const DEFAULT_ENV_FILE_PATH = ".env";
 
 export function listLaneToolsDescriptor() {
   return [
+    {
+      name: LANES_SET_TIER_TOOL_NAME,
+      description: "Set lane tier metadata; null clears the persisted override. Does not change routing.",
+      inputSchema: {
+        type: "object" as const,
+        properties: {
+          lane_id: { type: "string" as const },
+          tier: { type: ["string", "null"], enum: ["premium", "standard", "economy", null] },
+        },
+        required: ["lane_id", "tier"],
+      },
+    },
     {
       name: LANES_LIST_TOOL_NAME,
       description:
@@ -345,6 +359,11 @@ export function callLanesListTool(registry: LaneRegistry, store: StateStore) {
   return textResult(getLaneStatuses(registry, store));
 }
 
+export function callLaneSetTierTool(registry: LaneRegistry, store: StateStore, args: unknown) {
+  const input = (args ?? {}) as { lane_id?: unknown; tier?: unknown };
+  return textResult(setLaneTier(registry, store, typeof input.lane_id === "string" ? input.lane_id : "", input.tier));
+}
+
 export function callLaneOverrideTool(registry: LaneRegistry, store: StateStore, args: unknown) {
   const input = (args ?? {}) as { lane_id?: unknown; state?: unknown; reason?: unknown; until?: unknown };
   const laneId = typeof input.lane_id === "string" ? input.lane_id : "";
@@ -493,6 +512,7 @@ export function buildToolDispatch(
   fetchImpl?: typeof fetch,
 ): Record<string, (args: unknown) => ToolResult | Promise<ToolResult>> {
   return {
+    [LANES_SET_TIER_TOOL_NAME]: (args) => callLaneSetTierTool(registry, store, args),
     [LANES_LIST_TOOL_NAME]: () => callLanesListTool(registry, store),
     [LANES_OVERRIDE_TOOL_NAME]: (args) => callLaneOverrideTool(registry, store, args),
     [LANES_SET_RESET_AT_TOOL_NAME]: (args) => callLaneSetResetAtTool(registry, store, args),
