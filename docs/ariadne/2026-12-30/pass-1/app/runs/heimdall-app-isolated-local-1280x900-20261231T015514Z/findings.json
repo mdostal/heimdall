@@ -1,0 +1,129 @@
+{
+  "schema": 1,
+  "kind": "ariadne-quality-findings",
+  "rules_version": "1.1.0",
+  "run": "heimdall-app-isolated-local-1280x900-20261231T015514Z",
+  "target": "heimdall-app",
+  "member": {
+    "name": "1280x900",
+    "width": 1280,
+    "height": 900
+  },
+  "signed_in": false,
+  "facts": "stored+live",
+  "findings": [
+    {
+      "id": "q-96319dd4342d",
+      "state": "d9a578b129500ac4",
+      "path": "/dashboard",
+      "check": "contrast-review",
+      "class": "judge-confirms",
+      "severity": "minor",
+      "boxes": [
+        {
+          "x": 45,
+          "y": 349,
+          "width": 1190,
+          "height": 69
+        },
+        {
+          "x": 65,
+          "y": 375,
+          "width": 153,
+          "height": 17
+        },
+        {
+          "x": 310,
+          "y": 375,
+          "width": 57,
+          "height": 17
+        },
+        {
+          "x": 496,
+          "y": 377,
+          "width": 31,
+          "height": 15
+        },
+        {
+          "x": 812,
+          "y": 375,
+          "width": 31,
+          "height": 17
+        }
+      ],
+      "tiles": [
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "controls": [],
+      "evidence": "axe could not settle the contrast of 5 text elements (text over an image, a gradient or another element)"
+    },
+    {
+      "id": "q-41c28f32a5a8",
+      "state": "d9a578b129500ac4",
+      "path": "/dashboard",
+      "check": "target-size",
+      "class": "decisive",
+      "severity": "major",
+      "boxes": [
+        {
+          "x": 1202,
+          "y": 18,
+          "width": 34,
+          "height": 21
+        }
+      ],
+      "tiles": [
+        0
+      ],
+      "controls": [
+        "link|Docs|0"
+      ],
+      "evidence": "link \"Docs\" 34x21 px, under 24 px"
+    },
+    {
+      "id": "q-4f56726a7da6",
+      "state": "d9a578b129500ac4",
+      "path": "/dashboard",
+      "check": "target-size",
+      "class": "decisive",
+      "severity": "major",
+      "boxes": [
+        {
+          "x": 1054,
+          "y": 835,
+          "width": 94,
+          "height": 21
+        }
+      ],
+      "tiles": [
+        0
+      ],
+      "controls": [
+        "link|Read the docs|0"
+      ],
+      "evidence": "link \"Read the docs\" 94x21 px, under 24 px"
+    },
+    {
+      "id": "q-0d1162db8026",
+      "state": "d9a578b129500ac4",
+      "path": "/dashboard",
+      "check": "text-size",
+      "class": "decisive",
+      "severity": "minor",
+      "boxes": [],
+      "tiles": [],
+      "controls": [],
+      "evidence": "text under 0.75 rem (12 px): 12 px on 1 element"
+    }
+  ],
+  "undecided": {
+    "dead-end": {
+      "coverage": 1
+    }
+  },
+  "excluded": []
+}

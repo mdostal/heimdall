@@ -1,0 +1,218 @@
+[
+  {
+    "width": 390,
+    "colorScheme": "light",
+    "reducedMotion": "no-preference",
+    "before": [
+      {
+        "name": "hd-beat",
+        "state": "running",
+        "duration": 2400,
+        "iterations": 3
+      }
+    ],
+    "background": "rgb(244, 247, 252)",
+    "scheme": "light",
+    "scrollWidth": 390,
+    "viewport": 390,
+    "overflow": [],
+    "animations": [
+      {
+        "name": "hd-beat",
+        "state": "running",
+        "duration": 2400,
+        "iterations": 3
+      }
+    ],
+    "focusVisible": true,
+    "errors": []
+  },
+  {
+    "width": 390,
+    "colorScheme": "light",
+    "reducedMotion": "reduce",
+    "before": [],
+    "background": "rgb(244, 247, 252)",
+    "scheme": "light",
+    "scrollWidth": 390,
+    "viewport": 390,
+    "overflow": [],
+    "animations": [],
+    "focusVisible": true,
+    "errors": []
+  },
+  {
+    "width": 390,
+    "colorScheme": "dark",
+    "reducedMotion": "no-preference",
+    "before": [
+      {
+        "name": "hd-beat",
+        "state": "running",
+        "duration": 2400,
+        "iterations": 3
+      }
+    ],
+    "background": "rgb(10, 17, 34)",
+    "scheme": "dark",
+    "scrollWidth": 390,
+    "viewport": 390,
+    "overflow": [],
+    "animations": [
+      {
+        "name": "border-bottom-color",
+        "state": "running",
+        "duration": 120,
+        "iterations": 1
+      },
+      {
+        "name": "border-left-color",
+        "state": "running",
+        "duration": 120,
+        "iterations": 1
+      },
+      {
+        "name": "border-right-color",
+        "state": "running",
+        "duration": 120,
+        "iterations": 1
+      },
+      {
+        "name": "border-top-color",
+        "state": "running",
+        "duration": 120,
+        "iterations": 1
+      },
+      {
+        "name": "hd-beat",
+        "state": "running",
+        "duration": 2400,
+        "iterations": 3
+      }
+    ],
+    "focusVisible": true,
+    "errors": []
+  },
+  {
+    "width": 390,
+    "colorScheme": "dark",
+    "reducedMotion": "reduce",
+    "before": [],
+    "background": "rgb(10, 17, 34)",
+    "scheme": "dark",
+    "scrollWidth": 390,
+    "viewport": 390,
+    "overflow": [],
+    "animations": [],
+    "focusVisible": true,
+    "errors": []
+  },
+  {
+    "width": 1280,
+    "colorScheme": "light",
+    "reducedMotion": "no-preference",
+    "before": [
+      {
+        "name": "hd-beat",
+        "state": "running",
+        "duration": 2400,
+        "iterations": 3
+      }
+    ],
+    "background": "rgb(244, 247, 252)",
+    "scheme": "light",
+    "scrollWidth": 1280,
+    "viewport": 1280,
+    "overflow": [],
+    "animations": [
+      {
+        "name": "hd-beat",
+        "state": "running",
+        "duration": 2400,
+        "iterations": 3
+      }
+    ],
+    "focusVisible": true,
+    "errors": []
+  },
+  {
+    "width": 1280,
+    "colorScheme": "light",
+    "reducedMotion": "reduce",
+    "before": [],
+    "background": "rgb(244, 247, 252)",
+    "scheme": "light",
+    "scrollWidth": 1280,
+    "viewport": 1280,
+    "overflow": [],
+    "animations": [],
+    "focusVisible": true,
+    "errors": []
+  },
+  {
+    "width": 1280,
+    "colorScheme": "dark",
+    "reducedMotion": "no-preference",
+    "before": [
+      {
+        "name": "hd-beat",
+        "state": "running",
+        "duration": 2400,
+        "iterations": 3
+      }
+    ],
+    "background": "rgb(10, 17, 34)",
+    "scheme": "dark",
+    "scrollWidth": 1280,
+    "viewport": 1280,
+    "overflow": [],
+    "animations": [
+      {
+        "name": "border-bottom-color",
+        "state": "running",
+        "duration": 120,
+        "iterations": 1
+      },
+      {
+        "name": "border-left-color",
+        "state": "running",
+        "duration": 120,
+        "iterations": 1
+      },
+      {
+        "name": "border-right-color",
+        "state": "running",
+        "duration": 120,
+        "iterations": 1
+      },
+      {
+        "name": "border-top-color",
+        "state": "running",
+        "duration": 120,
+        "iterations": 1
+      },
+      {
+        "name": "hd-beat",
+        "state": "running",
+        "duration": 2400,
+        "iterations": 3
+      }
+    ],
+    "focusVisible": true,
+    "errors": []
+  },
+  {
+    "width": 1280,
+    "colorScheme": "dark",
+    "reducedMotion": "reduce",
+    "before": [],
+    "background": "rgb(10, 17, 34)",
+    "scheme": "dark",
+    "scrollWidth": 1280,
+    "viewport": 1280,
+    "overflow": [],
+    "animations": [],
+    "focusVisible": true,
+    "errors": []
+  }
+]

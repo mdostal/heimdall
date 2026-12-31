@@ -503,12 +503,12 @@ When no healthy lane is available:
 
 ## Reporting outcomes
 
-Record how a routed task went. The outcome is stored on the decision's ledger row and doesn't change future scores:
+Record how a routed task went. The outcome is stored on the decision's ledger row. Only a `dispatched_lane` that exactly matches the chosen lane feeds passive lane health; mismatched or absent lanes are stored with `attributed: false` and feed no health signal. `agent` and `pass` are optional strings identifying the worker and dispatch pass (for example, `build` or `review`). HTTP and MCP accept all three fields; CLI flags use `--dispatched-lane`, `--agent`, and `--pass`.
 
 ```bash
 curl -X POST -H "X-Pantheon-Operator-Token: $PANTHEON_OPERATOR_TOKEN" http://localhost:4870/route/dec-abc123/outcome \
   -H 'Content-Type: application/json' \
-  -d '{"outcome":"success","actual_cost":1243}'
+  -d '{"outcome":"success","actual_cost":1243,"dispatched_lane":"claude@demo-lane","agent":"builder","pass":"build"}'
 ```
 
 `outcome` values: `success` | `failure` | `timeout` | `credit_exhausted`.
@@ -532,7 +532,7 @@ curl -X POST -H "X-Pantheon-Operator-Token: $PANTHEON_OPERATOR_TOKEN" http://loc
 heimdall route --task-type=build --task-id=my-task-001 [--json]
 
 # Report an outcome
-heimdall route-outcome --decision-id=dec-abc123 --outcome=success [--actual-cost=1243]
+heimdall route-outcome --decision-id=dec-abc123 --outcome=success --dispatched-lane=claude@demo-lane [--agent=builder] [--pass=build] [--actual-cost=1243]
 
 # Weekly Fable vs Opus mix, limit hits and pacing fallbacks
 heimdall report model-mix [--days=7] [--format=table|json]

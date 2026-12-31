@@ -27,6 +27,7 @@ Lanes are declared as **contiguous numbered triples** starting at 1. Loading sto
 | `HEIMDALL_LANE_<N>_CREDENTIAL_REF` | Yes | Name of *another* env var that holds the actual secret. The indirection keeps secrets out of lane declarations. |
 | `HEIMDALL_LANE_<N>_HEADROOM` | No | Scoring input — the lane's token budget. Default: `10000`. When the provider reports usage on an account-wide limit, routing scales this by the share left (see `docs/routing.md#headroom-inferred-manual-default`). |
 | `HEIMDALL_LANE_<N>_COST_TIER` | No | `low` \| `medium` \| `high`. Used by the scored strategy. Default: `medium`. |
+| `HEIMDALL_LANE_<N>_TIER` | No | Optional capability tier: `premium`, `standard`, or `economy`; invalid values skip the lane. See [lane tier precedence](lane-management.md#lane-capability-tier). |
 | `HEIMDALL_LANE_<N>_PRIORITY` | No | Integer rank for the priority strategy. Lower = higher priority. Unset = treated as last. |
 | `HEIMDALL_LANE_<N>_MODELS` | No | The models this lane can serve, as comma-separated `id[=tier]` entries, e.g. `claude-fable-5-2=premium,claude-opus-5-5=premium`. `tier` is passed through as reported, nothing in Heimdall acts on it yet. Each model gets an operator toggle and a limit-derived `available` (see `docs/api-reference.md#lane-models-heimdall142`). Unset: the lane lists its `MODEL` plus the provider's enabled catalog models. |
 | `HEIMDALL_LANE_<N>_MULTICA_AGENT_IDS` | No | Comma-separated Multica agent IDs bound to this lane. Reported on `GET /lanes` for downstream actuators. |
@@ -34,7 +35,7 @@ Lanes are declared as **contiguous numbered triples** starting at 1. Loading sto
 ### Unbounded JSON declarations
 
 `HEIMDALL_LANES_JSON` accepts an array with `lane_id`, `provider`,
-`credential_ref`, and optional `model`, `models`, `priority`, `headroom`, `cost_tier`.
+`credential_ref`, and optional `model`, `models`, `priority`, `headroom`, `cost_tier`, `tier`.
 `models` is an array of model ids or `{ "id": "...", "tier": "..." }` objects
 (same meaning as `HEIMDALL_LANE_<N>_MODELS`).
 It removes the need for a numbered compose slot per lane:
@@ -93,8 +94,21 @@ OLLAMA_DUMMY=local
 | `HEIMDALL_ALERT_EVAL_INTERVAL_MS` | `30000` | How often alerts are re-evaluated besides on every limit change (catches resets passing). Values under 1000 fall back to the default. |
 | `HEIMDALL_ALERT_WEBHOOK_URL` | _(unset)_ | When set, each new operator alert is POSTed here as JSON. Treated as a secret: never logged or printed. |
 | `HEIMDALL_READINESS_STALENESS_MS` | `900000` (15 min) | `GET /readyz` reports `degraded` if no lane has been observed within this window. |
+| `HEIMDALL_MODEL_TRACKING` | `configured` | With `best`, a Claude, Codex or Gemini lane uses the newest model of its own family that the account can use, instead of `HEIMDALL_LANE_<N>_MODEL`. Any other value means `configured`. Pantheon's Compose file sets `best`, and its core-runners reads this too. |
+| `HEIMDALL_BILLING_RECHECK_INTERVAL_MS` | `86400000` (24 h) | How long to wait before a lane that ran out of credit is tried again. A value that isn't above 0 falls back to the default. |
 | `HEIMDALL_FLEET_FILE` | _(unset)_ | YAML or JSON file declaring the worker fleet: machines (with an optional spin policy) and workers (runtime on a machine, bound to a lane). No secrets. See [Worker Fleet](fleet.md). |
 | `HEIMDALL_FLEET_JSON` | _(unset)_ | The same structure as JSON in one variable; its entries replace the file's entries with the same id. |
+
+## Changing settings with Vesta (PANT-4019)
+
+`vesta-settings.yaml`, at the top of this repo, describes some of these settings for [Vesta](https://github.com/mdostal/vesta), so that Vesta can show them by name and change them. It covers the numbered lanes (`_PROVIDER`, `_MODEL` and `_MODELS`; `_ID` is only shown), `HEIMDALL_MODEL_TRACKING` and `HEIMDALL_BILLING_RECHECK_INTERVAL_MS`. It holds no values, and Heimdall works the same without Vesta.
+
+```bash
+vesta tool add heimdall --from vesta-settings.yaml --file env=.env   # lists every setting and asks
+vesta tool settings heimdall
+```
+
+This needs a Vesta newer than 0.6.0. Credential references and settings that decide access are left out on purpose. If you add a provider or change how lanes are read, update the file: `test/vesta-settings.test.ts` compares it with the code.
 
 ## Agent failover (PANT-2954)
 

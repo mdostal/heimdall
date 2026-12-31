@@ -1,0 +1,53 @@
+{
+  "featuresVersion": 1,
+  "snapshotId": "heimdall-page-isolated-local-1280x900-20261231T015901Z",
+  "graphHash": "bec349a4d7b5d8acbda09f54fba2b4ce5627b2ac14c9e7c53ed399528ce2bb3e",
+  "derivedAt": "2026-12-31T01:59:11.179Z",
+  "features": [
+    {
+      "id": "/heimdall/docs|features",
+      "name": "Features",
+      "routePrefix": "/heimdall/docs",
+      "navLabel": "Features",
+      "states": [
+        "2818c7d2eda1e72d"
+      ],
+      "flows": [],
+      "coverage": {
+        "complete": 0,
+        "partial": 1,
+        "unexplored": 0,
+        "ratio": 0
+      }
+    },
+    {
+      "id": "/heimdall/docs/overview.html|docs",
+      "name": "Docs",
+      "routePrefix": "/heimdall/docs/overview.html",
+      "navLabel": "Docs",
+      "states": [],
+      "flows": [],
+      "coverage": {
+        "complete": 0,
+        "partial": 0,
+        "unexplored": 0,
+        "ratio": 0
+      }
+    },
+    {
+      "id": "/heimdall/docs/vision.html|roadmap",
+      "name": "Roadmap",
+      "routePrefix": "/heimdall/docs/vision.html",
+      "navLabel": "Roadmap",
+      "states": [],
+      "flows": [],
+      "coverage": {
+        "complete": 0,
+        "partial": 0,
+        "unexplored": 0,
+        "ratio": 0
+      }
+    }
+  ],
+  "unassigned": []
+}

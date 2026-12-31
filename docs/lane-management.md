@@ -41,7 +41,7 @@ This persists the declaration and token in the state DB (`HEIMDALL_DB_PATH`). Ba
 
 For container deployments, set `HEIMDALL_LANES_JSON` to a JSON array of declarations
 (`lane_id`, `provider`, `credential_ref`, optional `model`, `priority`, `headroom`,
-`cost_tier`). This supports any number of lanes through one compose variable.
+`cost_tier`, `tier`). This supports any number of lanes through one compose variable.
 Numbered env declarations remain supported. JSON declarations override numbered
 declarations with the same ID; env declarations override API declarations with
 that ID. Removing an env override reveals the saved API declaration on restart.
@@ -190,3 +190,41 @@ All lane management operations are also available as MCP tools when Heimdall is 
 | `heimdall.lanes.override` | Set or clear a manual override |
 | `heimdall.lanes.setResetAt` | Schedule a reset_at time |
 | `heimdall.lanes.add` | Add a new lane at runtime |
+
+## Lane capability tier
+
+Every entry in `GET /lanes` includes `tier` (`premium`, `standard`, or
+`economy`) and `tier_source`. Resolution order:
+
+1. State DB override (`manual`), persisted across restarts.
+2. `HEIMDALL_LANE_<N>_TIER`, or `tier` in `HEIMDALL_LANES_JSON` (`env`).
+3. The primary model's existing per-model tier, then its `tier_by_model` entry
+   in `config/routing-policy.yaml` (`derived`). If the primary model has no
+   known tier, use the highest known tier among the lane's declared models,
+   checking each model's explicit tier before the policy map.
+4. `standard` (`default`). A missing or invalid policy leaves configured
+   per-model tiers usable and otherwise falls back to this default.
+
+An invalid numbered env tier skips that lane, just like invalid `COST_TIER`.
+Invalid JSON declarations are rejected. Pantheon-v2's compose file must forward
+`HEIMDALL_LANE_<N>_TIER` for each numbered lane; alternatively forward
+`HEIMDALL_LANES_JSON` with the tier included.
+
+Set an override with the existing operator-token authentication:
+
+```bash
+curl -X POST -H "X-Pantheon-Operator-Token: $PANTHEON_OPERATOR_TOKEN" \
+  http://localhost:4870/lanes/claude%40primary/tier \
+  -H 'Content-Type: application/json' -d '{"tier":"premium"}'
+heimdall lanes set-tier claude@primary premium
+heimdall lanes set-tier claude@primary auto
+```
+
+The MCP tool is `heimdall.lanes.setTier` with `{ "lane_id": "claude@primary",
+"tier": "premium" }`. HTTP/MCP accept `tier: null` to clear the override;
+CLI uses `auto`. Missing/invalid tiers are errors; unknown lanes are rejected.
+CLI and MCP use their configured local state DB, so point `HEIMDALL_DB_PATH`
+at the service's DB when editing its lanes.
+
+This is capability metadata only: it does not change routing, model toggles,
+or the independent `cost_tier` scoring input.

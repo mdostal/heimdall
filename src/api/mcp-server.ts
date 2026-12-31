@@ -53,6 +53,8 @@ import { StateStore, resolveDefaultDbPath } from "../core/state-store.js";
 import type { LaneRegistry } from "../core/lane-registry.js";
 import type { JsonValue } from "../core/routing/route-ledger.js";
 
+import { setLaneTier } from "../core/lane-tier.js";
+export const LANES_SET_TIER_TOOL_NAME = "heimdall.lanes.setTier";
 export const LANES_LIST_TOOL_NAME = "heimdall.lanes.list";
 export const LANES_OVERRIDE_TOOL_NAME = "heimdall.lanes.override";
 export const LANES_SET_RESET_AT_TOOL_NAME = "heimdall.lanes.setResetAt";
@@ -78,6 +80,18 @@ const DEFAULT_ENV_FILE_PATH = ".env";
 
 export function listLaneToolsDescriptor() {
   return [
+    {
+      name: LANES_SET_TIER_TOOL_NAME,
+      description: "Set lane tier metadata; null clears the persisted override. Does not change routing.",
+      inputSchema: {
+        type: "object" as const,
+        properties: {
+          lane_id: { type: "string" as const },
+          tier: { type: ["string", "null"], enum: ["premium", "standard", "economy", null] },
+        },
+        required: ["lane_id", "tier"],
+      },
+    },
     {
       name: LANES_LIST_TOOL_NAME,
       description:
@@ -276,6 +290,9 @@ export function listLaneToolsDescriptor() {
             description: "Outcome label. The bake-off counts pass/success/ok/merged/approved as a pass and fail/failure/error/rejected/reverted/timeout as a fail.",
           },
           actual_cost: { type: "number" as const },
+          dispatched_lane: { type: "string" as const, description: "Lane that ran the work; only an exact match to the chosen lane feeds passive health." },
+          agent: { type: "string" as const },
+          pass: { type: "string" as const, description: "Dispatch pass, e.g. build or review." },
           metadata: {
             type: "object" as const,
             description:
@@ -340,6 +357,11 @@ function textResult(payload: unknown) {
 
 export function callLanesListTool(registry: LaneRegistry, store: StateStore) {
   return textResult(getLaneStatuses(registry, store));
+}
+
+export function callLaneSetTierTool(registry: LaneRegistry, store: StateStore, args: unknown) {
+  const input = (args ?? {}) as { lane_id?: unknown; tier?: unknown };
+  return textResult(setLaneTier(registry, store, typeof input.lane_id === "string" ? input.lane_id : "", input.tier));
 }
 
 export function callLaneOverrideTool(registry: LaneRegistry, store: StateStore, args: unknown) {
@@ -456,19 +478,22 @@ export function callMaxUsageSetTool(registry: LaneRegistry, store: StateStore, a
 }
 
 export function callRouteReportOutcomeTool(args: unknown) {
-  const input = (args ?? {}) as { decision_id?: unknown; outcome?: unknown; actual_cost?: unknown; metadata?: unknown };
+  const input = (args ?? {}) as { decision_id?: unknown; outcome?: unknown; actual_cost?: unknown; dispatched_lane?: unknown; agent?: unknown; pass?: unknown; metadata?: unknown };
   const decisionId = typeof input.decision_id === "string" ? input.decision_id : "";
   if (!decisionId) {
     return textResult({ ok: false, error: "invalid_request", required: ["decision_id"] });
   }
   const outcome = typeof input.outcome === "string" ? input.outcome : undefined;
   const actualCost = typeof input.actual_cost === "number" ? input.actual_cost : undefined;
+  const dispatchedLane = typeof input.dispatched_lane === "string" ? input.dispatched_lane : undefined;
+  const agent = typeof input.agent === "string" ? input.agent : undefined;
+  const pass = typeof input.pass === "string" ? input.pass : undefined;
   // PANT-1567: metadata was dropped here, so MCP callers could never report model/latency/agreement.
   const metadata =
     typeof input.metadata === "object" && input.metadata !== null && !Array.isArray(input.metadata)
       ? (input.metadata as Record<string, JsonValue>)
       : undefined;
-  return textResult(reportRouteOutcome({ decisionId, outcome, actualCost, metadata }));
+  return textResult(reportRouteOutcome({ decisionId, outcome, actualCost, metadata, dispatchedLane, agent, pass }));
 }
 
 /**
@@ -487,6 +512,7 @@ export function buildToolDispatch(
   fetchImpl?: typeof fetch,
 ): Record<string, (args: unknown) => ToolResult | Promise<ToolResult>> {
   return {
+    [LANES_SET_TIER_TOOL_NAME]: (args) => callLaneSetTierTool(registry, store, args),
     [LANES_LIST_TOOL_NAME]: () => callLanesListTool(registry, store),
     [LANES_OVERRIDE_TOOL_NAME]: (args) => callLaneOverrideTool(registry, store, args),
     [LANES_SET_RESET_AT_TOOL_NAME]: (args) => callLaneSetResetAtTool(registry, store, args),

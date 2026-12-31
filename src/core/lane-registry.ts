@@ -13,6 +13,8 @@ import type { LaneRunnerPolicy } from "./runner-policy.js";
 import { parseRunnerPolicy } from "./runner-policy-config.js";
 import { resolveCredential, type CredentialSource } from "./credential-source.js";
 
+import { isTier, type Tier } from "./routing/class-policy.js";
+
 export type LaneCostTier = "low" | "medium" | "high";
 
 /**
@@ -81,6 +83,8 @@ export interface LaneDeclaration extends LaneRunnerPolicy {
   /** Optional scoring inputs (hdl-rr-03) — see routing-strategies/scored-strategy.ts. Defaulted on Lane when unset. */
   headroom?: number;
   cost_tier?: LaneCostTier;
+  /** Configured lane capability tier; independent of routing/scoring. */
+  tier?: Tier;
   /** heimdall#142 slice 2 — models this lane serves, from config. */
   models?: LaneModelConfig[];
 }
@@ -122,6 +126,7 @@ export function loadLaneDeclarations(
     const model = env[`HEIMDALL_LANE_${i}_MODEL`];
     const rawPriority = env[`HEIMDALL_LANE_${i}_PRIORITY`];
     const rawHeadroom = env[`HEIMDALL_LANE_${i}_HEADROOM`];
+    const rawTier = env[`HEIMDALL_LANE_${i}_TIER`];
     const rawCostTier = env[`HEIMDALL_LANE_${i}_COST_TIER`];
     const models = parseLaneModels(env[`HEIMDALL_LANE_${i}_MODELS`]);
     const personal = env[`HEIMDALL_LANE_${i}_PERSONAL`];
@@ -159,10 +164,16 @@ export function loadLaneDeclarations(
       continue;
     }
 
+    if (rawTier !== undefined && !isTier(rawTier)) {
+      console.warn(`HEIMDALL_LANE_${i}_TIER must be premium|standard|economy — skipping lane ${laneId}`);
+      continue;
+    }
+
     declarations.push({
       lane_id: laneId,
       provider,
       credential_ref: credentialRef,
+      ...(rawTier !== undefined ? { tier: rawTier as Tier } : {}),
       ...(model ? { model } : {}),
       ...(priority !== undefined ? { priority } : {}),
       ...(rawHeadroom !== undefined ? { headroom: Number(rawHeadroom) } : {}),
@@ -185,6 +196,7 @@ export function loadLaneDeclarations(
           (value.model !== undefined && typeof value.model !== "string") ||
           (value.priority !== undefined && (!Number.isInteger(value.priority) || value.priority < 0)) ||
           (value.headroom !== undefined && (typeof value.headroom !== "number" || !Number.isFinite(value.headroom) || value.headroom < 0)) ||
+          (value.tier !== undefined && !isTier(value.tier)) ||
           (value.cost_tier !== undefined && !COST_TIERS.includes(value.cost_tier))) {
         throw new Error("Invalid lane declaration in HEIMDALL_LANES_JSON");
       }
@@ -192,8 +204,8 @@ export function loadLaneDeclarations(
       if (models === null) {
         throw new Error("Invalid models in HEIMDALL_LANES_JSON: expected an array of model ids or { id, tier } objects");
       }
-      const { lane_id, provider, credential_ref, model, priority, headroom, cost_tier } = value;
-      const lane: LaneDeclaration = { ...parseRunnerPolicy(value), lane_id, provider, credential_ref, model, priority, headroom, cost_tier, ...(models.length > 0 ? { models } : {}) };
+      const { lane_id, provider, credential_ref, model, priority, headroom, cost_tier, tier } = value;
+      const lane: LaneDeclaration = { ...parseRunnerPolicy(value), lane_id, provider, credential_ref, model, priority, headroom, cost_tier, tier, ...(models.length > 0 ? { models } : {}) };
       const index = declarations.findIndex((entry) => entry.lane_id === lane_id);
       if (index < 0) declarations.push(lane);
       else declarations[index] = lane;
