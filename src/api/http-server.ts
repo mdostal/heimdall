@@ -1945,14 +1945,17 @@ export function createHttpServer(
           writeBodyError(res, body);
           return;
         }
-        const data = body.data as { outcome?: unknown; actual_cost?: unknown; metadata?: unknown };
+        const data = body.data as { outcome?: unknown; actual_cost?: unknown; dispatched_lane?: unknown; agent?: unknown; pass?: unknown; metadata?: unknown };
         const outcome = typeof data.outcome === "string" ? data.outcome : undefined;
         const actualCost = typeof data.actual_cost === "number" ? data.actual_cost : undefined;
+        const dispatchedLane = typeof data.dispatched_lane === "string" ? data.dispatched_lane : undefined;
+        const agent = typeof data.agent === "string" ? data.agent : undefined;
+        const pass = typeof data.pass === "string" ? data.pass : undefined;
         const metadata =
           typeof data.metadata === "object" && data.metadata !== null && !Array.isArray(data.metadata)
             ? (data.metadata as Record<string, JsonValue>)
             : undefined;
-        const result = reportRouteOutcome({ decisionId, outcome, actualCost, metadata });
+        const result = reportRouteOutcome({ decisionId, outcome, actualCost, metadata, dispatchedLane, agent, pass });
         if (!result.ok) {
           res.writeHead(404, { "content-type": "application/json" });
           res.end(JSON.stringify(result));

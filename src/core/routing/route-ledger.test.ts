@@ -186,6 +186,10 @@ test("getDecision returns original recommendation metadata with reported outcome
     experimentArm: null,
     recordedAt: RECORDED_AT,
     outcome: {
+      dispatchedLane: null,
+      agent: null,
+      pass: null,
+      attributed: false,
       outcome: "deferred",
       actualCost: null,
       metadata: { reason: "no healthy lane" },

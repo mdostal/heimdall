@@ -907,6 +907,9 @@ export function onRouteOutcome(listener: RouteOutcomeListener): () => void {
 }
 
 export interface RouteOutcomeInput {
+  dispatchedLane?: string;
+  agent?: string;
+  pass?: string;
   decisionId: string;
   outcome?: string;
   actualCost?: number;
@@ -920,7 +923,14 @@ export type ReportRouteOutcomeResult = { ok: true } | { ok: false; error: "unkno
 // actually happened. Reuses the exact same ledger connection getScoredRoute()
 // wrote the original decision to.
 export function reportRouteOutcome(input: RouteOutcomeInput): ReportRouteOutcomeResult {
+  const laneId = scoredStrategyForRouteEndpoint.getChosenLane(input.decisionId);
+  // A fallback worker must not heal (or penalize) the lane we recommended.
+  const attributed = laneId !== null && input.dispatchedLane === laneId;
   const recorded = scoredStrategyForRouteEndpoint.reportOutcome({
+    dispatchedLane: input.dispatchedLane,
+    agent: input.agent,
+    pass: input.pass,
+    attributed,
     decisionId: input.decisionId,
     outcome: input.outcome ?? null,
     actualCost: input.actualCost ?? null,
@@ -928,8 +938,7 @@ export function reportRouteOutcome(input: RouteOutcomeInput): ReportRouteOutcome
   });
   if (!recorded) return { ok: false, error: "unknown_decision" };
 
-  const laneId = routeOutcomeListeners.size > 0 ? scoredStrategyForRouteEndpoint.getChosenLane(input.decisionId) : null;
-  if (laneId) {
+  if (attributed && laneId) {
     const event: RouteOutcomeEvent = {
       decisionId: input.decisionId,
       laneId,

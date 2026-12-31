@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+### Changed
+
+- **Outcome attribution (heimdall#139).** HTTP, MCP and CLI route outcomes now store `dispatched_lane`, `agent`, and `pass`. Passive lane health is updated only when `dispatched_lane` exactly matches the chosen lane. Missing or mismatched lanes still record the outcome with `attributed: false`; legacy callers must now send the lane to feed health. Existing ledger outcomes default to unattributed. See [Auriga#283](https://github.com/mdostal/auriga/issues/283).
+
 ### Added
 
 - **Chat for apps on a healthy lane (PANT-3819, heimdall#184).** `POST /v1/chat/completions` and `GET /v1/models` in OpenAI's format, streamed or not, with tool calls, for apps on this computer only (loopback, or addresses in `HEIMDALL_CHAT_ALLOWED_ADDRESSES`). Heimdall picks the lane with its current routing and moves to the next lane when one fails (out of credit, rate limited, auth, 5xx) before the answer starts, recording the lane's state with a fixed reason and asking for a probe. Answers name their lane and model (`X-Heimdall-Lane` / `X-Heimdall-Model` headers and a `heimdall` body field). Each app has its own token (`POST /apps`, shown once, stored as a SHA-256), and the owner sees usage on `GET /apps` and switches an app off with `POST /apps/:id/disable`. `GET /health` reports whether chat is offered. Claude plan lanes answer text only, through the owner's own `claude` command started with `--tools "" --no-chrome --strict-mcp-config --setting-sources ""` and a checked empty tool list; they don't take tool calls, and `/v1/models` says so. Codex ChatGPT and SubQ lanes are excluded and listed with reasons. Request and answer texts are never written to logs, telemetry or the database. See `docs/chat-endpoint.md`.
