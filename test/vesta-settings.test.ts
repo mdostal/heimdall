@@ -1,16 +1,21 @@
 // PANT-4019: vesta-settings.yaml describes Heimdall's settings for Vesta. It must keep up with the code.
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { readFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { test } from "node:test";
-import { parse } from "yaml";
+import { parse, stringify } from "yaml";
 import * as pipeline from "../src/core/lane-pipeline.js";
 import { loadLaneDeclarations } from "../src/core/lane-registry.js";
+import { FLEET_AGENT_ROLES, parseFleetConfig } from "../src/core/fleet.js";
+import { COST_PREFERENCES, PolicyLoader } from "../src/core/routing/policy-loader.js";
 import { resolveBillingErrorBackoffMs } from "../src/core/scheduler/in-process-scheduler.js";
 
 interface Setting {
   key: string;
+  file?: string;
   place: string[];
   type: string;
   choices?: string[];
@@ -21,8 +26,16 @@ interface Setting {
 const file = fileURLToPath(new URL("../vesta-settings.yaml", import.meta.url));
 const load = () => {
   const data = parse(readFileSync(file, "utf8"));
-  const [lane] = data.groups as Array<{ settings: Setting[] }>;
-  return { data, service: data.settings as Setting[], lane: lane.settings };
+  const group = (id: string) => (data.groups as Array<{ id: string; settings: Setting[] }>).find((item) => item.id === id)!.settings;
+  const settings = data.settings as Setting[];
+  return {
+    data,
+    service: settings.filter((setting) => setting.file === "env"),
+    policy: settings.filter((setting) => setting.file === "policy"),
+    lane: group("lane"),
+    worker: group("worker"),
+    machine: group("machine"),
+  };
 };
 const names = (settings: Setting[]) => settings.map((setting) => setting.place[0]);
 
@@ -54,6 +67,7 @@ test("describes the lanes and the two service settings", () => {
   assert.deepEqual(names(service), ["HEIMDALL_MODEL_TRACKING", "HEIMDALL_BILLING_RECHECK_INTERVAL_MS"]);
   assert.deepEqual(names(lane), [
     "HEIMDALL_LANE_{n}_ID", "HEIMDALL_LANE_{n}_PROVIDER", "HEIMDALL_LANE_{n}_MODEL", "HEIMDALL_LANE_{n}_MODELS",
+    "HEIMDALL_LANE_{n}_PRIORITY", "HEIMDALL_LANE_{n}_HEADROOM", "HEIMDALL_LANE_{n}_COST_TIER",
   ]);
   assert.ok(lane[0].view_only, "other files name a lane by its id, so Vesta must not change it");
 });
@@ -64,8 +78,11 @@ test("each changeable lane setting changes exactly that lane", () => {
     PROVIDER: ["provider", "kimi", "kimi"],
     MODEL: ["model", "qwen/qwen3-coder", "qwen/qwen3-coder"],
     MODELS: ["models", "claude-opus-5-5=premium", [{ id: "claude-opus-5-5", tier: "premium" }]],
+    PRIORITY: ["priority", "3", 3],
+    HEADROOM: ["headroom", "500", 500],
+    COST_TIER: ["cost_tier", "high", "high"],
   };
-  const changeable = lane.filter((setting) => !setting.view_only).map((setting) => setting.place[0].split("_").at(-1)!);
+  const changeable = lane.filter((setting) => !setting.view_only).map((setting) => setting.place[0].replace("HEIMDALL_LANE_{n}_", ""));
   assert.deepEqual(changeable, Object.keys(fields));
   const before = loadLaneDeclarations(env());
   assert.equal(before.length, 8);
@@ -103,9 +120,65 @@ test("the recheck interval is read in milliseconds", () => {
   assert.equal(load().service[1].type, "number");
 });
 
+const set = (data: any, place: string[], value: unknown) => {
+  const copy = structuredClone(data);
+  const parent = place.slice(0, -1).reduce((node, name) => node[name], copy);
+  assert.ok(place.at(-1)! in parent, `${place.join("/")} is in the file`);
+  parent[place.at(-1)!] = value;
+  return copy;
+};
+const at = (data: any, place: string[]) => place.reduce((node, name) => node[name], data);
+
+test("each setting of the policy is where the loader reads it", () => {
+  const { policy } = load();
+  const source = fileURLToPath(new URL("../config/routing-policy.yaml", import.meta.url));
+  // The shipped policy leaves this one to its default.
+  const before = { model_swap: { enabled: true }, ...parse(readFileSync(source, "utf8")) };
+  const folder = mkdtempSync(join(tmpdir(), "vesta-settings-"));
+  const file = join(folder, "routing-policy.yaml");
+  const read = (data: unknown) => {
+    writeFileSync(file, stringify(data));
+    return PolicyLoader.load(file);
+  };
+  const values: Record<string, unknown> = { number: 42, "true-false": null, text: "claude-other-9", choice: "economy" };
+  try {
+    for (const { place, type, choices } of policy) {
+      const value = values[type] ?? !at(before, place);
+      assert.deepEqual(at(read(set(before, place, value)), place), value, place.join("/"));
+      if (type !== "text") assert.throws(() => read(set(before, place, "wrong")), undefined, `${place.join("/")} is checked`);
+      if (choices) assert.deepEqual(choices, [...COST_PREFERENCES]);
+    }
+  } finally {
+    rmSync(folder, { recursive: true });
+  }
+});
+
+test("each setting of a worker and a machine is where the fleet file has it", () => {
+  const { data, worker, machine } = load();
+  assert.deepEqual(data.groups.map((group: any) => group.each.by).slice(0, 2), ["worker_id", "machine"]);
+  const fleet = {
+    machines: [{ machine: "host-b", policy: { max_level: 4, quiet_minutes: 5, stop: {}, busy: {} } }],
+    workers: [{
+      worker_id: "w1", machine: "host-b", lane_id: "claude@work", runtime: "claude", capacity: 4,
+      agents: [{ name: "a", role: FLEET_AGENT_ROLES[0], boards: ["X"] }],
+    }],
+  };
+  assert.deepEqual(parseFleetConfig(fleet).errors, []);
+  for (const [list, settings] of [["workers", worker], ["machines", machine]] as const) {
+    for (const { place, type } of settings.filter((setting) => !setting.view_only)) {
+      assert.equal(type, "number");
+      const { config, errors } = parseFleetConfig(set(fleet, [list, "0", ...place], 7));
+      assert.deepEqual(errors, []);
+      assert.equal(at(config, [list, "0", ...place]), 7);
+      assert.notDeepEqual(parseFleetConfig(set(fleet, [list, "0", ...place], "7")).errors, []);
+    }
+  }
+  assert.deepEqual(names(worker.filter((setting) => setting.view_only)), ["lane_id", "runtime"]);
+});
+
 test("nothing that decides access or leads to a secret is in it", () => {
-  const { service, lane } = load();
-  for (const name of names([...service, ...lane])) {
+  const { service, lane, policy, worker, machine } = load();
+  for (const name of [...service, ...lane, ...policy, ...worker, ...machine].flatMap((setting) => setting.place)) {
     assert.doesNotMatch(name, /UNAUTHENTICATED|CREDENTIAL|ALLOWED_ADDRESSES|WEBHOOK|TOKEN/);
   }
 });

@@ -101,14 +101,23 @@ OLLAMA_DUMMY=local
 
 ## Changing settings with Vesta (PANT-4019)
 
-`vesta-settings.yaml`, at the top of this repo, describes some of these settings for [Vesta](https://github.com/mdostal/vesta), so that Vesta can show them by name and change them. It covers the numbered lanes (`_PROVIDER`, `_MODEL` and `_MODELS`; `_ID` is only shown), `HEIMDALL_MODEL_TRACKING` and `HEIMDALL_BILLING_RECHECK_INTERVAL_MS`. It holds no values, and Heimdall works the same without Vesta.
+`vesta-settings.yaml`, at the top of this repo, describes some of these settings for [Vesta](https://github.com/mdostal/vesta), so that Vesta can show them by name and change them. It covers:
+
+- **The numbered lanes**: `_PROVIDER`, `_MODEL`, `_MODELS`, `_PRIORITY`, `_HEADROOM` and `_COST_TIER`. `_ID` is only shown.
+- **The service**: `HEIMDALL_MODEL_TRACKING` and `HEIMDALL_BILLING_RECHECK_INTERVAL_MS`.
+- **The fleet file** (`HEIMDALL_FLEET_FILE`): each worker's `capacity`, and `max_level` and `quiet_minutes` of each machine with a policy.
+- **The routing policy**: both models, complexity routing, model swap, pacing, the headroom floor and the cost preference.
+
+It holds no values, and Heimdall works the same without Vesta.
 
 ```bash
-vesta tool add heimdall --from vesta-settings.yaml --file env=.env   # lists every setting and asks
+vesta tool add heimdall --from vesta-settings.yaml --file env=.env --file fleet=fleet.yaml --file policy=config/routing-policy.yaml
 vesta tool settings heimdall
 ```
 
-This needs a Vesta newer than 0.6.0. Credential references and settings that decide access are left out on purpose. If you add a provider or change how lanes are read, update the file: `test/vesta-settings.test.ts` compares it with the code.
+It lists every setting and asks first. With Docker Compose, also add `--defaults docker-compose.yml`, so Vesta shows the defaults and which names reach Heimdall.
+
+This needs Vesta 0.10.0 or newer. Credential references and settings that decide access are left out on purpose. If you add a provider or change how lanes are read, update the file: `test/vesta-settings.test.ts` compares it with the code.
 
 ## Agent failover (PANT-2954)
 

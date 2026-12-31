@@ -3,10 +3,12 @@
 version: 1
 name: heimdall
 page: 4870
-note: These are the lanes declared in .env. Heimdall may have more; see its page.
+note: These are the lanes declared in .env, and the workers in the fleet file. Heimdall may have more; see its page.
 
 files:
   env: {format: env, takes_effect: recreate}
+  fleet: {format: yaml, takes_effect: recreate}     # HEIMDALL_FLEET_FILE
+  policy: {format: yaml, takes_effect: recreate}    # routing-policy.yaml
 
 settings:
   - key: heimdall.model_tracking
@@ -23,8 +25,89 @@ settings:
     place: [HEIMDALL_BILLING_RECHECK_INTERVAL_MS]
     type: number
     about: How long Heimdall waits before it tries a lane without credit again, in milliseconds. The default is 86400000, a day.
+  - key: heimdall.policy.opus_model
+    file: policy
+    place: [complexity_routing, opus_model]
+    type: text
+    pattern: model-id
+    about: >-
+      The model for standard build work, and what Heimdall falls back to when Fable is spent. Work queues if no lane
+      serves exactly this id, so the models of the lanes must have it too.
+  - key: heimdall.policy.fable_model
+    file: policy
+    place: [complexity_routing, fable_model]
+    type: text
+    pattern: model-id
+    about: >-
+      The model for planning, review and complex build work. Only lanes that serve exactly this id get it.
+      It must differ from the Opus model.
+  - key: heimdall.policy.complexity_routing
+    file: policy
+    place: [complexity_routing, enabled]
+    type: true-false
+    about: Whether Heimdall picks between those two models by the kind of work. If not, each lane uses its own model.
+  - key: heimdall.policy.model_swap
+    file: policy
+    place: [model_swap, enabled]
+    type: true-false
+    about: Whether a lane whose model hits its limit goes on with its next premium model. On unless the file says otherwise.
+  - key: heimdall.policy.pacing.window_hours
+    file: policy
+    place: [complexity_routing, pacing, window_hours]
+    type: number
+    about: How long Fable's allowance has to last, in hours. More than 0. The default is 168, a week.
+  - key: heimdall.policy.pacing.slack_percent
+    file: policy
+    place: [complexity_routing, pacing, slack_percent]
+    type: number
+    about: How far Fable's use may be ahead of an even pace, from 0 to 100 percent. The default is 5.
+  - key: heimdall.policy.headroom_floor
+    file: policy
+    place: [headroom_floor]
+    type: number
+    about: A lane with less headroom than this gets no work. 0 or more.
+  - key: heimdall.policy.cost_preference
+    file: policy
+    place: [cost_preference]
+    type: choice
+    choices: [quality, balanced, economy]
+    about: What counts more when several lanes fit.
 
 groups:
+  - id: worker
+    file: fleet
+    each: {list: [workers], by: worker_id}
+    settings:
+      - key: heimdall.worker.{worker_id}.lane
+        place: [lane_id]
+        type: text
+        pattern: lane-id
+        about: The lane whose account this worker uses.
+        view_only: The worker's runtime is signed in to that account, so another lane here would be wrong.
+      - key: heimdall.worker.{worker_id}.runtime
+        place: [runtime]
+        type: choice
+        choices: [claude, codex, gemini, opencode]
+        about: The program that does the work.
+        view_only: It belongs to the runtime on that machine.
+      - key: heimdall.worker.{worker_id}.capacity
+        place: [capacity]
+        type: number
+        about: >-
+          How many tasks this worker may do at once, a whole number from 0. The daemon on the machine has a limit of its
+          own, so a higher number here does nothing.
+  - id: machine
+    file: fleet
+    each: {list: [machines], by: machine}
+    settings:
+      - key: heimdall.machine.{machine}.max_level
+        place: [policy, max_level]
+        type: number
+        about: The most tasks at once on a machine that Heimdall switches on and off, a whole number from 1.
+      - key: heimdall.machine.{machine}.quiet_minutes
+        place: [policy, quiet_minutes]
+        type: number
+        about: How long the machine must be free before Heimdall sends work there, in minutes.
   - id: lane
     file: env
     each: {number: n, while: "HEIMDALL_LANE_{n}_ID"}
@@ -60,3 +143,16 @@ groups:
           The models this lane can serve, with commas. Without a list, those are the lane's own model and the ones in
           Heimdall's catalog for the provider. A routing policy can send work only to lanes that serve a certain model.
           In Pantheon, only lanes 2, 4, 6, 7 and 8 can have a list, and 2, 4, 6 and 7 have a default one.
+      - key: heimdall.lane.{n}.priority
+        place: ["HEIMDALL_LANE_{n}_PRIORITY"]
+        type: number
+        about: The lane's rank, a whole number from 0, instead of the usual one for its provider. The lowest goes first. Pantheon doesn't pass it on.
+      - key: heimdall.lane.{n}.headroom
+        place: ["HEIMDALL_LANE_{n}_HEADROOM"]
+        type: number
+        about: The lane's budget for scoring, 0 or more. The default is 10000. Pantheon doesn't pass it on.
+      - key: heimdall.lane.{n}.cost_tier
+        place: ["HEIMDALL_LANE_{n}_COST_TIER"]
+        type: choice
+        choices: [low, medium, high]
+        about: How much the lane costs, for scoring. The default is medium. Pantheon doesn't pass it on.
