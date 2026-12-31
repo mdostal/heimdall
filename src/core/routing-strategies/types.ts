@@ -58,6 +58,9 @@ export interface RouteSelectionContext {
    * candidate, so an empty result is a queue rather than a no_route. Only the
    * scored strategy reads it, for its ledger row. */
   readonly queued?: boolean;
+  /** PANT-4768 — true when the policy's credential_order already picked the one
+   * candidate, so headroom_floor must not drop it. Only the scored strategy reads it. */
+  readonly ignoreHeadroomFloor?: boolean;
 }
 
 export interface RouteSelectionDetail {

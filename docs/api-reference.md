@@ -370,6 +370,15 @@ row (PANT-2956); `wait_ms` is the time from `queued_since` to the decision. Rout
 on them yet (heimdall#136). A bad value is `400` with `invalid_priority`, `invalid_queued_since`
 or `invalid_attempt`.
 
+Optional `credential_for` (a provider, e.g. `claude`; PANT-4768) asks a different question: which
+lane pays for a run whose CLI is already chosen. The policy's `credential_order` answers it: the
+first listed lane that can take the run, with no work-class level, score or headroom floor. Send
+the run's `model` too, and a lane whose limit blocks that model is skipped. The answer adds
+`credential_ref`, the chosen lane's credential reference (a selector, never a value). With no
+usable lane the verdict is `queue` and `resets_at` is the earliest known reset. Report the run's
+outcome on the decision as usual. A blank or non-string value is `400 invalid_credential_for` or
+`400 invalid_model`.
+
 #### `GET /routing-decisions` query params
 
 | Param | Required | Description |

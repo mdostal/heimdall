@@ -172,7 +172,7 @@ export class ScoredStrategy implements RoutingStrategy {
     return this.getLedger().listModelSwapEvents(limit);
   }
 
-  selectRoute({ taskType, candidates, taskId, store, excludedLanes = [], levelGate, levelWithheld = [], modelSwaps = [], queued = false }: RouteSelectionContext): RouteSelectionResult {
+  selectRoute({ taskType, candidates, taskId, store, excludedLanes = [], levelGate, levelWithheld = [], modelSwaps = [], queued = false, ignoreHeadroomFloor = false }: RouteSelectionContext): RouteSelectionResult {
     const policy = this.getPolicy();
     const now = this.options.now ?? (() => new Date());
     const generateDecisionId = this.options.generateDecisionId ?? randomUUID;
@@ -199,7 +199,7 @@ export class ScoredStrategy implements RoutingStrategy {
     const ranked = rankCandidates(laneHealth.map((lane) => scoreCandidate(lane, { task_type: taskType }, scoringPolicy)));
     const chosenScore =
       ranked.find(
-        (candidate) => (laneHealthById.get(candidate.lane_id)?.headroom ?? -Infinity) >= policy.headroom_floor,
+        (candidate) => ignoreHeadroomFloor || (laneHealthById.get(candidate.lane_id)?.headroom ?? -Infinity) >= policy.headroom_floor,
       ) ?? null;
     const chosenLane = chosenScore ? (lanesById.get(chosenScore.lane_id) ?? null) : null;
 

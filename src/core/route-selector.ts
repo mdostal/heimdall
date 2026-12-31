@@ -166,6 +166,8 @@ let routePolicyPath: string | undefined;
 // cached alongside the exclusions.
 interface RoutePolicyFilters {
   excluded: ReadonlySet<string>;
+  /** PANT-4768 — the policy's credential_order. */
+  credentialOrder: Readonly<Record<string, readonly string[]>>;
   levels: LevelPolicy | null;
   /** heimdall#142 slice 4 — the policy's model_swap.enabled. */
   swap: boolean;
@@ -187,10 +189,11 @@ let cachedFilters: RoutePolicyFilters | null = null;
 function getRoutePolicyFilters(): RoutePolicyFilters {
   if (cachedFilters) return cachedFilters;
   const path = routePolicyPath ?? DEFAULT_POLICY_PATH;
-  if (!existsSync(path)) return { excluded: new Set(), levels: null, swap: false, maxUsage: { ...DEFAULT_MAX_USAGE_POLICY }, complexity: null };
+  if (!existsSync(path)) return { excluded: new Set(), credentialOrder: {}, levels: null, swap: false, maxUsage: { ...DEFAULT_MAX_USAGE_POLICY }, complexity: null };
   const policy = PolicyLoader.load(path);
   cachedFilters = {
     excluded: new Set(policy.excluded_lanes),
+    credentialOrder: policy.credential_order,
     levels: policy.levels,
     swap: policy.model_swap.enabled,
     maxUsage: policy.max_usage,
@@ -434,6 +437,53 @@ function getRoutingCandidates(
   const preferred = maxUsagePolicy.prefer_account ? routing.candidates.filter((lane) => maxUsageLanes.has(lane.lane_id)) : [];
   routing.maxUsagePreferred = preferred.length > 0 && preferred.length < routing.candidates.length;
   if (routing.maxUsagePreferred) routing.candidates = preferred;
+  return routing;
+}
+
+/**
+ * PANT-4768 — which lane's credential pays for one run whose CLI (and usually
+ * model) is already decided. The policy's credential_order is strict: the
+ * first lane that can take the run wins, so the subscription is used whenever
+ * it has room and takes over again by itself after its reset. Work-class
+ * levels and scoring don't apply; lending rules, operator switches, sensed
+ * status, excluded_lanes and model limits all do.
+ */
+function getCredentialCandidates(
+  registry: LaneRegistry,
+  store: StateStore,
+  provider: string,
+  model: string | undefined,
+  now: Date,
+): RoutingCandidates {
+  const { excluded, credentialOrder } = getRoutePolicyFilters();
+  const statuses = new Map(store.getAllCurrentStatuses().map((status) => [status.lane_id, status]));
+  const order = Object.hasOwn(credentialOrder, provider) ? credentialOrder[provider]! : [];
+  const lanes = order.map((id) => registry.get(id)).filter((lane): lane is Lane => lane !== null);
+  for (const { lane_id, provider: laneProvider, credential_ref } of lanes) store.upsertLane({ lane_id, provider: laneProvider, credential_ref });
+  const routing: RoutingCandidates = {
+    candidates: [], excludedLanes: lanes.filter((lane) => excluded.has(lane.lane_id)).map((lane) => lane.lane_id),
+    levelGate: null, levelWithheld: [], candidateLevels: new Map(), queueResetsAt: null, swaps: new Map(),
+    maxUsageLanes: [], maxUsagePreferred: false, complexity: null,
+  };
+  for (const lane of lanes) {
+    if (excluded.has(lane.lane_id) || lane.credential === null || !permitsDispatch(store, lane, now)) continue;
+    const override = store.getManualOverride(lane.lane_id);
+    if (override === "disabled") continue;
+    const status = statuses.get(lane.lane_id);
+    if (override !== "enabled" && status?.status !== "up") {
+      noteQueueReset(routing, store.getManualResetAt(lane.lane_id) ?? status?.reset_at ?? null, now);
+      continue;
+    }
+    if (model !== undefined) {
+      const usability = getModelUsability(lane, model, store, now);
+      if (!usability.enabled || !usability.available) {
+        if (usability.enabled) noteQueueReset(routing, usability.available_at, now);
+        continue;
+      }
+    }
+    routing.candidates = [lane];
+    break;
+  }
   return routing;
 }
 
@@ -783,6 +833,10 @@ export interface RouteRequest {
   queued_since?: string;
   /** PANT-2956 — the caller's dispatch attempt number (1 = first); recorded on the ledger row. */
   attempt?: number;
+  /** PANT-4768 — the provider whose credential_order decides; the answer is the one lane that pays for this run. */
+  credential_for?: string;
+  /** PANT-4768 — the model the run will use; a lane whose limit blocks it is skipped. Only read with credential_for. */
+  model?: string;
 }
 
 export const PRIORITIES = ["p0", "p1", "p2", "p3"] as const;
@@ -851,6 +905,8 @@ export interface RouteResult {
   complexity: Complexity;
   /** PANT-2324 — how complexity routing picked `model`; null when the policy doesn't enable it or doesn't cover the work class. */
   model_selection: ModelSelection | null;
+  /** PANT-4768 — present only for a credential_for request: the chosen lane's credential reference (never a value). */
+  credential_ref?: string | null;
 }
 
 // hdl-rr-03: one module-level ScoredStrategy instance — mirrors
@@ -965,10 +1021,13 @@ export function getScoredRoute(
   options: Omit<RouteOptions, "workClass" | "complexity"> = {},
 ): RouteResult {
   const complexity = request.complexity ?? DEFAULT_COMPLEXITY;
-  const routing = getRoutingCandidates(registry, store, request.task_type, { ...options, workClass: request.work_class, complexity });
+  const forCredential = request.credential_for !== undefined;
+  const routing = forCredential
+    ? getCredentialCandidates(registry, store, request.credential_for!, request.model, options.now ?? new Date())
+    : getRoutingCandidates(registry, store, request.task_type, { ...options, workClass: request.work_class, complexity });
   requestDispatchProbes(registry, store);
   const { candidates, excludedLanes, levelGate, levelWithheld, candidateLevels } = routing;
-  const queued = isQueue(routing);
+  const queued = forCredential ? candidates.length === 0 : isQueue(routing);
   // The scored strategy still runs on a queue, so the decision (and why no
   // lane was chosen) is in the ledger like every other no-route decision.
   const { lane, detail } = scoredStrategyForRouteEndpoint.selectRoute({
@@ -979,6 +1038,7 @@ export function getScoredRoute(
     excludedLanes,
     ...levelContext(routing),
     queued,
+    ...(forCredential ? { ignoreHeadroomFloor: true } : {}),
   });
 
   const result: RouteResult = {
@@ -997,6 +1057,8 @@ export function getScoredRoute(
     chosen_level: lane ? (candidateLevels.get(lane.lane_id) ?? null) : null,
     level_withheld: levelWithheld,
     ...routedModel(lane, routing, store, options.now),
+    ...(forCredential && lane && request.model !== undefined ? { model: request.model, preferred_model: request.model, model_swap: null } : {}),
+    ...(forCredential ? { credential_ref: lane?.credential_ref ?? null } : {}),
     ...routedCli(lane),
     max_usage_lanes: routing.maxUsageLanes,
     max_usage_preferred: routing.maxUsagePreferred,

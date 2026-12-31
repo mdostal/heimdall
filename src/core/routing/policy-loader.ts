@@ -74,6 +74,12 @@ export interface Policy {
   /** heimdall#123: lane ids that must never be routed to, under any strategy. Optional in the file; [] when absent. */
   excluded_lanes: string[];
   /**
+   * PANT-4768: per provider, the lanes that may pay for one already-dispatched
+   * run, in strict order (POST /route with `credential_for`). Optional; {} when
+   * absent, which answers every such request with no lane.
+   */
+  credential_order: Record<string, string[]>;
+  /**
    * heimdall#142 slice 3: level bindings and work-class levels, from the
    * optional `levels` and `work_classes` sections. null when neither is
    * present: level routing is off. See levels.ts.
@@ -160,6 +166,7 @@ function validatePolicy(value: unknown): Policy {
     cost_preference: validateCostPreference(requireString(policy, "cost_preference")),
     experiments: validateExperiments(requireRecord(policy.experiments, "experiments")),
     excluded_lanes: validateExcludedLanes(policy.excluded_lanes),
+    credential_order: validateCredentialOrder(policy.credential_order),
     levels: validateLevels(policy.levels, policy.work_classes),
     model_swap: validateModelSwap(policy.model_swap),
     max_usage: validateMaxUsage(policy.max_usage),
@@ -293,6 +300,25 @@ function validateExcludedLanes(value: unknown): string[] {
     }
     return laneId;
   });
+}
+
+// PANT-4768: like excluded_lanes, ids are not checked against the registry; an
+// undeclared lane is simply never a candidate.
+function validateCredentialOrder(value: unknown): Record<string, string[]> {
+  if (value === undefined || value === null) return {};
+  const order: Record<string, string[]> = {};
+  for (const [provider, lanes] of Object.entries(requireRecord(value, "credential_order"))) {
+    const field = `credential_order.${provider}`;
+    if (!Array.isArray(lanes)) throw new PolicyValidationError(`Invalid field "${field}": expected list of lane ids`);
+    lanes.forEach((laneId, index) => {
+      if (typeof laneId !== "string" || laneId.trim() === "") {
+        throw new PolicyValidationError(`Invalid field "${field}.${index}": expected non-empty lane id`);
+      }
+      if (lanes.indexOf(laneId) !== index) throw new PolicyValidationError(`Invalid field "${field}.${index}": "${laneId}" is listed twice`);
+    });
+    order[provider] = lanes as string[];
+  }
+  return order;
 }
 
 function validateCostPreference(value: string): CostPreference {

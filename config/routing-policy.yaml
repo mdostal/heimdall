@@ -41,6 +41,18 @@ experiments:
 # excluded_lanes:
 #   - claude@demo-lane
 
+# credential_order (optional, PANT-4768): per provider, the lanes that may pay
+# for one run whose CLI is already chosen, in strict order. Read only by
+# POST /route with `credential_for: <provider>`: the first lane that can take
+# the run wins, so the subscription is used while it has room and again by
+# itself after its reset. Levels, scores and headroom_floor don't apply;
+# excluded_lanes, personal lending, operator switches, lane status and model
+# limits do. No lane left means verdict `queue` with the earliest known reset.
+# Example:
+#
+# credential_order:
+#   claude: [claude@team, claude-api@team]
+
 # levels and work_classes (heimdall#142 slice 3): bind models and lanes to a
 # level -- premium, standard or economy -- and say which levels each work
 # class may run on. Applied to the candidate list before any strategy runs
