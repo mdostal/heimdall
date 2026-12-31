@@ -119,8 +119,10 @@ groups:
         label: Tasks at once
         place: [capacity]
         type: number
+        min: 0
+        whole: true
         about: >-
-          How many tasks this worker may do at once, a whole number from 0. The daemon on the machine has a limit of its
+          How many tasks this worker may do at once. The daemon on the machine has a limit of its
           own, so a higher number here does nothing.
   - id: machine
     label: Machine
@@ -131,11 +133,14 @@ groups:
         label: Most tasks at once
         place: [policy, max_level]
         type: number
-        about: The most tasks at once on a machine that Heimdall switches on and off, a whole number from 1.
+        min: 1
+        whole: true
+        about: The most tasks at once on a machine that Heimdall switches on and off.
       - key: heimdall.machine.{machine}.quiet_minutes
         label: Quiet time before work is sent
         place: [policy, quiet_minutes]
         type: number
+        min: 0
         about: How long the machine must be free before Heimdall sends work there, in minutes.
   - id: lane
     label: Lane

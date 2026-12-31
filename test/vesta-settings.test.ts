@@ -27,6 +27,7 @@ interface Setting {
   after_change?: string;
   min?: number;
   max?: number;
+  whole?: boolean;
 }
 
 const file = fileURLToPath(new URL("../vesta-settings.yaml", import.meta.url));
@@ -211,12 +212,17 @@ test("each setting of a worker and a machine is where the fleet file has it", ()
   };
   assert.deepEqual(parseFleetConfig(fleet).errors, []);
   for (const [list, settings] of [["workers", worker], ["machines", machine]] as const) {
-    for (const { place, type } of settings.filter((setting) => !setting.view_only)) {
+    for (const { place, type, min, whole } of settings.filter((setting) => !setting.view_only)) {
       assert.equal(type, "number");
       const { config, errors } = parseFleetConfig(set(fleet, [list, "0", ...place], 7));
       assert.deepEqual(errors, []);
       assert.equal(at(config, [list, "0", ...place]), 7);
-      assert.notDeepEqual(parseFleetConfig(set(fleet, [list, "0", ...place], "7")).errors, []);
+      const problems = (value: unknown) => parseFleetConfig(set(fleet, [list, "0", ...place], value)).errors.length;
+      assert.notEqual(problems("7"), 0);
+      // With a wrong number, the reader leaves out the worker or the machine's policy, so Vesta has to refuse it.
+      assert.equal(problems(min), 0, place.join("/"));
+      assert.notEqual(problems(min! - 1), 0, place.join("/"));
+      assert.equal(problems(4.5) > 0, whole === true, place.join("/"));
     }
   }
   assert.deepEqual(names(worker.filter((setting) => setting.view_only)), ["lane_id", "runtime"]);
