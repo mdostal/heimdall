@@ -93,8 +93,21 @@ OLLAMA_DUMMY=local
 | `HEIMDALL_ALERT_EVAL_INTERVAL_MS` | `30000` | How often alerts are re-evaluated besides on every limit change (catches resets passing). Values under 1000 fall back to the default. |
 | `HEIMDALL_ALERT_WEBHOOK_URL` | _(unset)_ | When set, each new operator alert is POSTed here as JSON. Treated as a secret: never logged or printed. |
 | `HEIMDALL_READINESS_STALENESS_MS` | `900000` (15 min) | `GET /readyz` reports `degraded` if no lane has been observed within this window. |
+| `HEIMDALL_MODEL_TRACKING` | `configured` | With `best`, a Claude, Codex or Gemini lane uses the newest model of its own family that the account can use, instead of `HEIMDALL_LANE_<N>_MODEL`. Any other value means `configured`. |
+| `HEIMDALL_BILLING_RECHECK_INTERVAL_MS` | `86400000` (24 h) | How long to wait before a lane that ran out of credit is tried again. A value that isn't above 0 falls back to the default. |
 | `HEIMDALL_FLEET_FILE` | _(unset)_ | YAML or JSON file declaring the worker fleet: machines (with an optional spin policy) and workers (runtime on a machine, bound to a lane). No secrets. See [Worker Fleet](fleet.md). |
 | `HEIMDALL_FLEET_JSON` | _(unset)_ | The same structure as JSON in one variable; its entries replace the file's entries with the same id. |
+
+## Changing settings with Vesta (PANT-4019)
+
+`vesta-settings.yaml`, at the top of this repo, describes some of these settings for [Vesta](https://github.com/mdostal/vesta), so that Vesta can show them by name and change them. It covers the numbered lanes (`_PROVIDER`, `_MODEL` and `_MODELS`; `_ID` is only shown), `HEIMDALL_MODEL_TRACKING` and `HEIMDALL_BILLING_RECHECK_INTERVAL_MS`. It holds no values, and Heimdall works the same without Vesta.
+
+```bash
+vesta tool add heimdall --from vesta-settings.yaml --file env=.env   # lists every setting and asks
+vesta tool settings heimdall
+```
+
+This needs a Vesta newer than 0.6.0. Credential references and settings that decide access are left out on purpose. If you add a provider or change how lanes are read, update the file: `test/vesta-settings.test.ts` compares it with the code.
 
 ## Agent failover (PANT-2954)
 
