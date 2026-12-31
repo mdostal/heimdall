@@ -21,6 +21,12 @@ interface Setting {
   choices?: string[];
   about?: string;
   view_only?: string;
+  label?: string;
+  means?: string;
+  holds?: string[];
+  after_change?: string;
+  min?: number;
+  max?: number;
 }
 
 const file = fileURLToPath(new URL("../vesta-settings.yaml", import.meta.url));
@@ -67,7 +73,7 @@ test("describes the lanes and the two service settings", () => {
   assert.deepEqual(names(service), ["HEIMDALL_MODEL_TRACKING", "HEIMDALL_BILLING_RECHECK_INTERVAL_MS"]);
   assert.deepEqual(names(lane), [
     "HEIMDALL_LANE_{n}_ID", "HEIMDALL_LANE_{n}_PROVIDER", "HEIMDALL_LANE_{n}_MODEL", "HEIMDALL_LANE_{n}_MODELS",
-    "HEIMDALL_LANE_{n}_PRIORITY", "HEIMDALL_LANE_{n}_HEADROOM", "HEIMDALL_LANE_{n}_COST_TIER",
+    "HEIMDALL_LANE_{n}_CREDENTIAL_REF", "HEIMDALL_LANE_{n}_PRIORITY", "HEIMDALL_LANE_{n}_HEADROOM", "HEIMDALL_LANE_{n}_COST_TIER",
   ]);
   assert.ok(lane[0].view_only, "other files name a lane by its id, so Vesta must not change it");
 });
@@ -78,6 +84,7 @@ test("each changeable lane setting changes exactly that lane", () => {
     PROVIDER: ["provider", "kimi", "kimi"],
     MODEL: ["model", "qwen/qwen3-coder", "qwen/qwen3-coder"],
     MODELS: ["models", "claude-opus-5-5=premium", [{ id: "claude-opus-5-5", tier: "premium" }]],
+    CREDENTIAL_REF: ["credential_ref", "provider=anthropic,project=other", "provider=anthropic,project=other"],
     PRIORITY: ["priority", "3", 3],
     HEADROOM: ["headroom", "500", 500],
     COST_TIER: ["cost_tier", "high", "high"],
@@ -153,6 +160,45 @@ test("each setting of the policy is where the loader reads it", () => {
   }
 });
 
+test("the lists of the lanes and the policy stand for the same two models", () => {
+  const { policy, lane } = load();
+  const single = policy.filter((setting) => setting.means);
+  assert.deepEqual(single.map((setting) => [setting.place.at(-1), setting.means]), [["opus_model", "model.opus"], ["fable_model", "model.fable"]]);
+  assert.deepEqual(lane.filter((setting) => setting.holds).map((setting) => [setting.place[0], setting.holds]), [
+    ["HEIMDALL_LANE_{n}_MODELS", ["model.opus", "model.fable"]],
+  ]);
+  // The names under levels.models are the ids too, and Vesta can't change a name.
+  for (const setting of single) assert.match(setting.after_change ?? "", /levels with models/);
+});
+
+test("the limits of a number are those of the policy loader", () => {
+  const { policy } = load();
+  const source = parse(readFileSync(fileURLToPath(new URL("../config/routing-policy.yaml", import.meta.url)), "utf8"));
+  const folder = mkdtempSync(join(tmpdir(), "vesta-settings-"));
+  const file = join(folder, "routing-policy.yaml");
+  try {
+    for (const { place, min, max } of policy.filter((setting) => setting.min !== undefined)) {
+      const read = (value: number) => {
+        writeFileSync(file, stringify(set(source, place, value)));
+        return at(PolicyLoader.load(file), place);
+      };
+      assert.equal(read(min!), min);
+      assert.throws(() => read(min! - 1), undefined, place.join("/"));
+      if (max !== undefined) {
+        assert.equal(read(max), max);
+        assert.throws(() => read(max + 1), undefined, place.join("/"));
+      }
+    }
+  } finally {
+    rmSync(folder, { recursive: true });
+  }
+});
+
+test("everything has a name for the screen", () => {
+  const { data, service, lane, policy, worker, machine } = load();
+  assert.ok([data, ...data.groups, ...service, ...lane, ...policy, ...worker, ...machine].every((item) => item.label));
+});
+
 test("each setting of a worker and a machine is where the fleet file has it", () => {
   const { data, worker, machine } = load();
   assert.deepEqual(data.groups.map((group: any) => group.each.by).slice(0, 2), ["worker_id", "machine"]);
@@ -179,8 +225,11 @@ test("each setting of a worker and a machine is where the fleet file has it", ()
 test("nothing that decides access or leads to a secret is in it", () => {
   const { service, lane, policy, worker, machine } = load();
   for (const name of [...service, ...lane, ...policy, ...worker, ...machine].flatMap((setting) => setting.place)) {
-    assert.doesNotMatch(name, /UNAUTHENTICATED|CREDENTIAL|ALLOWED_ADDRESSES|WEBHOOK|TOKEN/);
+    assert.doesNotMatch(name, /UNAUTHENTICATED|CREDENTIAL(?!_REF$)|ALLOWED_ADDRESSES|WEBHOOK|TOKEN/);
   }
+  const refs = [...service, ...lane].filter((setting) => setting.place[0].endsWith("CREDENTIAL_REF"));
+  // With this type Vesta shows only tags, and hides anything else that stands there.
+  assert.deepEqual(refs.map((setting) => setting.type), ["reference"]);
 });
 
 // `vesta declaration` came after Vesta 0.6.0. VESTA_BIN names a program that isn't on the PATH.

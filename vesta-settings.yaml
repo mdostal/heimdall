@@ -2,6 +2,7 @@
 # It holds no values. Format: docs/concepts/declarations.md in mdostal/vesta.
 version: 1
 name: heimdall
+label: Heimdall
 page: 4870
 note: These are the lanes declared in .env, and the workers in the fleet file. Heimdall may have more; see its page.
 
@@ -12,6 +13,7 @@ files:
 
 settings:
   - key: heimdall.model_tracking
+    label: Follow the newest models
     file: env
     place: [HEIMDALL_MODEL_TRACKING]
     type: choice
@@ -21,11 +23,13 @@ settings:
       With `configured`, the default, it uses the model set for the lane. In Pantheon the default is `best`, and
       core-runners reads this too. It also redeploys Heimdall with its own value, so recreate both.
   - key: heimdall.billing_recheck_ms
+    label: Wait before trying a lane without credit again
     file: env
     place: [HEIMDALL_BILLING_RECHECK_INTERVAL_MS]
     type: number
     about: How long Heimdall waits before it tries a lane without credit again, in milliseconds. The default is 86400000, a day.
   - key: heimdall.policy.opus_model
+    label: Opus model
     file: policy
     place: [complexity_routing, opus_model]
     type: text
@@ -33,7 +37,12 @@ settings:
     about: >-
       The model for standard build work, and what Heimdall falls back to when Fable is spent. Work queues if no lane
       serves exactly this id, so the models of the lanes must have it too.
+    means: model.opus
+    after_change: >-
+      If routing-policy.yaml has levels with models, give the new model there the level of the old one. Vesta can't change
+      names there.
   - key: heimdall.policy.fable_model
+    label: Fable model
     file: policy
     place: [complexity_routing, fable_model]
     type: text
@@ -41,32 +50,45 @@ settings:
     about: >-
       The model for planning, review and complex build work. Only lanes that serve exactly this id get it.
       It must differ from the Opus model.
+    means: model.fable
+    after_change: >-
+      If routing-policy.yaml has levels with models, give the new model there the level of the old one. Vesta can't change
+      names there.
   - key: heimdall.policy.complexity_routing
+    label: Pick the model by the kind of work
     file: policy
     place: [complexity_routing, enabled]
     type: true-false
     about: Whether Heimdall picks between those two models by the kind of work. If not, each lane uses its own model.
   - key: heimdall.policy.model_swap
+    label: Go on with another model at a limit
     file: policy
     place: [model_swap, enabled]
     type: true-false
     about: Whether a lane whose model hits its limit goes on with its next premium model. On unless the file says otherwise.
   - key: heimdall.policy.pacing.window_hours
+    label: How long Fable's allowance has to last
     file: policy
     place: [complexity_routing, pacing, window_hours]
     type: number
     about: How long Fable's allowance has to last, in hours. More than 0. The default is 168, a week.
   - key: heimdall.policy.pacing.slack_percent
+    label: How far Fable may run ahead
     file: policy
     place: [complexity_routing, pacing, slack_percent]
     type: number
+    min: 0
+    max: 100
     about: How far Fable's use may be ahead of an even pace, from 0 to 100 percent. The default is 5.
   - key: heimdall.policy.headroom_floor
+    label: Headroom a lane needs to get work
     file: policy
     place: [headroom_floor]
     type: number
+    min: 0
     about: A lane with less headroom than this gets no work. 0 or more.
   - key: heimdall.policy.cost_preference
+    label: Quality or cost
     file: policy
     place: [cost_preference]
     type: choice
@@ -75,52 +97,62 @@ settings:
 
 groups:
   - id: worker
+    label: Worker
     file: fleet
     each: {list: [workers], by: worker_id}
     settings:
       - key: heimdall.worker.{worker_id}.lane
+        label: Lane
         place: [lane_id]
         type: text
         pattern: lane-id
         about: The lane whose account this worker uses.
         view_only: The worker's runtime is signed in to that account, so another lane here would be wrong.
       - key: heimdall.worker.{worker_id}.runtime
+        label: Program
         place: [runtime]
         type: choice
         choices: [claude, codex, gemini, opencode]
         about: The program that does the work.
         view_only: It belongs to the runtime on that machine.
       - key: heimdall.worker.{worker_id}.capacity
+        label: Tasks at once
         place: [capacity]
         type: number
         about: >-
           How many tasks this worker may do at once, a whole number from 0. The daemon on the machine has a limit of its
           own, so a higher number here does nothing.
   - id: machine
+    label: Machine
     file: fleet
     each: {list: [machines], by: machine}
     settings:
       - key: heimdall.machine.{machine}.max_level
+        label: Most tasks at once
         place: [policy, max_level]
         type: number
         about: The most tasks at once on a machine that Heimdall switches on and off, a whole number from 1.
       - key: heimdall.machine.{machine}.quiet_minutes
+        label: Quiet time before work is sent
         place: [policy, quiet_minutes]
         type: number
         about: How long the machine must be free before Heimdall sends work there, in minutes.
   - id: lane
+    label: Lane
     file: env
     each: {number: n, while: "HEIMDALL_LANE_{n}_ID"}
     title: "HEIMDALL_LANE_{n}_ID"
     overridden_by: HEIMDALL_LANES_JSON
     settings:
       - key: heimdall.lane.{n}.id
+        label: Name
         place: ["HEIMDALL_LANE_{n}_ID"]
         type: text
         pattern: lane-id
         about: The lane's name, by convention provider@account.
         view_only: Routing rules, the worker fleet and Heimdall's history name the lane by this id.
       - key: heimdall.lane.{n}.provider
+        label: Provider
         place: ["HEIMDALL_LANE_{n}_PROVIDER"]
         type: choice
         choices: [claude, codex, gemini, grok, kimi, ollama, openrouter, subq]
@@ -128,6 +160,7 @@ groups:
           Whose service the lane uses. Heimdall sends the lane's key to this provider. So change the lane's credential
           reference first, and recreate Heimdall only when the provider, the credential and the model belong together.
       - key: heimdall.lane.{n}.model
+        label: Model
         place: ["HEIMDALL_LANE_{n}_MODEL"]
         type: text
         pattern: model-id
@@ -136,22 +169,34 @@ groups:
           model of the same family instead. Heimdall can also use another model if its catalog doesn't have this one or
           has it switched off, and routing can pick another one that the lane serves.
       - key: heimdall.lane.{n}.models
+        label: For planning, build and review
         place: ["HEIMDALL_LANE_{n}_MODELS"]
         type: list
         pattern: model-id
+        holds: [model.opus, model.fable]
         about: >-
           The models this lane can serve, with commas. Without a list, those are the lane's own model and the ones in
           Heimdall's catalog for the provider. A routing policy can send work only to lanes that serve a certain model.
           In Pantheon, only lanes 2, 4, 6, 7 and 8 can have a list, and 2, 4, 6 and 7 have a default one.
+      - key: heimdall.lane.{n}.ref
+        label: Credential
+        place: ["HEIMDALL_LANE_{n}_CREDENTIAL_REF"]
+        type: reference
+        about: >-
+          Which credential the lane uses, as tags that Pantheon looks up in Portunus. It must belong to the lane's
+          provider. Vesta never sees the credential. The name of a variable isn't shown and can't be changed here.
       - key: heimdall.lane.{n}.priority
+        label: Rank
         place: ["HEIMDALL_LANE_{n}_PRIORITY"]
         type: number
         about: The lane's rank, a whole number from 0, instead of the usual one for its provider. The lowest goes first. Pantheon doesn't pass it on.
       - key: heimdall.lane.{n}.headroom
+        label: Budget for scoring
         place: ["HEIMDALL_LANE_{n}_HEADROOM"]
         type: number
         about: The lane's budget for scoring, 0 or more. The default is 10000. Pantheon doesn't pass it on.
       - key: heimdall.lane.{n}.cost_tier
+        label: Cost for scoring
         place: ["HEIMDALL_LANE_{n}_COST_TIER"]
         type: choice
         choices: [low, medium, high]
