@@ -43,6 +43,7 @@ import { LocalTelemetryRecorder } from "./core/telemetry/local-recorder.js";
 import { CompositeTelemetryEmitter } from "./core/telemetry/composite-emitter.js";
 import { InProcessScheduler } from "./core/scheduler/in-process-scheduler.js";
 import { StaticLaneAgentResolver, type LaneAgentResolver } from "./core/actuation/lane-agent-resolver.js";
+import { RunnerPolicy } from "./core/runner-policy.js";
 import { StubControlAdapter, type ControlAdapter } from "./core/actuation/control-adapter.js";
 import { RotationController, ProviderScopedLaneRegistry } from "./core/rotation-controller.js";
 import {
@@ -131,6 +132,7 @@ export function composeService(options: ComposeServiceOptions = {}): ComposedSer
 
   const dbPath = resolveDefaultDbPath(env);
   const store = new StateStore(dbPath);
+  RunnerPolicy.resetHealthWindow(store);
   // A restart requires fresh activity evidence, without changing operator consent.
   store.database.exec("UPDATE subscription_activity SET active = NULL");
   const registry = buildLaneRegistry(env, store);

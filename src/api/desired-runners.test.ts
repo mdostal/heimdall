@@ -5,6 +5,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import type { AddressInfo } from "node:net";
 import { buildLaneRegistry, createHttpServer, getLaneStatuses } from "./http-server.js";
+import { RunnerPolicy } from "../core/runner-policy.js";
 import { StateStore } from "../core/state-store.js";
 
 test("GET /lanes publishes desired for every row, preserves status, and recomputes after override/limit/target changes", async () => {
@@ -83,4 +84,7 @@ test("independent readers share decision changes and the return-home interval", 
   assert.equal(recovered.return_home, false);
   assert.equal(recovered.decided_at, new Date(+now + 1300).toISOString());
   assert.deepEqual(mcp.read(1400), recovered);
+  assert.equal(http.read(2300).return_home, true);
+  RunnerPolicy.resetHealthWindow(http.store);
+  assert.equal(mcp.read(2400).return_home, false);
 });

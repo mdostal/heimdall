@@ -1,4 +1,5 @@
 // Routing policy only. Runtime lookup, consent and Multica levers belong to core-api.
+import type { StateStore } from "./state-store.js";
 import type { LaneStatusValue } from "./status-model.js";
 import type { LaneLimit } from "./limits.js";
 
@@ -52,11 +53,46 @@ export function runnerMode(lane: PolicyInput, now: number): RunnerMode {
   }
 }
 
-/** Records decisions and continuous fresh-up time. A restart starts the return
- * window again; it never guesses that a lane was healthy while offline. */
+const HEALTH = "runner-policy.up-since";
+const DECISIONS = "runner-policy.decisions";
+
 export class RunnerPolicy {
-  private readonly upSince = new Map<string, number>();
-  private readonly decisions = new Map<string, DesiredRunnerState>();
+  constructor(
+    private readonly upSince = new Map<string, number>(),
+    private readonly decisions = new Map<string, DesiredRunnerState>(),
+  ) {}
+
+  // Only the daemon starts a new observation window. CLI and MCP clients
+  // can come and go without delaying or prematurely triggering return-home.
+  static resetHealthWindow(store: StateStore): void {
+    store.setSetting(HEALTH, "[]");
+  }
+
+  static publish<T extends PolicyInput>(
+    store: StateStore, policies: Readonly<Record<string, LaneRunnerPolicy>>, now: Date,
+    readRows: () => T[],
+  ): Array<T & { desired: DesiredRunnerState }> {
+    // Serialize the input snapshot with the decision update. Otherwise two
+    // readers can both observe a missing decision and stamp different times.
+    const db = store.database;
+    db.exec("BEGIN IMMEDIATE");
+    try {
+      const rows = readRows();
+      const health = store.getSetting(HEALTH);
+      const prior = store.getSetting(DECISIONS);
+      const policy = new RunnerPolicy(new Map(JSON.parse(health ?? "[]")), new Map(JSON.parse(prior ?? "[]")));
+      const decisions = policy.decide(rows, policies, now);
+      const nextHealth = JSON.stringify([...policy.upSince]);
+      const next = JSON.stringify([...decisions]);
+      if (health !== nextHealth) store.setSetting(HEALTH, nextHealth);
+      if (prior !== next) store.setSetting(DECISIONS, next);
+      db.exec("COMMIT");
+      return rows.map(row => ({ ...row, desired: decisions.get(row.lane_id)! }));
+    } catch (error) {
+      db.exec("ROLLBACK");
+      throw error;
+    }
+  }
 
   decide(lanes: PolicyInput[], policies: Readonly<Record<string, LaneRunnerPolicy>>, now: Date): Map<string, DesiredRunnerState> {
     const ms = now.getTime();

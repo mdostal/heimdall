@@ -834,8 +834,6 @@ export function rotateProvider(rotationControllers: Map<string, RotationControll
   }
 }
 
-const runnerPolicies = new WeakMap<StateStore, RunnerPolicy>();
-
 export function getLaneStatuses(
   registry: LaneRegistry,
   store: StateStore,
@@ -856,8 +854,12 @@ export function getLaneStatuses(
     // (throttled by the registry's backoff) rather than report it forever.
     if (lane.credential_state === "credential_unavailable") registry.retryCredential(lane.lane_id);
   }
+  return RunnerPolicy.publish(store, registry.policies, now, () => readLaneRows(registry, store, resolver, now));
+}
+
+function readLaneRows(registry: LaneRegistry, store: StateStore, resolver: LaneAgentResolver | undefined, now: Date) {
   const limitsByLane = store.getAllLimits(now);
-  const rows = store.getAllCurrentStatuses().map((status) => {
+  return store.getAllCurrentStatuses().map((status) => {
     const declared = registry.get(status.lane_id);
     const lending = declared ? lendingStatus(store, declared, now) : null;
     const override = store.getManualOverride(status.lane_id);
@@ -902,10 +904,6 @@ export function getLaneStatuses(
       max_usage: getMaxUsageStatus(store, status.lane_id, now),
     };
   });
-  let policy = runnerPolicies.get(store);
-  if (!policy) { policy = new RunnerPolicy(); runnerPolicies.set(store, policy); }
-  const decisions = policy.decide(rows, registry.policies, now);
-  return rows.map((row) => ({ ...row, desired: decisions.get(row.lane_id)! }));
 }
 
 /**
@@ -2427,6 +2425,7 @@ const isMainModule =
 
 if (isMainModule) {
   const store = new StateStore(resolveDefaultDbPath());
+  RunnerPolicy.resetHealthWindow(store);
   const registry = buildLaneRegistry(process.env, store);
   const port = Number(process.env.PORT ?? 4870);
   createHttpServer(registry, store, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, true).listen(port, () => {
