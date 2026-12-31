@@ -26,6 +26,7 @@ import {
   LANES_LIST_TOOL_NAME,
   LANES_OVERRIDE_TOOL_NAME,
   LANES_SET_RESET_AT_TOOL_NAME,
+  LANES_SET_TIER_TOOL_NAME,
   LANES_MODELS_LIST_TOOL_NAME,
   LANES_MODELS_SET_ENABLED_TOOL_NAME,
   LANES_ADD_TOOL_NAME,
@@ -68,9 +69,9 @@ function tmpEnvPath(): string {
   return path.join(os.tmpdir(), `heimdall-mcp-server-test-${Date.now()}-${Math.random().toString(36).slice(2)}.env`);
 }
 
-test("listLaneToolsDescriptor exposes 20 tools: list, override, setResetAt, add, lanes.models.list/setEnabled, routingStrategy.get/set, models.list/refresh/setEnabled, route_selection, route.reportOutcome (hdl-rof-02), route.modelSwaps (heimdall#142), lanes.maxUsage.get/set (PANT-1325), status (PANT-1326), modelRoles.list/get + bakeoff.status (PANT-1567)", () => {
+test("listLaneToolsDescriptor exposes 21 tools: setTier, list, override, setResetAt, add, lanes.models.list/setEnabled, routingStrategy.get/set, models.list/refresh/setEnabled, route_selection, route.reportOutcome (hdl-rof-02), route.modelSwaps (heimdall#142), lanes.maxUsage.get/set (PANT-1325), status (PANT-1326), modelRoles.list/get + bakeoff.status (PANT-1567)", () => {
   const tools = listLaneToolsDescriptor();
-  assert.equal(tools.length, 20);
+  assert.equal(tools.length, 21);
   const names = tools.map((t) => t.name);
   assert.deepEqual(
     names.sort(),
@@ -79,6 +80,7 @@ test("listLaneToolsDescriptor exposes 20 tools: list, override, setResetAt, add,
       LANES_LIST_TOOL_NAME,
       LANES_OVERRIDE_TOOL_NAME,
       LANES_SET_RESET_AT_TOOL_NAME,
+      LANES_SET_TIER_TOOL_NAME,
       LANES_MODELS_LIST_TOOL_NAME,
       LANES_MODELS_SET_ENABLED_TOOL_NAME,
       ROUTING_STRATEGY_GET_TOOL_NAME,

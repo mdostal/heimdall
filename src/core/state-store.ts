@@ -11,6 +11,7 @@ import { mkdirSync } from "node:fs";
 import { homedir as osHomedir } from "node:os";
 import { dirname, join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
+import type { Tier } from "./routing/class-policy.js";
 import type { LaneCostTier, LaneDeclaration } from "./lane-registry.js";
 import { LaneEvents, type LaneStatusChangeCause } from "./lane-events.js";
 import { effectiveLimit, type LaneLimit, type LimitObservation, type LimitSource } from "./limits.js";
@@ -397,6 +398,11 @@ export class StateStore {
       );
     } catch {
       // Column already exists — same reasoning as manual_override above.
+    }
+    try {
+      this.db.exec(`ALTER TABLE lanes ADD COLUMN manual_tier TEXT CHECK (manual_tier IN ('premium','standard','economy') OR manual_tier IS NULL)`);
+    } catch (error) {
+      if (!(error instanceof Error) || !error.message.includes("duplicate column")) throw error;
     }
     this.scheduleOverrideExpiry();
   }
@@ -917,6 +923,18 @@ export class StateStore {
       .prepare(`SELECT manual_cost_tier FROM lanes WHERE lane_id = ?`)
       .get(laneId) as unknown as { manual_cost_tier: LaneCostTier | null } | undefined;
     return row?.manual_cost_tier ?? null;
+  }
+
+  setManualTier(laneId: string, value: Tier | null): void {
+    this.db.prepare(`INSERT INTO lanes (lane_id, provider, credential_ref) VALUES (?, '', '')
+      ON CONFLICT(lane_id) DO NOTHING`).run(laneId);
+    this.db.prepare(`UPDATE lanes SET manual_tier = ? WHERE lane_id = ?`).run(value, laneId);
+  }
+
+  getManualTier(laneId: string): Tier | null {
+    const row = this.db.prepare(`SELECT manual_tier FROM lanes WHERE lane_id = ?`)
+      .get(laneId) as { manual_tier: Tier | null } | undefined;
+    return row?.manual_tier ?? null;
   }
 
   /**

@@ -70,6 +70,7 @@ OpenAI-format chat answered on a healthy lane, for apps on this computer. Full g
 | `POST` | `/lanes/:id/override` | Set or clear a manual health override. |
 | `POST` | `/lanes/:id/reset-at` | Set or clear the scheduled reset time. |
 | `POST` | `/lanes/:id/headroom` | Update the lane's headroom scoring input. |
+| `POST` | `/lanes/:id/tier` | Set capability tier (`premium`, `standard`, `economy`); `null` clears. See [precedence and CLI/MCP](lane-management.md#lane-capability-tier). |
 | `POST` | `/lanes/:id/cost-tier` | Update the lane's cost tier scoring input. |
 | `PATCH` | `/lanes/:id` | Passive status push from an external observer: `{ "status": "...", "error"?: "<provider error text>" }`. See [Limits](#limits-heimdall142). |
 | `GET` | `/lanes/:id/models` | The lane's models with `enabled` / `available`. 200 `{ lane_id, models }`, 404 `unknown_lane`. See [Lane models](#lane-models-heimdall142). |
