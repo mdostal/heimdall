@@ -91,6 +91,13 @@ test("the text for a lane's model says when another model is used", () => {
   assert.match(lane.find((setting) => setting.place[0].endsWith("_MODEL"))?.about ?? "", /tracking is `best`.*newest/s);
 });
 
+test("the texts warn before a change that sends a key elsewhere or is undone", () => {
+  const { service, lane } = load();
+  assert.match(lane.find((setting) => setting.place[0].endsWith("_PROVIDER"))?.about ?? "", /sends the lane's key.*credential\s+reference first/s);
+  assert.match(service[0].about ?? "", /core-runners/);
+  assert.doesNotMatch(service[0].about ?? "", /core-api/);
+});
+
 test("the recheck interval is read in milliseconds", () => {
   assert.equal(resolveBillingErrorBackoffMs({ HEIMDALL_BILLING_RECHECK_INTERVAL_MS: "3600000" }), 3_600_000);
   assert.equal(load().service[1].type, "number");

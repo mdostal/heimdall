@@ -16,12 +16,13 @@ settings:
     choices: [best, configured]
     about: >-
       With `best`, a Claude, Codex or Gemini lane uses the newest model of its family that the account can use.
-      With `configured`, it uses the model set for the lane. Pantheon's core-api reads this too, so recreate both.
+      With `configured`, the default, it uses the model set for the lane. In Pantheon the default is `best`, and
+      core-runners reads this too. It also redeploys Heimdall with its own value, so recreate both.
   - key: heimdall.billing_recheck_ms
     file: env
     place: [HEIMDALL_BILLING_RECHECK_INTERVAL_MS]
     type: number
-    about: How long Heimdall waits before it tries a lane without credit again, in milliseconds. A day is 86400000.
+    about: How long Heimdall waits before it tries a lane without credit again, in milliseconds. The default is 86400000, a day.
 
 groups:
   - id: lane
@@ -40,18 +41,22 @@ groups:
         place: ["HEIMDALL_LANE_{n}_PROVIDER"]
         type: choice
         choices: [claude, codex, gemini, grok, kimi, ollama, openrouter, subq]
-        about: Whose service the lane uses. The model and the credential have to be from the same provider.
+        about: >-
+          Whose service the lane uses. Heimdall sends the lane's key to this provider. So change the lane's credential
+          reference first, and recreate Heimdall only when the provider, the credential and the model belong together.
       - key: heimdall.lane.{n}.model
         place: ["HEIMDALL_LANE_{n}_MODEL"]
         type: text
         pattern: model-id
         about: >-
           The model this lane is set to. While model tracking is `best`, a Claude, Codex or Gemini lane uses the newest
-          model of the same family instead. Routing can also pick another model that the lane serves.
+          model of the same family instead. Heimdall can also use another model if its catalog doesn't have this one or
+          has it switched off, and routing can pick another one that the lane serves.
       - key: heimdall.lane.{n}.models
         place: ["HEIMDALL_LANE_{n}_MODELS"]
         type: list
         pattern: model-id
         about: >-
-          The models this lane can serve, with commas. Planning, build and review work goes only to lanes that list the
-          model the routing policy asks for. In Pantheon, only lanes 2, 4, 6, 7 and 8 can have this list.
+          The models this lane can serve, with commas. Without a list, those are the lane's own model and the ones in
+          Heimdall's catalog for the provider. A routing policy can send work only to lanes that serve a certain model.
+          In Pantheon, only lanes 2, 4, 6, 7 and 8 can have a list, and 2, 4, 6 and 7 have a default one.

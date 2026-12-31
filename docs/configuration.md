@@ -93,7 +93,7 @@ OLLAMA_DUMMY=local
 | `HEIMDALL_ALERT_EVAL_INTERVAL_MS` | `30000` | How often alerts are re-evaluated besides on every limit change (catches resets passing). Values under 1000 fall back to the default. |
 | `HEIMDALL_ALERT_WEBHOOK_URL` | _(unset)_ | When set, each new operator alert is POSTed here as JSON. Treated as a secret: never logged or printed. |
 | `HEIMDALL_READINESS_STALENESS_MS` | `900000` (15 min) | `GET /readyz` reports `degraded` if no lane has been observed within this window. |
-| `HEIMDALL_MODEL_TRACKING` | `configured` | With `best`, a Claude, Codex or Gemini lane uses the newest model of its own family that the account can use, instead of `HEIMDALL_LANE_<N>_MODEL`. Any other value means `configured`. |
+| `HEIMDALL_MODEL_TRACKING` | `configured` | With `best`, a Claude, Codex or Gemini lane uses the newest model of its own family that the account can use, instead of `HEIMDALL_LANE_<N>_MODEL`. Any other value means `configured`. Pantheon's Compose file sets `best`, and its core-runners reads this too. |
 | `HEIMDALL_BILLING_RECHECK_INTERVAL_MS` | `86400000` (24 h) | How long to wait before a lane that ran out of credit is tried again. A value that isn't above 0 falls back to the default. |
 | `HEIMDALL_FLEET_FILE` | _(unset)_ | YAML or JSON file declaring the worker fleet: machines (with an optional spin policy) and workers (runtime on a machine, bound to a lane). No secrets. See [Worker Fleet](fleet.md). |
 | `HEIMDALL_FLEET_JSON` | _(unset)_ | The same structure as JSON in one variable; its entries replace the file's entries with the same id. |
