@@ -102,6 +102,64 @@ test("route-command: --json prints only the chosen lane on stdout and the full r
   });
 });
 
+// heimdall#136: route contract v2 flags. codex-a has no tier configured, so
+// it is a standard lane under the shipped policy.
+test("route-command: --priority, --queued-since, --attempt and --candidate-lanes reach the route and its verdict", () => {
+  withUpLane((registry, store) => {
+    const queuedSince = new Date(Date.now() - 60_000).toISOString();
+    const { err } = capture(() =>
+      runRouteCommand(
+        ["--task-type=build", "--task-id=v2-1", "--work-class=docs", "--priority", "p2", `--queued-since=${queuedSince}`, "--attempt=3", "--candidate-lanes=codex-a, other", "--json"],
+        registry,
+        store,
+      ),
+    );
+    const result = JSON.parse(err.join("\n"));
+    assert.equal(result.verdict, "route");
+    assert.equal(result.chosen_lane, "codex-a");
+    assert.deepEqual(result.class_policy.candidate_lanes, ["codex-a", "other"]);
+    assert.equal(result.class_policy.free_form, true);
+  });
+});
+
+test("route-command: a premium-floor class with no premium lane prints a queue with retry_after", () => {
+  withUpLane((registry, store) => {
+    const { out, exitCode } = capture(() => runRouteCommand(["--task-type=build", "--task-id=v2-2", "--work-class=incident", "--priority=p0"], registry, store));
+    assert.equal(exitCode, undefined);
+    assert.equal(out[0], "Chosen Lane: None");
+    assert.match(out.join("\n"), /Verdict: queue until \d{4}-\d{2}-\d{2}T/);
+  });
+});
+
+test("route-command: --tier-pin above every candidate's tier queues; candidate lanes outside the floor give no_route", () => {
+  withUpLane((registry, store) => {
+    const pinned = capture(() => runRouteCommand(["--task-type=build", "--task-id=v2-3", "--work-class=docs", "--tier-pin", "premium", "--json"], registry, store));
+    const result = JSON.parse(pinned.err.join("\n"));
+    assert.equal(result.verdict, "queue");
+    assert.equal(result.chosen_lane, null);
+    assert.equal(result.class_policy.tier_floor, "premium");
+
+    const narrowed = capture(() => runRouteCommand(["--task-type=build", "--task-id=v2-4", "--work-class=build", "--candidate-lanes=codex-a"], registry, store));
+    assert.match(narrowed.out.join("\n"), /Verdict: no_route \(no lane in scope serves the premium floor\)/);
+  });
+});
+
+for (const [flag, message] of [
+  ["--priority=p9", /^Invalid priority: p9/],
+  ["--queued-since=yesterday", /^Invalid queued-since: yesterday/],
+  ["--attempt=0", /^Invalid attempt: 0/],
+  ["--tier-pin=gold", /^Invalid tier-pin: gold/],
+  ["--candidate-lanes=,", /^Invalid candidate-lanes: ,/],
+] as const) {
+  test(`route-command: ${flag} is rejected with exit 1`, () => {
+    withUpLane((registry, store) => {
+      const { err, exitCode } = capture(() => runRouteCommand(["--task-type=build", "--task-id=bad", flag], registry, store));
+      assert.equal(exitCode, 1);
+      assert.match(err.join("\n"), message);
+    });
+  });
+}
+
 test("route-command: route-outcome without --decision-id prints usage and exits 1", () => {
   const { err, exitCode } = capture(() => runRouteOutcomeCommand(["--outcome=success"]));
   assert.equal(exitCode, 1);

@@ -132,6 +132,66 @@ test("hdl-rr-03: callRouteSelectionTool returns a scored RouteResult for a valid
   store.close();
 });
 
+// heimdall#136: route contract v2 over MCP. The lane has no tier configured,
+// so it is a standard lane under the shipped policy.
+function upLane(store: StateStore): void {
+  store.recordStatus({ lane_id: "claude@demo-lane", status: "up", reset_at: null, reason: null, signal_source: "active_probe", observed_at: new Date().toISOString() });
+}
+
+test("heimdall#136: route_selection's schema carries the contract v2 fields", () => {
+  const tool = listLaneToolsDescriptor().find((t) => t.name === ROUTE_SELECTION_TOOL_NAME)!;
+  const properties = tool.inputSchema.properties as Record<string, { type: string; enum?: string[] }>;
+  for (const key of ["work_class", "priority", "queued_since", "attempt", "tier_pin", "candidate_lanes"]) assert.ok(properties[key], key);
+  assert.deepEqual(properties.priority.enum, ["p0", "p1", "p2", "p3"]);
+  assert.deepEqual(properties.tier_pin.enum, ["premium", "standard", "economy"]);
+  assert.equal(properties.candidate_lanes.type, "array");
+});
+
+test("heimdall#136: callRouteSelectionTool applies priority, queued_since, attempt, tier_pin and candidate_lanes", () => {
+  const registry = registryWithOneConfiguredLane();
+  const store = new StateStore(":memory:");
+  upLane(store);
+  const docs = JSON.parse(
+    callRouteSelectionTool(registry, store, {
+      task_id: "v2-docs", task_type: "build", work_class: "docs", priority: "p2", queued_since: new Date().toISOString(), attempt: 2, candidate_lanes: ["claude@demo-lane"],
+    }).content[0].text,
+  );
+  assert.equal(docs.verdict, "route");
+  assert.equal(docs.chosen_lane, "claude@demo-lane");
+  assert.deepEqual(docs.class_policy.candidate_lanes, ["claude@demo-lane"]);
+
+  const p0 = JSON.parse(callRouteSelectionTool(registry, store, { task_id: "v2-p0", task_type: "build", work_class: "docs", priority: "p0" }).content[0].text);
+  assert.equal(p0.verdict, "queue", "p0 needs premium; the only lane is standard");
+  assert.equal(p0.chosen_lane, null);
+  assert.ok(p0.retry_after);
+
+  const pinned = JSON.parse(callRouteSelectionTool(registry, store, { task_id: "v2-pin", task_type: "build", work_class: "docs", tier_pin: "premium" }).content[0].text);
+  assert.equal(pinned.verdict, "queue");
+
+  const outside = JSON.parse(callRouteSelectionTool(registry, store, { task_id: "v2-cl", task_type: "build", work_class: "docs", candidate_lanes: ["other"] }).content[0].text);
+  assert.equal(outside.chosen_lane, null, "a lane outside candidate_lanes is never chosen");
+  assert.equal(outside.verdict, "no_route");
+  store.close();
+});
+
+test("heimdall#136: callRouteSelectionTool rejects invalid contract v2 fields with structured errors", () => {
+  const registry = registryWithOneConfiguredLane();
+  const store = new StateStore(":memory:");
+  const cases: Array<[Record<string, unknown>, string]> = [
+    [{ priority: "urgent" }, "invalid_priority"],
+    [{ queued_since: "soon" }, "invalid_queued_since"],
+    [{ attempt: 0 }, "invalid_attempt"],
+    [{ tier_pin: "gold" }, "invalid_tier_pin"],
+    [{ candidate_lanes: [] }, "invalid_candidate_lanes"],
+  ];
+  for (const [fields, error] of cases) {
+    const payload = JSON.parse(callRouteSelectionTool(registry, store, { task_id: "bad", task_type: "build", ...fields }).content[0].text);
+    assert.equal(payload.ok, false);
+    assert.equal(payload.error, error);
+  }
+  store.close();
+});
+
 test("hdl-rr-03: callRouteSelectionTool returns structured invalid_request for a missing task_id, never throws", () => {
   const registry = registryWithOneConfiguredLane();
   const store = new StateStore(":memory:");
