@@ -13,7 +13,10 @@
 //              priority rule allows a step down that stays at or above the floor;
 //   queue      nothing usable at or above the floor (or the rule says wait).
 //              Carries retry_after;
-//   no_route   no lane in scope serves the floor at all, so waiting can't help.
+//   no_route   the request's own candidate_lanes leave no lane that serves the
+//              floor, so waiting can't help. Without candidate_lanes a class
+//              whose floor no registered lane meets still queues (founder
+//              rule: queue, never undercut); alert_after is what surfaces it.
 //
 // The founder rule of 2026-11-08 (heimdall#132/#136): a work class has a hard
 // capability floor. Nothing is served below it; Heimdall queues instead.
@@ -43,6 +46,8 @@ export interface ClassRoutingInput<L> {
   candidates: readonly TieredLane<L>[];
   /** Every lane this request could ever be served by (registered, in candidate_lanes when sent, not excluded or turned off), routable or not. */
   inScope: readonly TieredLane<L>[];
+  /** True when the request sent candidate_lanes: only then can a floor nothing in scope meets be a no_route. */
+  scopeFromRequest?: boolean;
   /** The earliest observed time a lane in scope that isn't a candidate could become usable; null when none was reported. */
   observedResetAt: (laneId: string) => string | null;
   /** The level gate's earliest reset, when level routing queued too. */
@@ -90,9 +95,10 @@ export function raiseFloor(rule: ResolvedClassPolicy, levelFloor: Tier | null): 
 
 const atOrAbove = (tier: Tier, min: Tier): boolean => compareTiers(tier, min) >= 0;
 
+/** Whole hours when exact, else whole minutes (rounded down), else seconds. */
 function formatMs(ms: number): string {
-  if (ms % 3_600_000 === 0) return `${ms / 3_600_000}h`;
-  if (ms % 60_000 === 0) return `${ms / 60_000}m`;
+  if (ms >= 3_600_000 && ms % 3_600_000 === 0) return `${ms / 3_600_000}h`;
+  if (ms >= 60_000) return `${Math.floor(ms / 60_000)}m`;
   return `${Math.round(ms / 1000)}s`;
 }
 
@@ -111,7 +117,7 @@ export function applyClassRouting<L>(input: ClassRoutingInput<L>): ClassRoutingO
 
   /** A queue with the earliest observed reset of a lane at or above `tier`, or the downgrade deadline, or the poll interval. */
   const queue = (tier: Tier, deadline: number | null = null): ClassRoutingOutcome<L> => {
-    if (!input.inScope.some((entry) => atOrAbove(entry.tier, rule.tier_floor))) {
+    if (input.scopeFromRequest && !input.inScope.some((entry) => atOrAbove(entry.tier, rule.tier_floor))) {
       return { verdict: "no_route", candidates: [], tier_target: null, downgrade_reason: null, retry_after: null, retry_after_source: null };
     }
     let best: number | null = null;

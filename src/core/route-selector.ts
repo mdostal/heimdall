@@ -1259,6 +1259,7 @@ function applyRequestClassPolicy(
     rule,
     candidates,
     inScope,
+    scopeFromRequest: allowedIds !== null,
     observedResetAt,
     levelResetsAt: routing.queueResetsAt,
     observedUsedPercent,
