@@ -67,6 +67,8 @@ test("PANT-2956: an existing ledger migrates in place; old rows and outcomes sur
     }
     // The rebuild ran with foreign keys off: the outcome was not cascade-deleted.
     assert.equal(ledger.getDecision("old")?.outcome?.outcome, "success");
+    assert.equal(ledger.getDecision("old")?.outcome?.attributed, false);
+    assert.equal(ledger.getDecision("old")?.outcome?.dispatchedLane, null);
 
     // The widened CHECK accepts queue; an unknown result is still rejected.
     ledger.recordDecision(decision("queued", "2026-12-02T00:00:00.000Z", { result: "queue", chosenLane: null, policyHash: "abc" }));

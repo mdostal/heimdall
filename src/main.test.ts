@@ -793,7 +793,7 @@ test("heimdall#96: route outcomes feed lane status as a corroborated passive sig
 
     const first = await routeDecision(port, "task-1");
     assert.equal(first.chosen_lane, laneId);
-    const firstRes = await postJson(port, `/route/${first.decision_id}/outcome`, RATE_LIMIT_FAILURE);
+    const firstRes = await postJson(port, `/route/${first.decision_id}/outcome`, { ...RATE_LIMIT_FAILURE, dispatched_lane: laneId });
     assert.equal(firstRes.status, 200);
 
     // One failure outcome is not enough: the lane shows degraded, not down.
@@ -807,7 +807,7 @@ test("heimdall#96: route outcomes feed lane status as a corroborated passive sig
     service.store.setManualOverride(laneId, "enabled");
     const second = await routeDecision(port, "task-2");
     assert.equal(second.chosen_lane, laneId);
-    await postJson(port, `/route/${second.decision_id}/outcome`, RATE_LIMIT_FAILURE);
+    await postJson(port, `/route/${second.decision_id}/outcome`, { ...RATE_LIMIT_FAILURE, dispatched_lane: laneId });
 
     await waitFor(() => service.store.getCurrentStatus(laneId)?.status === "down", "corroborated down");
     const afterTwo = service.store.getCurrentStatus(laneId);
@@ -816,7 +816,7 @@ test("heimdall#96: route outcomes feed lane status as a corroborated passive sig
 
     // A success outcome is passive evidence of up.
     const third = await routeDecision(port, "task-3");
-    await postJson(port, `/route/${third.decision_id}/outcome`, { outcome: "success" });
+    await postJson(port, `/route/${third.decision_id}/outcome`, { outcome: "success", dispatched_lane: laneId });
     await waitFor(() => service.store.getCurrentStatus(laneId)?.status === "up", "passive up");
     assert.equal(service.store.getCurrentStatus(laneId)?.signal_source, "passive");
   } finally {

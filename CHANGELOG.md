@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+### Changed
+
+- **Outcome attribution (heimdall#139).** HTTP, MCP and CLI route outcomes now store `dispatched_lane`, `agent`, and `pass`. Passive lane health is updated only when `dispatched_lane` exactly matches the chosen lane. Missing or mismatched lanes still record the outcome with `attributed: false`; legacy callers must now send the lane to feed health. Existing ledger outcomes default to unattributed. See [Auriga#283](https://github.com/mdostal/auriga/issues/283).
+
 ### Added
 
 - **Vesta can show and change Heimdall's settings (PANT-4019).** The new `vesta-settings.yaml` describes the numbered lanes, `HEIMDALL_MODEL_TRACKING` and `HEIMDALL_BILLING_RECHECK_INTERVAL_MS` for Vesta. It holds no values and changes nothing in Heimdall. `docs/configuration.md` now also lists the last two settings.

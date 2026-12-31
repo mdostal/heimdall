@@ -276,6 +276,9 @@ export function listLaneToolsDescriptor() {
             description: "Outcome label. The bake-off counts pass/success/ok/merged/approved as a pass and fail/failure/error/rejected/reverted/timeout as a fail.",
           },
           actual_cost: { type: "number" as const },
+          dispatched_lane: { type: "string" as const, description: "Lane that ran the work; only an exact match to the chosen lane feeds passive health." },
+          agent: { type: "string" as const },
+          pass: { type: "string" as const, description: "Dispatch pass, e.g. build or review." },
           metadata: {
             type: "object" as const,
             description:
@@ -456,19 +459,22 @@ export function callMaxUsageSetTool(registry: LaneRegistry, store: StateStore, a
 }
 
 export function callRouteReportOutcomeTool(args: unknown) {
-  const input = (args ?? {}) as { decision_id?: unknown; outcome?: unknown; actual_cost?: unknown; metadata?: unknown };
+  const input = (args ?? {}) as { decision_id?: unknown; outcome?: unknown; actual_cost?: unknown; dispatched_lane?: unknown; agent?: unknown; pass?: unknown; metadata?: unknown };
   const decisionId = typeof input.decision_id === "string" ? input.decision_id : "";
   if (!decisionId) {
     return textResult({ ok: false, error: "invalid_request", required: ["decision_id"] });
   }
   const outcome = typeof input.outcome === "string" ? input.outcome : undefined;
   const actualCost = typeof input.actual_cost === "number" ? input.actual_cost : undefined;
+  const dispatchedLane = typeof input.dispatched_lane === "string" ? input.dispatched_lane : undefined;
+  const agent = typeof input.agent === "string" ? input.agent : undefined;
+  const pass = typeof input.pass === "string" ? input.pass : undefined;
   // PANT-1567: metadata was dropped here, so MCP callers could never report model/latency/agreement.
   const metadata =
     typeof input.metadata === "object" && input.metadata !== null && !Array.isArray(input.metadata)
       ? (input.metadata as Record<string, JsonValue>)
       : undefined;
-  return textResult(reportRouteOutcome({ decisionId, outcome, actualCost, metadata }));
+  return textResult(reportRouteOutcome({ decisionId, outcome, actualCost, metadata, dispatchedLane, agent, pass }));
 }
 
 /**

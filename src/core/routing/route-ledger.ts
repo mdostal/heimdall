@@ -111,6 +111,10 @@ export interface ReportRouteOutcomeInput {
   actualCost?: number | null;
   metadata?: Record<string, JsonValue> | null;
   reportedAt?: string;
+  dispatchedLane?: string | null;
+  agent?: string | null;
+  pass?: string | null;
+  attributed?: boolean;
 }
 
 export interface RouteDecisionEntry {
@@ -250,6 +254,10 @@ export interface ModelMixRow {
 }
 
 export interface RouteOutcomeEntry {
+  dispatchedLane: string | null;
+  agent: string | null;
+  pass: string | null;
+  attributed: boolean;
   outcome: string | null;
   actualCost: number | null;
   metadata: JsonObject;
@@ -302,6 +310,10 @@ interface DecisionRow {
   actual_cost: number | null;
   metadata: string | null;
   reported_at: string | null;
+  dispatched_lane: string | null;
+  agent: string | null;
+  pass: string | null;
+  attributed: number;
 }
 
 const REQUEST_SUMMARY_KEYS = new Map<string, string>([
@@ -345,6 +357,7 @@ const DECISION_SELECT = `SELECT
    d.heuristic,
    d.experiment_arm,
    d.recorded_at,
+   o.dispatched_lane, o.agent, o.pass, o.attributed,
    o.outcome,
    o.actual_cost,
    o.metadata,
@@ -367,6 +380,10 @@ function decisionEntryFromRow(row: DecisionRow): RouteDecisionEntry {
       row.reported_at === null
         ? null
         : {
+            dispatchedLane: row.dispatched_lane,
+            agent: row.agent,
+            pass: row.pass,
+            attributed: row.attributed === 1,
             outcome: row.outcome,
             actualCost: row.actual_cost,
             metadata: parseJson(row.metadata ?? "{}") as JsonObject,
@@ -407,6 +424,12 @@ export class RouteLedger {
     }
     for (const [column, type] of TIER_SUMMARY_COLUMNS) {
       if (!existing.has(column)) this.db.exec(`ALTER TABLE routing_decisions ADD COLUMN ${column} ${type}`);
+    }
+    const outcomeColumns = new Set(
+      (this.db.prepare(`PRAGMA table_info(routing_outcomes)`).all() as Array<{ name: string }>).map((column) => column.name),
+    );
+    for (const [column, type] of [["dispatched_lane", "TEXT"], ["agent", "TEXT"], ["pass", "TEXT"], ["attributed", "INTEGER NOT NULL DEFAULT 0"]]) {
+      if (!outcomeColumns.has(column)) this.db.exec(`ALTER TABLE routing_outcomes ADD COLUMN ${column} ${type}`);
     }
     this.migrateResultCheck();
   }
@@ -650,9 +673,13 @@ export class RouteLedger {
     this.db
       .prepare(
         `INSERT INTO routing_outcomes
-           (decision_id, outcome, actual_cost, metadata, reported_at)
-         VALUES (?, ?, ?, ?, ?)
+           (decision_id, outcome, actual_cost, metadata, reported_at, dispatched_lane, agent, pass, attributed)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
          ON CONFLICT(decision_id) DO UPDATE SET
+           dispatched_lane = excluded.dispatched_lane,
+           agent = excluded.agent,
+           pass = excluded.pass,
+           attributed = excluded.attributed,
            outcome = excluded.outcome,
            actual_cost = excluded.actual_cost,
            metadata = excluded.metadata,
@@ -664,6 +691,10 @@ export class RouteLedger {
         outcome.actualCost ?? null,
         stringifyJson(outcome.metadata ?? {}),
         reportedAt,
+        outcome.dispatchedLane ?? null,
+        outcome.agent ?? null,
+        outcome.pass ?? null,
+        outcome.attributed ? 1 : 0,
       );
 
     return true;

@@ -91,10 +91,25 @@ export function runRouteOutcomeCommand(args: string[]): void {
   let decisionId = "";
   let outcome: string | undefined;
   let actualCost: number | undefined;
+  let dispatchedLane: string | undefined;
+  let agent: string | undefined;
+  let pass: string | undefined;
 
   for (let i = 0; i < args.length; i++) {
     const arg = args[i];
-    if (arg.startsWith("--decision-id=")) {
+    if (arg.startsWith("--dispatched-lane=")) {
+      dispatchedLane = arg.slice("--dispatched-lane=".length);
+    } else if (arg === "--dispatched-lane") {
+      dispatchedLane = args[++i];
+    } else if (arg.startsWith("--agent=")) {
+      agent = arg.slice("--agent=".length);
+    } else if (arg === "--agent") {
+      agent = args[++i];
+    } else if (arg.startsWith("--pass=")) {
+      pass = arg.slice("--pass=".length);
+    } else if (arg === "--pass") {
+      pass = args[++i];
+    } else if (arg.startsWith("--decision-id=")) {
       decisionId = arg.split("=")[1];
     } else if (arg === "--decision-id") {
       decisionId = args[++i];
@@ -110,11 +125,11 @@ export function runRouteOutcomeCommand(args: string[]): void {
   }
 
   if (!decisionId) {
-    console.error("Usage: heimdall route-outcome --decision-id=<id> [--outcome=<value>] [--actual-cost=<cost>]");
+    console.error("Usage: heimdall route-outcome --decision-id=<id> [--outcome=<value>] [--actual-cost=<cost>] [--dispatched-lane=<lane>] [--agent=<agent>] [--pass=<pass>]");
     process.exit(1);
   }
 
-  const result = reportRouteOutcome({ decisionId, outcome, actualCost });
+  const result = reportRouteOutcome({ decisionId, outcome, actualCost, dispatchedLane, agent, pass });
   if (!result.ok) {
     console.error(`Failed to report outcome: ${result.error}`);
     process.exit(1);
