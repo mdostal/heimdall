@@ -1,0 +1,271 @@
+{
+  "measuresVersion": 1,
+  "snapshotId": "heimdall-page-isolated-local-390x844-20261231T015855Z",
+  "target": "heimdall-page",
+  "role": "isolated-local",
+  "viewport": "390x844",
+  "contrastThemes": [
+    "light",
+    "dark"
+  ],
+  "config": {
+    "weights": {
+      "controls": 3,
+      "controlsAboveFold": 1,
+      "words": 2,
+      "sections": 1,
+      "fields": 2,
+      "requiredFields": 1,
+      "depth": 1,
+      "modals": 1,
+      "linksOut": 0.5,
+      "contrastFailures": 2
+    },
+    "scales": {
+      "controls": 60,
+      "controlsAboveFold": 25,
+      "words": 600,
+      "sections": 8,
+      "fields": 6,
+      "requiredFields": 4,
+      "depth": 3,
+      "modals": 2,
+      "linksOut": 10,
+      "contrastFailures": 5
+    },
+    "thresholds": {
+      "screen": {
+        "score": 55,
+        "controls": 100,
+        "controlsAboveFold": 40,
+        "words": 1500,
+        "fields": 12,
+        "contrastFailures": 10
+      },
+      "flow": {
+        "steps": 10,
+        "clicks": 10,
+        "typingFields": 8,
+        "screens": 6,
+        "resultMs": 3000
+      }
+    },
+    "flows": [],
+    "laws": {
+      "primaryActionsTarget": 1,
+      "primaryMinRatio": 3,
+      "accentMinChroma": 0.06,
+      "accentMaxShare": 0.15,
+      "progressMinSteps": 3
+    }
+  },
+  "screens": [
+    {
+      "stateId": "62afd82f7b3058a4",
+      "route": "/heimdall/docs",
+      "title": "Heimdall · Route agent work to lanes that can take it",
+      "dialogs": [],
+      "controls": 33,
+      "controlsAboveFold": 12,
+      "controlsHidden": 6,
+      "words": 635,
+      "wordsEstimated": false,
+      "sections": 10,
+      "fields": 0,
+      "requiredFields": 0,
+      "optionalFields": 0,
+      "depth": 0,
+      "modals": 0,
+      "modalsOpen": 0,
+      "modalsReachable": 0,
+      "linksOut": 7,
+      "contrast": {
+        "light": 0,
+        "dark": 0
+      },
+      "contrastFailures": 0,
+      "score": 21.9,
+      "terms": [
+        {
+          "measure": "controls",
+          "value": 33,
+          "weight": 3,
+          "scale": 60,
+          "normalized": 0.3548387096774194,
+          "points": 7.341490545050056
+        },
+        {
+          "measure": "words",
+          "value": 635,
+          "weight": 2,
+          "scale": 600,
+          "normalized": 0.5141700404858299,
+          "points": 7.092000558425241
+        },
+        {
+          "measure": "sections",
+          "value": 10,
+          "weight": 1,
+          "scale": 8,
+          "normalized": 0.5555555555555556,
+          "points": 3.8314176245210727
+        },
+        {
+          "measure": "controlsAboveFold",
+          "value": 12,
+          "weight": 1,
+          "scale": 25,
+          "normalized": 0.32432432432432434,
+          "points": 2.2367194780987885
+        },
+        {
+          "measure": "linksOut",
+          "value": 7,
+          "weight": 0.5,
+          "scale": 10,
+          "normalized": 0.4117647058823529,
+          "points": 1.4198782961460445
+        },
+        {
+          "measure": "fields",
+          "value": 0,
+          "weight": 2,
+          "scale": 6,
+          "normalized": 0,
+          "points": 0
+        },
+        {
+          "measure": "requiredFields",
+          "value": 0,
+          "weight": 1,
+          "scale": 4,
+          "normalized": 0,
+          "points": 0
+        },
+        {
+          "measure": "depth",
+          "value": 0,
+          "weight": 1,
+          "scale": 3,
+          "normalized": 0,
+          "points": 0
+        },
+        {
+          "measure": "modals",
+          "value": 0,
+          "weight": 1,
+          "scale": 2,
+          "normalized": 0,
+          "points": 0
+        },
+        {
+          "measure": "contrastFailures",
+          "value": 0,
+          "weight": 2,
+          "scale": 5,
+          "normalized": 0,
+          "points": 0
+        }
+      ],
+      "heavy": false,
+      "heavyReasons": [],
+      "deadEnd": false,
+      "edgesNotRecorded": null,
+      "uiLaws": {
+        "primaryActions": {
+          "light": {
+            "count": 2,
+            "actions": [
+              {
+                "name": "Copy",
+                "fill": "#16223c",
+                "surround": "#f4f7fc",
+                "ratio": 14.72,
+                "apca": 97.7
+              },
+              {
+                "name": "Install Heimdall",
+                "fill": "#2452cc",
+                "surround": "#f4f7fc",
+                "ratio": 6.2,
+                "apca": 77.3
+              }
+            ],
+            "standout": {
+              "ratio": 14.72,
+              "nextRatio": 6.2
+            }
+          },
+          "dark": {
+            "count": 0,
+            "actions": [],
+            "standout": null
+          }
+        },
+        "colourShare": {
+          "light": {
+            "top": [
+              {
+                "hex": "#f5f8fc",
+                "share": 0.7413,
+                "chroma": 0.006
+              },
+              {
+                "hex": "#0f1a31",
+                "share": 0.1443,
+                "chroma": 0.048
+              },
+              {
+                "hex": "#2452cc",
+                "share": 0.0307,
+                "chroma": 0.196
+              }
+            ],
+            "dominant": 0.7413,
+            "secondary": 0.1443,
+            "accent": 0.0359,
+            "accentColours": [
+              "#2452cc",
+              "#aaf2e2"
+            ]
+          },
+          "dark": {
+            "top": [
+              {
+                "hex": "#0a1122",
+                "share": 0.8133,
+                "chroma": 0.037
+              },
+              {
+                "hex": "#16223c",
+                "share": 0.0512,
+                "chroma": 0.052
+              },
+              {
+                "hex": "#e9eef8",
+                "share": 0.0247,
+                "chroma": 0.014
+              }
+            ],
+            "dominant": 0.8133,
+            "secondary": 0.0512,
+            "accent": 0.0639,
+            "accentColours": [
+              "#2452cc",
+              "#2a395b",
+              "#7d9afe",
+              "#42567f",
+              "#29736a"
+            ]
+          }
+        },
+        "flags": [
+          "primary-actions light 2 > 1"
+        ]
+      }
+    }
+  ],
+  "flows": [],
+  "deadEnds": [],
+  "edgesNotRecorded": []
+}

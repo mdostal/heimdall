@@ -1,0 +1,71 @@
+{
+  "schema": 1,
+  "kind": "ariadne-quality-findings",
+  "rules_version": "1.1.0",
+  "run": "heimdall-app-isolated-local-1280x900-20261231T015838Z",
+  "target": "heimdall-app",
+  "member": {
+    "name": "1280x900",
+    "width": 1280,
+    "height": 900
+  },
+  "signed_in": false,
+  "facts": "stored+live",
+  "findings": [
+    {
+      "id": "q-e5bac7a06f3f",
+      "state": "d9a578b129500ac4",
+      "path": "/dashboard",
+      "check": "contrast-review",
+      "class": "judge-confirms",
+      "severity": "minor",
+      "boxes": [
+        {
+          "x": 45,
+          "y": 349,
+          "width": 1190,
+          "height": 69
+        },
+        {
+          "x": 65,
+          "y": 375,
+          "width": 153,
+          "height": 17
+        },
+        {
+          "x": 310,
+          "y": 375,
+          "width": 57,
+          "height": 17
+        },
+        {
+          "x": 496,
+          "y": 377,
+          "width": 31,
+          "height": 15
+        },
+        {
+          "x": 812,
+          "y": 375,
+          "width": 31,
+          "height": 17
+        }
+      ],
+      "tiles": [
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "controls": [],
+      "evidence": "axe could not settle the contrast of 5 text elements (text over an image, a gradient or another element)"
+    }
+  ],
+  "undecided": {
+    "dead-end": {
+      "coverage": 1
+    }
+  },
+  "excluded": []
+}

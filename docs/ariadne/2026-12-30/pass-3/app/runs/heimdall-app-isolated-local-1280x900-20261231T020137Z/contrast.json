@@ -1,0 +1,492 @@
+{
+  "contrastVersion": 2,
+  "snapshotId": "heimdall-app-isolated-local-1280x900-20261231T020137Z",
+  "themes": [
+    "light",
+    "dark"
+  ],
+  "rules": [
+    "color-contrast"
+  ],
+  "startedAt": "2026-12-31T02:01:40.912Z",
+  "finishedAt": "2026-12-31T02:01:44.860Z",
+  "skipped": {
+    "no-entry-url": 0,
+    "off-origin": 0,
+    "excluded-route": 0,
+    "robots": 0,
+    "blocked": 0
+  },
+  "blockedRequests": 0,
+  "states": {
+    "d9a578b129500ac4": {
+      "light": {
+        "status": "ok",
+        "skip": null,
+        "match": "exact",
+        "failures": 0,
+        "needsReview": 5,
+        "nodes": [],
+        "error": null,
+        "checkedAt": "2026-12-31T02:01:40.913Z",
+        "uiLaws": {
+          "viewport": {
+            "width": 1280,
+            "height": 900
+          },
+          "colours": [
+            {
+              "hex": "#fafcfe",
+              "share": 0.9455,
+              "chroma": 0.003
+            },
+            {
+              "hex": "#d5deeb",
+              "share": 0.0206,
+              "chroma": 0.02
+            },
+            {
+              "hex": "#485876",
+              "share": 0.0113,
+              "chroma": 0.053
+            },
+            {
+              "hex": "#7a859a",
+              "share": 0.0063,
+              "chroma": 0.034
+            },
+            {
+              "hex": "#b8c5da",
+              "share": 0.0057,
+              "chroma": 0.033
+            }
+          ],
+          "actions": [
+            {
+              "name": "Heimdall",
+              "tag": "a",
+              "box": {
+                "x": 44,
+                "y": 14,
+                "width": 103,
+                "height": 28
+              },
+              "fill": "#f4f7fc",
+              "fillShare": 0.66,
+              "surround": "#f4f7fc",
+              "ratio": 1,
+              "apca": 0
+            },
+            {
+              "name": "Lanes",
+              "tag": "a",
+              "box": {
+                "x": 171,
+                "y": 12,
+                "width": 63,
+                "height": 33
+              },
+              "fill": "#e3eafc",
+              "fillShare": 0.79,
+              "surround": "#f4f7fc",
+              "ratio": 1.12,
+              "apca": 0
+            },
+            {
+              "name": "Fleet",
+              "tag": "a",
+              "box": {
+                "x": 238,
+                "y": 12,
+                "width": 57,
+                "height": 33
+              },
+              "fill": "#f4f7fc",
+              "fillShare": 0.85,
+              "surround": "#f4f7fc",
+              "ratio": 1,
+              "apca": 0
+            },
+            {
+              "name": "Models",
+              "tag": "a",
+              "box": {
+                "x": 299,
+                "y": 12,
+                "width": 72,
+                "height": 33
+              },
+              "fill": "#f4f7fc",
+              "fillShare": 0.83,
+              "surround": "#f4f7fc",
+              "ratio": 1,
+              "apca": 0
+            },
+            {
+              "name": "Routing",
+              "tag": "a",
+              "box": {
+                "x": 375,
+                "y": 12,
+                "width": 75,
+                "height": 33
+              },
+              "fill": "#f4f7fc",
+              "fillShare": 0.83,
+              "surround": "#f4f7fc",
+              "ratio": 1,
+              "apca": 0
+            },
+            {
+              "name": "Settings",
+              "tag": "a",
+              "box": {
+                "x": 454,
+                "y": 12,
+                "width": 79,
+                "height": 33
+              },
+              "fill": "#f4f7fc",
+              "fillShare": 0.82,
+              "surround": "#f4f7fc",
+              "ratio": 1,
+              "apca": 0
+            },
+            {
+              "name": "Docs",
+              "tag": "a",
+              "box": {
+                "x": 1202,
+                "y": 16,
+                "width": 34,
+                "height": 24
+              },
+              "fill": "#f4f7fc",
+              "fillShare": 0.67,
+              "surround": "#f4f7fc",
+              "ratio": 1,
+              "apca": 0
+            },
+            {
+              "name": "Add lane",
+              "tag": "button",
+              "box": {
+                "x": 1155,
+                "y": 124,
+                "width": 81,
+                "height": 32
+              },
+              "fill": "#2452cc",
+              "fillShare": 0.84,
+              "surround": "#f4f7fc",
+              "ratio": 6.2,
+              "apca": 77.3
+            },
+            {
+              "name": "docs",
+              "tag": "a",
+              "box": {
+                "x": 812,
+                "y": 375,
+                "width": 31,
+                "height": 17
+              },
+              "fill": "#feffff",
+              "fillShare": 0.54,
+              "surround": "#ffffff",
+              "ratio": 1,
+              "apca": 0
+            },
+            {
+              "name": "read the script first",
+              "tag": "a",
+              "box": {
+                "x": 597,
+                "y": 645,
+                "width": 116,
+                "height": 16
+              },
+              "fill": "#fefeff",
+              "fillShare": 0.58,
+              "surround": "#ffffff",
+              "ratio": 1.01,
+              "apca": 0
+            },
+            {
+              "name": "Read the docs",
+              "tag": "a",
+              "box": {
+                "x": 1054,
+                "y": 833,
+                "width": 94,
+                "height": 24
+              },
+              "fill": "#ffffff",
+              "fillShare": 0.7,
+              "surround": "#ffffff",
+              "ratio": 1,
+              "apca": 0
+            },
+            {
+              "name": "Hide",
+              "tag": "button",
+              "box": {
+                "x": 1156,
+                "y": 829,
+                "width": 55,
+                "height": 32
+              },
+              "fill": "#eaf0fa",
+              "fillShare": 0.85,
+              "surround": "#ffffff",
+              "ratio": 1.14,
+              "apca": 0
+            }
+          ],
+          "actionsSeen": 12
+        },
+        "uiLawsError": null
+      },
+      "dark": {
+        "status": "ok",
+        "skip": null,
+        "match": "exact",
+        "failures": 0,
+        "needsReview": 5,
+        "nodes": [],
+        "error": null,
+        "checkedAt": "2026-12-31T02:01:42.803Z",
+        "uiLaws": {
+          "viewport": {
+            "width": 1280,
+            "height": 900
+          },
+          "colours": [
+            {
+              "hex": "#101a30",
+              "share": 0.948,
+              "chroma": 0.046
+            },
+            {
+              "hex": "#23304d",
+              "share": 0.0141,
+              "chroma": 0.055
+            },
+            {
+              "hex": "#a3b1c9",
+              "share": 0.0121,
+              "chroma": 0.038
+            },
+            {
+              "hex": "#34456a",
+              "share": 0.0066,
+              "chroma": 0.067
+            },
+            {
+              "hex": "#77849a",
+              "share": 0.0062,
+              "chroma": 0.037
+            }
+          ],
+          "actions": [
+            {
+              "name": "Heimdall",
+              "tag": "a",
+              "box": {
+                "x": 44,
+                "y": 14,
+                "width": 103,
+                "height": 28
+              },
+              "fill": "#0a1122",
+              "fillShare": 0.66,
+              "surround": "#0a1122",
+              "ratio": 1,
+              "apca": 0
+            },
+            {
+              "name": "Lanes",
+              "tag": "a",
+              "box": {
+                "x": 171,
+                "y": 12,
+                "width": 63,
+                "height": 33
+              },
+              "fill": "#172345",
+              "fillShare": 0.8,
+              "surround": "#0a1122",
+              "ratio": 1.22,
+              "apca": 0
+            },
+            {
+              "name": "Fleet",
+              "tag": "a",
+              "box": {
+                "x": 238,
+                "y": 12,
+                "width": 57,
+                "height": 33
+              },
+              "fill": "#0a1122",
+              "fillShare": 0.85,
+              "surround": "#0a1122",
+              "ratio": 1,
+              "apca": 0
+            },
+            {
+              "name": "Models",
+              "tag": "a",
+              "box": {
+                "x": 299,
+                "y": 12,
+                "width": 72,
+                "height": 33
+              },
+              "fill": "#0a1122",
+              "fillShare": 0.83,
+              "surround": "#0a1122",
+              "ratio": 1,
+              "apca": 0
+            },
+            {
+              "name": "Routing",
+              "tag": "a",
+              "box": {
+                "x": 375,
+                "y": 12,
+                "width": 75,
+                "height": 33
+              },
+              "fill": "#0a1122",
+              "fillShare": 0.83,
+              "surround": "#0a1122",
+              "ratio": 1,
+              "apca": 0
+            },
+            {
+              "name": "Settings",
+              "tag": "a",
+              "box": {
+                "x": 454,
+                "y": 12,
+                "width": 79,
+                "height": 33
+              },
+              "fill": "#0a1122",
+              "fillShare": 0.82,
+              "surround": "#0a1122",
+              "ratio": 1,
+              "apca": 0
+            },
+            {
+              "name": "Docs",
+              "tag": "a",
+              "box": {
+                "x": 1202,
+                "y": 16,
+                "width": 34,
+                "height": 24
+              },
+              "fill": "#0a1122",
+              "fillShare": 0.67,
+              "surround": "#0a1122",
+              "ratio": 1,
+              "apca": 0
+            },
+            {
+              "name": "Add lane",
+              "tag": "button",
+              "box": {
+                "x": 1155,
+                "y": 124,
+                "width": 81,
+                "height": 32
+              },
+              "fill": "#2452cc",
+              "fillShare": 0.84,
+              "surround": "#0a1122",
+              "ratio": 2.83,
+              "apca": -19.1
+            },
+            {
+              "name": "docs",
+              "tag": "a",
+              "box": {
+                "x": 812,
+                "y": 375,
+                "width": 31,
+                "height": 17
+              },
+              "fill": "#101a30",
+              "fillShare": 0.52,
+              "surround": "#101a30",
+              "ratio": 1,
+              "apca": 0
+            },
+            {
+              "name": "read the script first",
+              "tag": "a",
+              "box": {
+                "x": 597,
+                "y": 645,
+                "width": 116,
+                "height": 16
+              },
+              "fill": "#101a30",
+              "fillShare": 0.55,
+              "surround": "#101a30",
+              "ratio": 1,
+              "apca": 0
+            },
+            {
+              "name": "Read the docs",
+              "tag": "a",
+              "box": {
+                "x": 1054,
+                "y": 833,
+                "width": 94,
+                "height": 24
+              },
+              "fill": "#101a30",
+              "fillShare": 0.69,
+              "surround": "#101a30",
+              "ratio": 1,
+              "apca": 0
+            },
+            {
+              "name": "Hide",
+              "tag": "button",
+              "box": {
+                "x": 1156,
+                "y": 829,
+                "width": 55,
+                "height": 32
+              },
+              "fill": "#16223c",
+              "fillShare": 0.85,
+              "surround": "#101a30",
+              "ratio": 1.1,
+              "apca": 0
+            }
+          ],
+          "actionsSeen": 12
+        },
+        "uiLawsError": null
+      }
+    }
+  },
+  "coverage": {
+    "states": 1,
+    "themes": {
+      "light": {
+        "audited": 1,
+        "failures": 0
+      },
+      "dark": {
+        "audited": 1,
+        "failures": 0
+      }
+    }
+  }
+}

@@ -1,0 +1,607 @@
+{
+  "contrastVersion": 2,
+  "snapshotId": "heimdall-page-isolated-local-1280x900-20261231T015538Z",
+  "themes": [
+    "light",
+    "dark"
+  ],
+  "rules": [
+    "color-contrast"
+  ],
+  "startedAt": "2026-12-31T01:55:43.408Z",
+  "finishedAt": "2026-12-31T01:55:46.991Z",
+  "skipped": {
+    "no-entry-url": 0,
+    "off-origin": 0,
+    "excluded-route": 0,
+    "robots": 0,
+    "blocked": 0
+  },
+  "blockedRequests": 0,
+  "states": {
+    "2818c7d2eda1e72d": {
+      "light": {
+        "status": "ok",
+        "skip": null,
+        "match": "exact",
+        "failures": 0,
+        "needsReview": 17,
+        "nodes": [],
+        "error": null,
+        "checkedAt": "2026-12-31T01:55:43.409Z",
+        "uiLaws": {
+          "viewport": {
+            "width": 1280,
+            "height": 900
+          },
+          "colours": [
+            {
+              "hex": "#f8fafd",
+              "share": 0.8501,
+              "chroma": 0.005
+            },
+            {
+              "hex": "#0f1a31",
+              "share": 0.084,
+              "chroma": 0.048
+            },
+            {
+              "hex": "#d5ddea",
+              "share": 0.0151,
+              "chroma": 0.02
+            },
+            {
+              "hex": "#2452cc",
+              "share": 0.0142,
+              "chroma": 0.196
+            },
+            {
+              "hex": "#3d4c69",
+              "share": 0.009,
+              "chroma": 0.052
+            },
+            {
+              "hex": "#7a8498",
+              "share": 0.0061,
+              "chroma": 0.033
+            },
+            {
+              "hex": "#b9c5d9",
+              "share": 0.0058,
+              "chroma": 0.031
+            }
+          ],
+          "actions": [
+            {
+              "name": "Heimdall",
+              "tag": "a",
+              "box": {
+                "x": 104,
+                "y": 15,
+                "width": 115,
+                "height": 30
+              },
+              "fill": "#f4f7fc",
+              "fillShare": 0.68,
+              "surround": "#f4f7fc",
+              "ratio": 1,
+              "apca": 0
+            },
+            {
+              "name": "Features",
+              "tag": "a",
+              "box": {
+                "x": 713,
+                "y": 8,
+                "width": 85,
+                "height": 44
+              },
+              "fill": "#f4f7fc",
+              "fillShare": 0.87,
+              "surround": "#f4f7fc",
+              "ratio": 1,
+              "apca": 0
+            },
+            {
+              "name": "How it works",
+              "tag": "a",
+              "box": {
+                "x": 802,
+                "y": 8,
+                "width": 114,
+                "height": 44
+              },
+              "fill": "#f4f7fc",
+              "fillShare": 0.88,
+              "surround": "#f4f7fc",
+              "ratio": 1,
+              "apca": 0
+            },
+            {
+              "name": "Install",
+              "tag": "a",
+              "box": {
+                "x": 920,
+                "y": 8,
+                "width": 67,
+                "height": 44
+              },
+              "fill": "#f4f7fc",
+              "fillShare": 0.86,
+              "surround": "#f4f7fc",
+              "ratio": 1,
+              "apca": 0
+            },
+            {
+              "name": "Docs",
+              "tag": "a",
+              "box": {
+                "x": 991,
+                "y": 8,
+                "width": 60,
+                "height": 44
+              },
+              "fill": "#f4f7fc",
+              "fillShare": 0.89,
+              "surround": "#f4f7fc",
+              "ratio": 1,
+              "apca": 0
+            },
+            {
+              "name": "GitHub",
+              "tag": "a",
+              "box": {
+                "x": 1055,
+                "y": 8,
+                "width": 73,
+                "height": 44
+              },
+              "fill": "#f4f7fc",
+              "fillShare": 0.87,
+              "surround": "#f4f7fc",
+              "ratio": 1,
+              "apca": 0
+            },
+            {
+              "name": "Switch to dark theme",
+              "tag": "button",
+              "box": {
+                "x": 1132,
+                "y": 8,
+                "width": 44,
+                "height": 44
+              },
+              "fill": "#fefeff",
+              "fillShare": 0.87,
+              "surround": "#f4f7fc",
+              "ratio": 1.07,
+              "apca": 0
+            },
+            {
+              "name": "Install Heimdall",
+              "tag": "a",
+              "box": {
+                "x": 104,
+                "y": 564,
+                "width": 158,
+                "height": 46
+              },
+              "fill": "#2452cc",
+              "fillShare": 0.86,
+              "surround": "#f4f7fc",
+              "ratio": 6.2,
+              "apca": 77.3
+            },
+            {
+              "name": "View on GitHub",
+              "tag": "a",
+              "box": {
+                "x": 274,
+                "y": 564,
+                "width": 159,
+                "height": 46
+              },
+              "fill": "#ffffff",
+              "fillShare": 0.88,
+              "surround": "#f4f7fc",
+              "ratio": 1.07,
+              "apca": 0
+            },
+            {
+              "name": "Copy",
+              "tag": "button",
+              "box": {
+                "x": 543,
+                "y": 633,
+                "width": 84,
+                "height": 89
+              },
+              "fill": "#16223c",
+              "fillShare": 0.96,
+              "surround": "#f4f7fc",
+              "ratio": 14.72,
+              "apca": 97.7
+            },
+            {
+              "name": "What the installer changes",
+              "tag": "summary",
+              "box": {
+                "x": 105,
+                "y": 793,
+                "width": 522,
+                "height": 44
+              },
+              "fill": "#ffffff",
+              "fillShare": 0.94,
+              "surround": "#f4f7fc",
+              "ratio": 1.07,
+              "apca": 0
+            },
+            {
+              "name": "Route a build task",
+              "tag": "button",
+              "box": {
+                "x": 693,
+                "y": 616,
+                "width": 154,
+                "height": 44
+              },
+              "fill": "#ffffff",
+              "fillShare": 0.87,
+              "surround": "#ffffff",
+              "ratio": 1,
+              "apca": 0
+            },
+            {
+              "name": "Route research",
+              "tag": "button",
+              "box": {
+                "x": 856,
+                "y": 616,
+                "width": 136,
+                "height": 44
+              },
+              "fill": "#ffffff",
+              "fillShare": 0.87,
+              "surround": "#ffffff",
+              "ratio": 1,
+              "apca": 0
+            },
+            {
+              "name": "Hit atlas's weekly limit",
+              "tag": "button",
+              "box": {
+                "x": 693,
+                "y": 668,
+                "width": 185,
+                "height": 44
+              },
+              "fill": "#ffffff",
+              "fillShare": 0.86,
+              "surround": "#ffffff",
+              "ratio": 1,
+              "apca": 0
+            }
+          ],
+          "actionsSeen": 16
+        },
+        "uiLawsError": null
+      },
+      "dark": {
+        "status": "ok",
+        "skip": null,
+        "match": "route",
+        "failures": 0,
+        "needsReview": 17,
+        "nodes": [],
+        "error": null,
+        "checkedAt": "2026-12-31T01:55:45.276Z",
+        "uiLaws": {
+          "viewport": {
+            "width": 1280,
+            "height": 900
+          },
+          "colours": [
+            {
+              "hex": "#0a1122",
+              "share": 0.8885,
+              "chroma": 0.037
+            },
+            {
+              "hex": "#1c2a51",
+              "share": 0.0393,
+              "chroma": 0.073
+            },
+            {
+              "hex": "#e9eef8",
+              "share": 0.0191,
+              "chroma": 0.014
+            },
+            {
+              "hex": "#a3b1c9",
+              "share": 0.012,
+              "chroma": 0.038
+            },
+            {
+              "hex": "#7d9bff",
+              "share": 0.0088,
+              "chroma": 0.15
+            },
+            {
+              "hex": "#43567e",
+              "share": 0.006,
+              "chroma": 0.07
+            },
+            {
+              "hex": "#788499",
+              "share": 0.0055,
+              "chroma": 0.035
+            },
+            {
+              "hex": "#2452cc",
+              "share": 0.0055,
+              "chroma": 0.196
+            }
+          ],
+          "actions": [
+            {
+              "name": "Heimdall",
+              "tag": "a",
+              "box": {
+                "x": 104,
+                "y": 15,
+                "width": 115,
+                "height": 30
+              },
+              "fill": "#0a1122",
+              "fillShare": 0.68,
+              "surround": "#0a1122",
+              "ratio": 1,
+              "apca": 0
+            },
+            {
+              "name": "Features",
+              "tag": "a",
+              "box": {
+                "x": 713,
+                "y": 8,
+                "width": 85,
+                "height": 44
+              },
+              "fill": "#0a1122",
+              "fillShare": 0.87,
+              "surround": "#0a1122",
+              "ratio": 1,
+              "apca": 0
+            },
+            {
+              "name": "How it works",
+              "tag": "a",
+              "box": {
+                "x": 802,
+                "y": 8,
+                "width": 114,
+                "height": 44
+              },
+              "fill": "#0a1122",
+              "fillShare": 0.88,
+              "surround": "#0a1122",
+              "ratio": 1,
+              "apca": 0
+            },
+            {
+              "name": "Install",
+              "tag": "a",
+              "box": {
+                "x": 920,
+                "y": 8,
+                "width": 67,
+                "height": 44
+              },
+              "fill": "#0a1122",
+              "fillShare": 0.86,
+              "surround": "#0a1122",
+              "ratio": 1,
+              "apca": 0
+            },
+            {
+              "name": "Docs",
+              "tag": "a",
+              "box": {
+                "x": 991,
+                "y": 8,
+                "width": 60,
+                "height": 44
+              },
+              "fill": "#0a1122",
+              "fillShare": 0.89,
+              "surround": "#0a1122",
+              "ratio": 1,
+              "apca": 0
+            },
+            {
+              "name": "GitHub",
+              "tag": "a",
+              "box": {
+                "x": 1055,
+                "y": 8,
+                "width": 73,
+                "height": 44
+              },
+              "fill": "#0a1122",
+              "fillShare": 0.87,
+              "surround": "#0a1122",
+              "ratio": 1,
+              "apca": 0
+            },
+            {
+              "name": "Switch to light theme",
+              "tag": "button",
+              "box": {
+                "x": 1132,
+                "y": 8,
+                "width": 44,
+                "height": 44
+              },
+              "fill": "#101a30",
+              "fillShare": 0.81,
+              "surround": "#0a1122",
+              "ratio": 1.09,
+              "apca": 0
+            },
+            {
+              "name": "Install Heimdall",
+              "tag": "a",
+              "box": {
+                "x": 104,
+                "y": 564,
+                "width": 158,
+                "height": 46
+              },
+              "fill": "#2452cc",
+              "fillShare": 0.86,
+              "surround": "#0a1122",
+              "ratio": 2.83,
+              "apca": -19.1
+            },
+            {
+              "name": "View on GitHub",
+              "tag": "a",
+              "box": {
+                "x": 274,
+                "y": 564,
+                "width": 159,
+                "height": 46
+              },
+              "fill": "#101a30",
+              "fillShare": 0.87,
+              "surround": "#0a1122",
+              "ratio": 1.09,
+              "apca": 0
+            },
+            {
+              "name": "Copy",
+              "tag": "button",
+              "box": {
+                "x": 543,
+                "y": 633,
+                "width": 84,
+                "height": 89
+              },
+              "fill": "#16223c",
+              "fillShare": 0.96,
+              "surround": "#0a1122",
+              "ratio": 1.19,
+              "apca": 0
+            },
+            {
+              "name": "Install guide",
+              "tag": "a",
+              "box": {
+                "x": 446,
+                "y": 757,
+                "width": 78,
+                "height": 17
+              },
+              "fill": "#0a1122",
+              "fillShare": 0.51,
+              "surround": "#0a1122",
+              "ratio": 1,
+              "apca": 0
+            },
+            {
+              "name": "Security",
+              "tag": "a",
+              "box": {
+                "x": 535,
+                "y": 757,
+                "width": 53,
+                "height": 17
+              },
+              "fill": "#0a1122",
+              "fillShare": 0.5,
+              "surround": "#0a1122",
+              "ratio": 1,
+              "apca": 0
+            },
+            {
+              "name": "What the installer changes",
+              "tag": "summary",
+              "box": {
+                "x": 105,
+                "y": 793,
+                "width": 522,
+                "height": 44
+              },
+              "fill": "#101a30",
+              "fillShare": 0.94,
+              "surround": "#0a1122",
+              "ratio": 1.09,
+              "apca": 0
+            },
+            {
+              "name": "Route a build task",
+              "tag": "button",
+              "box": {
+                "x": 693,
+                "y": 616,
+                "width": 154,
+                "height": 44
+              },
+              "fill": "#101a30",
+              "fillShare": 0.86,
+              "surround": "#101a30",
+              "ratio": 1,
+              "apca": 0
+            },
+            {
+              "name": "Route research",
+              "tag": "button",
+              "box": {
+                "x": 856,
+                "y": 616,
+                "width": 136,
+                "height": 44
+              },
+              "fill": "#101a30",
+              "fillShare": 0.85,
+              "surround": "#101a30",
+              "ratio": 1,
+              "apca": 0
+            },
+            {
+              "name": "Hit atlas's weekly limit",
+              "tag": "button",
+              "box": {
+                "x": 693,
+                "y": 668,
+                "width": 185,
+                "height": 44
+              },
+              "fill": "#101a30",
+              "fillShare": 0.85,
+              "surround": "#101a30",
+              "ratio": 1,
+              "apca": 0
+            }
+          ],
+          "actionsSeen": 16
+        },
+        "uiLawsError": null
+      }
+    }
+  },
+  "coverage": {
+    "states": 1,
+    "themes": {
+      "light": {
+        "audited": 1,
+        "failures": 0
+      },
+      "dark": {
+        "audited": 1,
+        "failures": 0
+      }
+    }
+  }
+}

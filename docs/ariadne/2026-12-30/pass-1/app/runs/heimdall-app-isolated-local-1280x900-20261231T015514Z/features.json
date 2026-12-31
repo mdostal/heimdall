@@ -1,0 +1,81 @@
+{
+  "featuresVersion": 1,
+  "snapshotId": "heimdall-app-isolated-local-1280x900-20261231T015514Z",
+  "graphHash": "12c3c86ea9974ee94705ddfb508a4dc5cea125a93d0bd73f8fe689388eb55b15",
+  "derivedAt": "2026-12-31T01:55:18.524Z",
+  "features": [
+    {
+      "id": "/|lanes",
+      "name": "Lanes",
+      "routePrefix": "/",
+      "navLabel": "Lanes",
+      "states": [],
+      "flows": [],
+      "coverage": {
+        "complete": 0,
+        "partial": 0,
+        "unexplored": 0,
+        "ratio": 0
+      }
+    },
+    {
+      "id": "/dashboard/fleet|fleet",
+      "name": "Fleet",
+      "routePrefix": "/dashboard/fleet",
+      "navLabel": "Fleet",
+      "states": [],
+      "flows": [],
+      "coverage": {
+        "complete": 0,
+        "partial": 0,
+        "unexplored": 0,
+        "ratio": 0
+      }
+    },
+    {
+      "id": "/dashboard/models|models",
+      "name": "Models",
+      "routePrefix": "/dashboard/models",
+      "navLabel": "Models",
+      "states": [],
+      "flows": [],
+      "coverage": {
+        "complete": 0,
+        "partial": 0,
+        "unexplored": 0,
+        "ratio": 0
+      }
+    },
+    {
+      "id": "/dashboard/routing|routing",
+      "name": "Routing",
+      "routePrefix": "/dashboard/routing",
+      "navLabel": "Routing",
+      "states": [],
+      "flows": [],
+      "coverage": {
+        "complete": 0,
+        "partial": 0,
+        "unexplored": 0,
+        "ratio": 0
+      }
+    },
+    {
+      "id": "/dashboard/settings|settings",
+      "name": "Settings",
+      "routePrefix": "/dashboard/settings",
+      "navLabel": "Settings",
+      "states": [],
+      "flows": [],
+      "coverage": {
+        "complete": 0,
+        "partial": 0,
+        "unexplored": 0,
+        "ratio": 0
+      }
+    }
+  ],
+  "unassigned": [
+    "d9a578b129500ac4"
+  ]
+}

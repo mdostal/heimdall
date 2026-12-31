@@ -1,0 +1,117 @@
+{
+  "schema": 1,
+  "kind": "ariadne-quality-findings",
+  "rules_version": "1.1.0",
+  "run": "heimdall-app-isolated-local-390x844-20261231T015835Z",
+  "target": "heimdall-app",
+  "member": {
+    "name": "390x844",
+    "width": 390,
+    "height": 844
+  },
+  "signed_in": false,
+  "facts": "stored+live",
+  "findings": [
+    {
+      "id": "q-2b40a8473179",
+      "state": "d9a578b129500ac4",
+      "path": "/dashboard",
+      "check": "contrast-review",
+      "class": "judge-confirms",
+      "severity": "minor",
+      "boxes": [
+        {
+          "x": 17,
+          "y": 558,
+          "width": 356,
+          "height": 111
+        },
+        {
+          "x": 37,
+          "y": 584,
+          "width": 153,
+          "height": 17
+        },
+        {
+          "x": 282,
+          "y": 584,
+          "width": 57,
+          "height": 17
+        },
+        {
+          "x": 159,
+          "y": 607,
+          "width": 31,
+          "height": 15
+        },
+        {
+          "x": 180,
+          "y": 626,
+          "width": 31,
+          "height": 17
+        }
+      ],
+      "tiles": [
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "controls": [],
+      "evidence": "axe could not settle the contrast of 5 text elements (text over an image, a gradient or another element)"
+    },
+    {
+      "id": "q-b30873db93ff",
+      "state": "d9a578b129500ac4",
+      "path": "/dashboard",
+      "check": "target-size",
+      "class": "decisive",
+      "severity": "minor",
+      "boxes": [
+        {
+          "x": 180,
+          "y": 626,
+          "width": 31,
+          "height": 17
+        }
+      ],
+      "tiles": [
+        0
+      ],
+      "controls": [
+        "link|docs|0"
+      ],
+      "evidence": "inline link \"docs\" 31x17 px, under the 24 px inline link minimum for touch"
+    },
+    {
+      "id": "q-d17dcb5296e3",
+      "state": "d9a578b129500ac4",
+      "path": "/dashboard",
+      "check": "target-size",
+      "class": "decisive",
+      "severity": "minor",
+      "boxes": [
+        {
+          "x": 90,
+          "y": 1222,
+          "width": 116,
+          "height": 16
+        }
+      ],
+      "tiles": [
+        1
+      ],
+      "controls": [
+        "link|read the script first|0"
+      ],
+      "evidence": "inline link \"read the script first\" 116x16 px, under the 24 px inline link minimum for touch"
+    }
+  ],
+  "undecided": {
+    "dead-end": {
+      "coverage": 1
+    }
+  },
+  "excluded": []
+}

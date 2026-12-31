@@ -1,0 +1,2181 @@
+{
+  "snapshot": {
+    "id": "heimdall-app-isolated-local-1280x900-20261231T020137Z",
+    "schemaVersion": 2,
+    "target": "heimdall-app",
+    "startUrl": "http://127.0.0.1:14870/dashboard",
+    "appVersion": null,
+    "role": "isolated-local",
+    "usedStorageState": false,
+    "viewport": {
+      "name": "1280x900",
+      "width": 1280,
+      "height": 900,
+      "class": "custom"
+    },
+    "crawlSet": "heimdall-app-isolated-local-set-20261231T020133Z",
+    "mode": "bounded",
+    "theme": "default",
+    "configHash": "204d729f43e5137c214173b1fab83359b73da5bca24db247855ed7858227cd6a",
+    "measureConfigHash": null,
+    "exemplar": null,
+    "robots": {
+      "fetched": true,
+      "status": 404,
+      "optOut": false,
+      "optOutReason": null,
+      "crawlDelaySec": null,
+      "disallowedHits": 0
+    },
+    "startedAt": "2026-12-31T02:01:37.443Z",
+    "finishedAt": "2026-12-31T02:01:40.375Z",
+    "status": "complete",
+    "stopReason": null,
+    "ariadneVersion": "0.3.1",
+    "budget": {
+      "maxStates": 1,
+      "maxDepth": 0,
+      "timeLimitSec": 60,
+      "perRouteCap": 8,
+      "maxActionsPerState": 60,
+      "maxSelectOptions": 3,
+      "replayChainLimit": 10,
+      "hardMaxStates": 5000
+    },
+    "stats": {
+      "actionsPerformed": 0,
+      "actionsFailed": 0,
+      "replays": 0,
+      "unreachableStates": 0,
+      "blockedRequests": 0,
+      "nearDuplicateMerges": 0,
+      "budgetSkips": 0,
+      "elapsedSec": 3,
+      "screenshotSec": 0.119087,
+      "auditSec": 0.099749,
+      "styleSec": 0.0039,
+      "checkpointSec": 0.002151
+    }
+  },
+  "states": [
+    {
+      "id": "d9a578b129500ac4",
+      "url": "http://127.0.0.1:14870/dashboard",
+      "route": "/dashboard",
+      "title": "Lanes · Heimdall",
+      "headings": [
+        "Lanes",
+        "All lanes",
+        "Fleet scope",
+        "Last swaps",
+        "Connect a coding agent"
+      ],
+      "dialogs": [],
+      "selectedTabs": [],
+      "depth": 0,
+      "entryUrl": "http://127.0.0.1:14870/dashboard",
+      "parent": null,
+      "via": null,
+      "textLength": 1357,
+      "wordCount": 225,
+      "sectionCount": 8,
+      "pageHeight": 974,
+      "controls": [
+        {
+          "key": "link|Skip to content|0",
+          "role": "link",
+          "name": "Skip to content",
+          "tag": "a",
+          "selector": {
+            "role": "link",
+            "name": "Skip to content",
+            "nth": 0,
+            "testId": null,
+            "css": "html > body > a"
+          },
+          "box": {
+            "x": 12,
+            "y": -48,
+            "width": 122,
+            "height": 37
+          },
+          "visibility": "visible",
+          "disabled": false,
+          "inDialog": false,
+          "href": "http://127.0.0.1:14870/dashboard#main",
+          "risk": null,
+          "riskReason": null,
+          "required": null,
+          "groupId": null,
+          "landmark": null,
+          "navLandmark": null
+        },
+        {
+          "key": "link|Heimdall|0",
+          "role": "link",
+          "name": "Heimdall",
+          "tag": "a",
+          "selector": {
+            "role": "link",
+            "name": "Heimdall",
+            "nth": 0,
+            "testId": null,
+            "css": "html > body > header > div > a"
+          },
+          "box": {
+            "x": 44,
+            "y": 14,
+            "width": 103,
+            "height": 28
+          },
+          "visibility": "visible",
+          "disabled": false,
+          "inDialog": false,
+          "href": "http://127.0.0.1:14870/",
+          "risk": null,
+          "riskReason": null,
+          "required": null,
+          "groupId": null,
+          "landmark": 0,
+          "navLandmark": null
+        },
+        {
+          "key": "link|Lanes|0",
+          "role": "link",
+          "name": "Lanes",
+          "tag": "a",
+          "selector": {
+            "role": "link",
+            "name": "Lanes",
+            "nth": 0,
+            "testId": null,
+            "css": "html > body > header > div > nav > a:nth-of-type(1)"
+          },
+          "box": {
+            "x": 171,
+            "y": 12,
+            "width": 63,
+            "height": 33
+          },
+          "visibility": "visible",
+          "disabled": false,
+          "inDialog": false,
+          "href": "http://127.0.0.1:14870/",
+          "risk": null,
+          "riskReason": null,
+          "required": null,
+          "groupId": null,
+          "landmark": 1,
+          "navLandmark": 1
+        },
+        {
+          "key": "link|Fleet|0",
+          "role": "link",
+          "name": "Fleet",
+          "tag": "a",
+          "selector": {
+            "role": "link",
+            "name": "Fleet",
+            "nth": 0,
+            "testId": null,
+            "css": "html > body > header > div > nav > a:nth-of-type(2)"
+          },
+          "box": {
+            "x": 238,
+            "y": 12,
+            "width": 57,
+            "height": 33
+          },
+          "visibility": "visible",
+          "disabled": false,
+          "inDialog": false,
+          "href": "http://127.0.0.1:14870/dashboard/fleet",
+          "risk": null,
+          "riskReason": null,
+          "required": null,
+          "groupId": null,
+          "landmark": 1,
+          "navLandmark": 1
+        },
+        {
+          "key": "link|Models|0",
+          "role": "link",
+          "name": "Models",
+          "tag": "a",
+          "selector": {
+            "role": "link",
+            "name": "Models",
+            "nth": 0,
+            "testId": null,
+            "css": "html > body > header > div > nav > a:nth-of-type(3)"
+          },
+          "box": {
+            "x": 299,
+            "y": 12,
+            "width": 72,
+            "height": 33
+          },
+          "visibility": "visible",
+          "disabled": false,
+          "inDialog": false,
+          "href": "http://127.0.0.1:14870/dashboard/models",
+          "risk": null,
+          "riskReason": null,
+          "required": null,
+          "groupId": null,
+          "landmark": 1,
+          "navLandmark": 1
+        },
+        {
+          "key": "link|Routing|0",
+          "role": "link",
+          "name": "Routing",
+          "tag": "a",
+          "selector": {
+            "role": "link",
+            "name": "Routing",
+            "nth": 0,
+            "testId": null,
+            "css": "html > body > header > div > nav > a:nth-of-type(4)"
+          },
+          "box": {
+            "x": 375,
+            "y": 12,
+            "width": 75,
+            "height": 33
+          },
+          "visibility": "visible",
+          "disabled": false,
+          "inDialog": false,
+          "href": "http://127.0.0.1:14870/dashboard/routing",
+          "risk": null,
+          "riskReason": null,
+          "required": null,
+          "groupId": null,
+          "landmark": 1,
+          "navLandmark": 1
+        },
+        {
+          "key": "link|Settings|0",
+          "role": "link",
+          "name": "Settings",
+          "tag": "a",
+          "selector": {
+            "role": "link",
+            "name": "Settings",
+            "nth": 0,
+            "testId": null,
+            "css": "html > body > header > div > nav > a:nth-of-type(5)"
+          },
+          "box": {
+            "x": 454,
+            "y": 12,
+            "width": 79,
+            "height": 33
+          },
+          "visibility": "visible",
+          "disabled": false,
+          "inDialog": false,
+          "href": "http://127.0.0.1:14870/dashboard/settings",
+          "risk": null,
+          "riskReason": null,
+          "required": null,
+          "groupId": null,
+          "landmark": 1,
+          "navLandmark": 1
+        },
+        {
+          "key": "link|Docs|0",
+          "role": "link",
+          "name": "Docs",
+          "tag": "a",
+          "selector": {
+            "role": "link",
+            "name": "Docs",
+            "nth": 0,
+            "testId": null,
+            "css": "html > body > header > div > div > a"
+          },
+          "box": {
+            "x": 1202,
+            "y": 16,
+            "width": 34,
+            "height": 24
+          },
+          "visibility": "visible",
+          "disabled": false,
+          "inDialog": false,
+          "href": "http://127.0.0.1:14870/docs",
+          "risk": null,
+          "riskReason": null,
+          "required": null,
+          "groupId": null,
+          "landmark": 0,
+          "navLandmark": null
+        },
+        {
+          "key": "button|Add lane|0",
+          "role": "button",
+          "name": "Add lane",
+          "tag": "button",
+          "selector": {
+            "role": "button",
+            "name": "Add lane",
+            "nth": 0,
+            "testId": null,
+            "css": "#main > section:nth-of-type(1) > div:nth-of-type(1) > button"
+          },
+          "box": {
+            "x": 1155,
+            "y": 124,
+            "width": 81,
+            "height": 32
+          },
+          "visibility": "visible",
+          "disabled": false,
+          "inDialog": false,
+          "href": null,
+          "risk": null,
+          "riskReason": null,
+          "required": null,
+          "groupId": null,
+          "landmark": 3,
+          "navLandmark": null
+        },
+        {
+          "key": "button|0 up|0",
+          "role": "button",
+          "name": "0 up",
+          "tag": "button",
+          "selector": {
+            "role": "button",
+            "name": "0 up",
+            "nth": 0,
+            "testId": null,
+            "css": "#lane-summary > button:nth-of-type(1)"
+          },
+          "box": {
+            "x": 44,
+            "y": 180,
+            "width": 229,
+            "height": 53
+          },
+          "visibility": "visible",
+          "disabled": true,
+          "inDialog": false,
+          "href": null,
+          "risk": null,
+          "riskReason": null,
+          "required": null,
+          "groupId": null,
+          "landmark": 3,
+          "navLandmark": null
+        },
+        {
+          "key": "button|0 degraded|0",
+          "role": "button",
+          "name": "0 degraded",
+          "tag": "button",
+          "selector": {
+            "role": "button",
+            "name": "0 degraded",
+            "nth": 0,
+            "testId": null,
+            "css": "#lane-summary > button:nth-of-type(2)"
+          },
+          "box": {
+            "x": 285,
+            "y": 180,
+            "width": 229,
+            "height": 53
+          },
+          "visibility": "visible",
+          "disabled": true,
+          "inDialog": false,
+          "href": null,
+          "risk": null,
+          "riskReason": null,
+          "required": null,
+          "groupId": null,
+          "landmark": 3,
+          "navLandmark": null
+        },
+        {
+          "key": "button|0 out of credit|0",
+          "role": "button",
+          "name": "0 out of credit",
+          "tag": "button",
+          "selector": {
+            "role": "button",
+            "name": "0 out of credit",
+            "nth": 0,
+            "testId": null,
+            "css": "#lane-summary > button:nth-of-type(3)"
+          },
+          "box": {
+            "x": 526,
+            "y": 180,
+            "width": 229,
+            "height": 53
+          },
+          "visibility": "visible",
+          "disabled": true,
+          "inDialog": false,
+          "href": null,
+          "risk": null,
+          "riskReason": null,
+          "required": null,
+          "groupId": null,
+          "landmark": 3,
+          "navLandmark": null
+        },
+        {
+          "key": "button|0 down|0",
+          "role": "button",
+          "name": "0 down",
+          "tag": "button",
+          "selector": {
+            "role": "button",
+            "name": "0 down",
+            "nth": 0,
+            "testId": null,
+            "css": "#lane-summary > button:nth-of-type(4)"
+          },
+          "box": {
+            "x": 766,
+            "y": 180,
+            "width": 229,
+            "height": 53
+          },
+          "visibility": "visible",
+          "disabled": true,
+          "inDialog": false,
+          "href": null,
+          "risk": null,
+          "riskReason": null,
+          "required": null,
+          "groupId": null,
+          "landmark": 3,
+          "navLandmark": null
+        },
+        {
+          "key": "button|0 no signal|0",
+          "role": "button",
+          "name": "0 no signal",
+          "tag": "button",
+          "selector": {
+            "role": "button",
+            "name": "0 no signal",
+            "nth": 0,
+            "testId": null,
+            "css": "#lane-summary > button:nth-of-type(5)"
+          },
+          "box": {
+            "x": 1007,
+            "y": 180,
+            "width": 229,
+            "height": 53
+          },
+          "visibility": "visible",
+          "disabled": true,
+          "inDialog": false,
+          "href": null,
+          "risk": null,
+          "riskReason": null,
+          "required": null,
+          "groupId": null,
+          "landmark": 3,
+          "navLandmark": null
+        },
+        {
+          "key": "link|docs|0",
+          "role": "link",
+          "name": "docs",
+          "tag": "a",
+          "selector": {
+            "role": "link",
+            "name": "docs",
+            "nth": 0,
+            "testId": null,
+            "css": "#root > div > a"
+          },
+          "box": {
+            "x": 812,
+            "y": 375,
+            "width": 31,
+            "height": 17
+          },
+          "visibility": "visible",
+          "disabled": false,
+          "inDialog": false,
+          "href": "http://127.0.0.1:14870/docs",
+          "risk": null,
+          "riskReason": null,
+          "required": null,
+          "groupId": null,
+          "landmark": 4,
+          "navLandmark": null
+        },
+        {
+          "key": "button|Show steps|0",
+          "role": "button",
+          "name": "Show steps",
+          "tag": "button",
+          "selector": {
+            "role": "button",
+            "name": "Show steps",
+            "nth": 0,
+            "testId": null,
+            "css": "#agent-onboarding-show"
+          },
+          "box": {
+            "x": 0,
+            "y": 0,
+            "width": 0,
+            "height": 0
+          },
+          "visibility": "hidden",
+          "disabled": false,
+          "inDialog": false,
+          "href": null,
+          "risk": null,
+          "riskReason": null,
+          "required": null,
+          "groupId": null,
+          "landmark": 7,
+          "navLandmark": null
+        },
+        {
+          "key": "link|read the script first|0",
+          "role": "link",
+          "name": "read the script first",
+          "tag": "a",
+          "selector": {
+            "role": "link",
+            "name": "read the script first",
+            "nth": 0,
+            "testId": null,
+            "css": "#agent-onboarding-expanded > div:nth-of-type(1) > div:nth-of-type(2) > div:nth-of-type(1) > a"
+          },
+          "box": {
+            "x": 597,
+            "y": 645,
+            "width": 116,
+            "height": 16
+          },
+          "visibility": "visible",
+          "disabled": false,
+          "inDialog": false,
+          "href": "https://github.com/mdostal/heimdall/blob/dev/scripts/install.sh",
+          "risk": "outbound",
+          "riskReason": "link leaves the app (https://github.com)",
+          "required": null,
+          "groupId": null,
+          "landmark": 7,
+          "navLandmark": null
+        },
+        {
+          "key": "link|Read the docs|0",
+          "role": "link",
+          "name": "Read the docs",
+          "tag": "a",
+          "selector": {
+            "role": "link",
+            "name": "Read the docs",
+            "nth": 0,
+            "testId": null,
+            "css": "#agent-onboarding-expanded > div:nth-of-type(2) > a"
+          },
+          "box": {
+            "x": 1054,
+            "y": 833,
+            "width": 94,
+            "height": 24
+          },
+          "visibility": "visible",
+          "disabled": false,
+          "inDialog": false,
+          "href": "http://127.0.0.1:14870/docs",
+          "risk": null,
+          "riskReason": null,
+          "required": null,
+          "groupId": null,
+          "landmark": 7,
+          "navLandmark": null
+        },
+        {
+          "key": "button|Hide|0",
+          "role": "button",
+          "name": "Hide",
+          "tag": "button",
+          "selector": {
+            "role": "button",
+            "name": "Hide",
+            "nth": 0,
+            "testId": null,
+            "css": "#agent-onboarding-dismiss"
+          },
+          "box": {
+            "x": 1156,
+            "y": 829,
+            "width": 55,
+            "height": 32
+          },
+          "visibility": "visible",
+          "disabled": false,
+          "inDialog": false,
+          "href": null,
+          "risk": null,
+          "riskReason": null,
+          "required": null,
+          "groupId": null,
+          "landmark": 7,
+          "navLandmark": null
+        },
+        {
+          "key": "button|Add lane|1",
+          "role": "button",
+          "name": "Add lane",
+          "tag": "button",
+          "selector": {
+            "role": "button",
+            "name": "Add lane",
+            "nth": 1,
+            "testId": null,
+            "css": "#main > section:nth-of-type(3) > div > button"
+          },
+          "box": {
+            "x": 0,
+            "y": 0,
+            "width": 0,
+            "height": 0
+          },
+          "visibility": "hidden",
+          "disabled": false,
+          "inDialog": false,
+          "href": null,
+          "risk": null,
+          "riskReason": null,
+          "required": null,
+          "groupId": null,
+          "landmark": 2,
+          "navLandmark": null
+        },
+        {
+          "key": "button|Refresh from providers|0",
+          "role": "button",
+          "name": "Refresh from providers",
+          "tag": "button",
+          "selector": {
+            "role": "button",
+            "name": "Refresh from providers",
+            "nth": 0,
+            "testId": null,
+            "css": "#model-catalog-refresh"
+          },
+          "box": {
+            "x": 0,
+            "y": 0,
+            "width": 0,
+            "height": 0
+          },
+          "visibility": "hidden",
+          "disabled": false,
+          "inDialog": false,
+          "href": null,
+          "risk": null,
+          "riskReason": null,
+          "required": null,
+          "groupId": null,
+          "landmark": 2,
+          "navLandmark": null
+        },
+        {
+          "key": "combobox|Strategy priority round-robin scored off|0",
+          "role": "combobox",
+          "name": "Strategy priority round-robin scored off",
+          "tag": "select",
+          "selector": {
+            "role": "combobox",
+            "name": "Strategy priority round-robin scored off",
+            "nth": 0,
+            "testId": null,
+            "css": "#routing-strategy-select"
+          },
+          "box": {
+            "x": 0,
+            "y": 0,
+            "width": 0,
+            "height": 0
+          },
+          "visibility": "hidden",
+          "disabled": false,
+          "inDialog": false,
+          "href": null,
+          "risk": null,
+          "riskReason": null,
+          "required": false,
+          "groupId": null,
+          "landmark": 2,
+          "navLandmark": null
+        },
+        {
+          "key": "button|Save|0",
+          "role": "button",
+          "name": "Save",
+          "tag": "button",
+          "selector": {
+            "role": "button",
+            "name": "Save",
+            "nth": 0,
+            "testId": null,
+            "css": "#routing-strategy-save"
+          },
+          "box": {
+            "x": 0,
+            "y": 0,
+            "width": 0,
+            "height": 0
+          },
+          "visibility": "hidden",
+          "disabled": false,
+          "inDialog": false,
+          "href": null,
+          "risk": "destructive",
+          "riskReason": "button name matches action pattern /save/",
+          "required": null,
+          "groupId": null,
+          "landmark": 2,
+          "navLandmark": null
+        },
+        {
+          "key": "button|Mission Control|0",
+          "role": "button",
+          "name": "Mission Control",
+          "tag": "button",
+          "selector": {
+            "role": "button",
+            "name": "Mission Control",
+            "nth": 0,
+            "testId": null,
+            "css": "#theme-picker > button:nth-of-type(1)"
+          },
+          "box": {
+            "x": 0,
+            "y": 0,
+            "width": 0,
+            "height": 0
+          },
+          "visibility": "hidden",
+          "disabled": false,
+          "inDialog": false,
+          "href": null,
+          "risk": null,
+          "riskReason": null,
+          "required": null,
+          "groupId": null,
+          "landmark": 2,
+          "navLandmark": null
+        },
+        {
+          "key": "button|Match system|0",
+          "role": "button",
+          "name": "Match system",
+          "tag": "button",
+          "selector": {
+            "role": "button",
+            "name": "Match system",
+            "nth": 0,
+            "testId": null,
+            "css": "#theme-picker > button:nth-of-type(2)"
+          },
+          "box": {
+            "x": 0,
+            "y": 0,
+            "width": 0,
+            "height": 0
+          },
+          "visibility": "hidden",
+          "disabled": false,
+          "inDialog": false,
+          "href": null,
+          "risk": null,
+          "riskReason": null,
+          "required": null,
+          "groupId": null,
+          "landmark": 2,
+          "navLandmark": null
+        },
+        {
+          "key": "button|Harbor Watch|0",
+          "role": "button",
+          "name": "Harbor Watch",
+          "tag": "button",
+          "selector": {
+            "role": "button",
+            "name": "Harbor Watch",
+            "nth": 0,
+            "testId": null,
+            "css": "#theme-picker > button:nth-of-type(3)"
+          },
+          "box": {
+            "x": 0,
+            "y": 0,
+            "width": 0,
+            "height": 0
+          },
+          "visibility": "hidden",
+          "disabled": false,
+          "inDialog": false,
+          "href": null,
+          "risk": null,
+          "riskReason": null,
+          "required": null,
+          "groupId": null,
+          "landmark": 2,
+          "navLandmark": null
+        },
+        {
+          "key": "button|Terminal|0",
+          "role": "button",
+          "name": "Terminal",
+          "tag": "button",
+          "selector": {
+            "role": "button",
+            "name": "Terminal",
+            "nth": 0,
+            "testId": null,
+            "css": "#theme-picker > button:nth-of-type(4)"
+          },
+          "box": {
+            "x": 0,
+            "y": 0,
+            "width": 0,
+            "height": 0
+          },
+          "visibility": "hidden",
+          "disabled": false,
+          "inDialog": false,
+          "href": null,
+          "risk": null,
+          "riskReason": null,
+          "required": null,
+          "groupId": null,
+          "landmark": 2,
+          "navLandmark": null
+        },
+        {
+          "key": "button|Watchtower|0",
+          "role": "button",
+          "name": "Watchtower",
+          "tag": "button",
+          "selector": {
+            "role": "button",
+            "name": "Watchtower",
+            "nth": 0,
+            "testId": null,
+            "css": "#icon-picker > button:nth-of-type(1)"
+          },
+          "box": {
+            "x": 0,
+            "y": 0,
+            "width": 0,
+            "height": 0
+          },
+          "visibility": "hidden",
+          "disabled": false,
+          "inDialog": false,
+          "href": null,
+          "risk": null,
+          "riskReason": null,
+          "required": null,
+          "groupId": null,
+          "landmark": 2,
+          "navLandmark": null
+        },
+        {
+          "key": "button|Routing Mark|0",
+          "role": "button",
+          "name": "Routing Mark",
+          "tag": "button",
+          "selector": {
+            "role": "button",
+            "name": "Routing Mark",
+            "nth": 0,
+            "testId": null,
+            "css": "#icon-picker > button:nth-of-type(2)"
+          },
+          "box": {
+            "x": 0,
+            "y": 0,
+            "width": 0,
+            "height": 0
+          },
+          "visibility": "hidden",
+          "disabled": false,
+          "inDialog": false,
+          "href": null,
+          "risk": null,
+          "riskReason": null,
+          "required": null,
+          "groupId": null,
+          "landmark": 2,
+          "navLandmark": null
+        },
+        {
+          "key": "button|Signal Horn|0",
+          "role": "button",
+          "name": "Signal Horn",
+          "tag": "button",
+          "selector": {
+            "role": "button",
+            "name": "Signal Horn",
+            "nth": 0,
+            "testId": null,
+            "css": "#icon-picker > button:nth-of-type(3)"
+          },
+          "box": {
+            "x": 0,
+            "y": 0,
+            "width": 0,
+            "height": 0
+          },
+          "visibility": "hidden",
+          "disabled": false,
+          "inDialog": false,
+          "href": null,
+          "risk": null,
+          "riskReason": null,
+          "required": null,
+          "groupId": null,
+          "landmark": 2,
+          "navLandmark": null
+        },
+        {
+          "key": "button|Conservative (active) Flat retry interval, no backoff growth — byte-identical to Heimdall's original behavior. Keeps the existing ~10-second-class responsivenes|0",
+          "role": "button",
+          "name": "Conservative (active) Flat retry interval, no backoff growth — byte-identical to Heimdall's original behavior. Keeps the existing ~10-second-class responsivenes",
+          "tag": "button",
+          "selector": {
+            "role": "button",
+            "name": "Conservative (active) Flat retry interval, no backoff growth — byte-identical to Heimdall's original behavior. Keeps the existing ~10-second-class responsivenes",
+            "nth": 0,
+            "testId": null,
+            "css": "#backoff-preset-picker > button:nth-of-type(1)"
+          },
+          "box": {
+            "x": 0,
+            "y": 0,
+            "width": 0,
+            "height": 0
+          },
+          "visibility": "hidden",
+          "disabled": false,
+          "inDialog": false,
+          "href": null,
+          "risk": null,
+          "riskReason": null,
+          "required": null,
+          "groupId": null,
+          "landmark": 2,
+          "navLandmark": null
+        },
+        {
+          "key": "button|Balanced Delay grows by one base interval (~5s) per consecutive failed probe, capping at tick 10 around 50s/probe — about 275 cumulative seconds from a lane fir|0",
+          "role": "button",
+          "name": "Balanced Delay grows by one base interval (~5s) per consecutive failed probe, capping at tick 10 around 50s/probe — about 275 cumulative seconds from a lane fir",
+          "tag": "button",
+          "selector": {
+            "role": "button",
+            "name": "Balanced Delay grows by one base interval (~5s) per consecutive failed probe, capping at tick 10 around 50s/probe — about 275 cumulative seconds from a lane fir",
+            "nth": 0,
+            "testId": null,
+            "css": "#backoff-preset-picker > button:nth-of-type(2)"
+          },
+          "box": {
+            "x": 0,
+            "y": 0,
+            "width": 0,
+            "height": 0
+          },
+          "visibility": "hidden",
+          "disabled": false,
+          "inDialog": false,
+          "href": null,
+          "risk": null,
+          "riskReason": null,
+          "required": null,
+          "groupId": null,
+          "landmark": 2,
+          "navLandmark": null
+        },
+        {
+          "key": "button|Aggressive Delay doubles each consecutive failed probe, capping at a 5-minute ceiling reached by tick 7 — about 10 cumulative minutes from a lane first going su|0",
+          "role": "button",
+          "name": "Aggressive Delay doubles each consecutive failed probe, capping at a 5-minute ceiling reached by tick 7 — about 10 cumulative minutes from a lane first going su",
+          "tag": "button",
+          "selector": {
+            "role": "button",
+            "name": "Aggressive Delay doubles each consecutive failed probe, capping at a 5-minute ceiling reached by tick 7 — about 10 cumulative minutes from a lane first going su",
+            "nth": 0,
+            "testId": null,
+            "css": "#backoff-preset-picker > button:nth-of-type(3)"
+          },
+          "box": {
+            "x": 0,
+            "y": 0,
+            "width": 0,
+            "height": 0
+          },
+          "visibility": "hidden",
+          "disabled": false,
+          "inDialog": false,
+          "href": null,
+          "risk": null,
+          "riskReason": null,
+          "required": null,
+          "groupId": null,
+          "landmark": 2,
+          "navLandmark": null
+        },
+        {
+          "key": "button|Advanced values|0",
+          "role": "button",
+          "name": "Advanced values",
+          "tag": "summary",
+          "selector": {
+            "role": "button",
+            "name": "Advanced values",
+            "nth": 0,
+            "testId": null,
+            "css": "#backoff-advanced > summary"
+          },
+          "box": {
+            "x": 0,
+            "y": 0,
+            "width": 0,
+            "height": 0
+          },
+          "visibility": "hidden",
+          "disabled": false,
+          "inDialog": false,
+          "href": null,
+          "risk": null,
+          "riskReason": null,
+          "required": null,
+          "groupId": null,
+          "landmark": 2,
+          "navLandmark": null
+        },
+        {
+          "key": "spinbutton|Progressive level cap (ticks until the delay holds flat) Save|0",
+          "role": "spinbutton",
+          "name": "Progressive level cap (ticks until the delay holds flat) Save",
+          "tag": "input",
+          "selector": {
+            "role": "spinbutton",
+            "name": "Progressive level cap (ticks until the delay holds flat) Save",
+            "nth": 0,
+            "testId": null,
+            "css": "#backoff-level-cap-input"
+          },
+          "box": {
+            "x": 0,
+            "y": 0,
+            "width": 0,
+            "height": 0
+          },
+          "visibility": "hidden",
+          "disabled": false,
+          "inDialog": false,
+          "href": null,
+          "risk": "destructive",
+          "riskReason": "button name matches action pattern /save/",
+          "required": false,
+          "groupId": null,
+          "landmark": 2,
+          "navLandmark": null
+        },
+        {
+          "key": "button|Save|1",
+          "role": "button",
+          "name": "Save",
+          "tag": "button",
+          "selector": {
+            "role": "button",
+            "name": "Save",
+            "nth": 1,
+            "testId": null,
+            "css": "#backoff-level-cap-save"
+          },
+          "box": {
+            "x": 0,
+            "y": 0,
+            "width": 0,
+            "height": 0
+          },
+          "visibility": "hidden",
+          "disabled": false,
+          "inDialog": false,
+          "href": null,
+          "risk": "destructive",
+          "riskReason": "button name matches action pattern /save/",
+          "required": null,
+          "groupId": null,
+          "landmark": 2,
+          "navLandmark": null
+        },
+        {
+          "key": "spinbutton|Exponential multiplier (delay growth per tick) Save|0",
+          "role": "spinbutton",
+          "name": "Exponential multiplier (delay growth per tick) Save",
+          "tag": "input",
+          "selector": {
+            "role": "spinbutton",
+            "name": "Exponential multiplier (delay growth per tick) Save",
+            "nth": 0,
+            "testId": null,
+            "css": "#backoff-multiplier-input"
+          },
+          "box": {
+            "x": 0,
+            "y": 0,
+            "width": 0,
+            "height": 0
+          },
+          "visibility": "hidden",
+          "disabled": false,
+          "inDialog": false,
+          "href": null,
+          "risk": "destructive",
+          "riskReason": "button name matches action pattern /save/",
+          "required": false,
+          "groupId": null,
+          "landmark": 2,
+          "navLandmark": null
+        },
+        {
+          "key": "button|Save|2",
+          "role": "button",
+          "name": "Save",
+          "tag": "button",
+          "selector": {
+            "role": "button",
+            "name": "Save",
+            "nth": 2,
+            "testId": null,
+            "css": "#backoff-multiplier-save"
+          },
+          "box": {
+            "x": 0,
+            "y": 0,
+            "width": 0,
+            "height": 0
+          },
+          "visibility": "hidden",
+          "disabled": false,
+          "inDialog": false,
+          "href": null,
+          "risk": "destructive",
+          "riskReason": "button name matches action pattern /save/",
+          "required": null,
+          "groupId": null,
+          "landmark": 2,
+          "navLandmark": null
+        },
+        {
+          "key": "spinbutton|Exponential ceiling in ms (hard cap on the delay) Save|0",
+          "role": "spinbutton",
+          "name": "Exponential ceiling in ms (hard cap on the delay) Save",
+          "tag": "input",
+          "selector": {
+            "role": "spinbutton",
+            "name": "Exponential ceiling in ms (hard cap on the delay) Save",
+            "nth": 0,
+            "testId": null,
+            "css": "#backoff-ceiling-input"
+          },
+          "box": {
+            "x": 0,
+            "y": 0,
+            "width": 0,
+            "height": 0
+          },
+          "visibility": "hidden",
+          "disabled": false,
+          "inDialog": false,
+          "href": null,
+          "risk": "destructive",
+          "riskReason": "button name matches action pattern /save/",
+          "required": false,
+          "groupId": null,
+          "landmark": 2,
+          "navLandmark": null
+        },
+        {
+          "key": "button|Save|3",
+          "role": "button",
+          "name": "Save",
+          "tag": "button",
+          "selector": {
+            "role": "button",
+            "name": "Save",
+            "nth": 3,
+            "testId": null,
+            "css": "#backoff-ceiling-save"
+          },
+          "box": {
+            "x": 0,
+            "y": 0,
+            "width": 0,
+            "height": 0
+          },
+          "visibility": "hidden",
+          "disabled": false,
+          "inDialog": false,
+          "href": null,
+          "risk": "destructive",
+          "riskReason": "button name matches action pattern /save/",
+          "required": null,
+          "groupId": null,
+          "landmark": 2,
+          "navLandmark": null
+        },
+        {
+          "key": "combobox|Backoff override for claude|0",
+          "role": "combobox",
+          "name": "Backoff override for claude",
+          "tag": "select",
+          "selector": {
+            "role": "combobox",
+            "name": "Backoff override for claude",
+            "nth": 0,
+            "testId": null,
+            "css": "#backoff-provider-root > table > tbody > tr:nth-of-type(1) > td:nth-of-type(3) > select"
+          },
+          "box": {
+            "x": 0,
+            "y": 0,
+            "width": 0,
+            "height": 0
+          },
+          "visibility": "hidden",
+          "disabled": false,
+          "inDialog": false,
+          "href": null,
+          "risk": null,
+          "riskReason": null,
+          "required": false,
+          "groupId": "table:1",
+          "landmark": 2,
+          "navLandmark": null
+        },
+        {
+          "key": "button|Save|4",
+          "role": "button",
+          "name": "Save",
+          "tag": "button",
+          "selector": {
+            "role": "button",
+            "name": "Save",
+            "nth": 4,
+            "testId": null,
+            "css": "#backoff-provider-root > table > tbody > tr:nth-of-type(1) > td:nth-of-type(3) > button"
+          },
+          "box": {
+            "x": 0,
+            "y": 0,
+            "width": 0,
+            "height": 0
+          },
+          "visibility": "hidden",
+          "disabled": false,
+          "inDialog": false,
+          "href": null,
+          "risk": "destructive",
+          "riskReason": "button name matches action pattern /save/",
+          "required": null,
+          "groupId": "table:1",
+          "landmark": 2,
+          "navLandmark": null
+        },
+        {
+          "key": "combobox|Backoff override for codex|0",
+          "role": "combobox",
+          "name": "Backoff override for codex",
+          "tag": "select",
+          "selector": {
+            "role": "combobox",
+            "name": "Backoff override for codex",
+            "nth": 0,
+            "testId": null,
+            "css": "#backoff-provider-root > table > tbody > tr:nth-of-type(2) > td:nth-of-type(3) > select"
+          },
+          "box": {
+            "x": 0,
+            "y": 0,
+            "width": 0,
+            "height": 0
+          },
+          "visibility": "hidden",
+          "disabled": false,
+          "inDialog": false,
+          "href": null,
+          "risk": null,
+          "riskReason": null,
+          "required": false,
+          "groupId": "table:1",
+          "landmark": 2,
+          "navLandmark": null
+        },
+        {
+          "key": "button|Save|5",
+          "role": "button",
+          "name": "Save",
+          "tag": "button",
+          "selector": {
+            "role": "button",
+            "name": "Save",
+            "nth": 5,
+            "testId": null,
+            "css": "#backoff-provider-root > table > tbody > tr:nth-of-type(2) > td:nth-of-type(3) > button"
+          },
+          "box": {
+            "x": 0,
+            "y": 0,
+            "width": 0,
+            "height": 0
+          },
+          "visibility": "hidden",
+          "disabled": false,
+          "inDialog": false,
+          "href": null,
+          "risk": "destructive",
+          "riskReason": "button name matches action pattern /save/",
+          "required": null,
+          "groupId": "table:1",
+          "landmark": 2,
+          "navLandmark": null
+        },
+        {
+          "key": "combobox|Backoff override for gemini|0",
+          "role": "combobox",
+          "name": "Backoff override for gemini",
+          "tag": "select",
+          "selector": {
+            "role": "combobox",
+            "name": "Backoff override for gemini",
+            "nth": 0,
+            "testId": null,
+            "css": "#backoff-provider-root > table > tbody > tr:nth-of-type(3) > td:nth-of-type(3) > select"
+          },
+          "box": {
+            "x": 0,
+            "y": 0,
+            "width": 0,
+            "height": 0
+          },
+          "visibility": "hidden",
+          "disabled": false,
+          "inDialog": false,
+          "href": null,
+          "risk": null,
+          "riskReason": null,
+          "required": false,
+          "groupId": "table:1",
+          "landmark": 2,
+          "navLandmark": null
+        },
+        {
+          "key": "button|Save|6",
+          "role": "button",
+          "name": "Save",
+          "tag": "button",
+          "selector": {
+            "role": "button",
+            "name": "Save",
+            "nth": 6,
+            "testId": null,
+            "css": "#backoff-provider-root > table > tbody > tr:nth-of-type(3) > td:nth-of-type(3) > button"
+          },
+          "box": {
+            "x": 0,
+            "y": 0,
+            "width": 0,
+            "height": 0
+          },
+          "visibility": "hidden",
+          "disabled": false,
+          "inDialog": false,
+          "href": null,
+          "risk": "destructive",
+          "riskReason": "button name matches action pattern /save/",
+          "required": null,
+          "groupId": "table:1",
+          "landmark": 2,
+          "navLandmark": null
+        },
+        {
+          "key": "combobox|Backoff override for kimi|0",
+          "role": "combobox",
+          "name": "Backoff override for kimi",
+          "tag": "select",
+          "selector": {
+            "role": "combobox",
+            "name": "Backoff override for kimi",
+            "nth": 0,
+            "testId": null,
+            "css": "#backoff-provider-root > table > tbody > tr:nth-of-type(4) > td:nth-of-type(3) > select"
+          },
+          "box": {
+            "x": 0,
+            "y": 0,
+            "width": 0,
+            "height": 0
+          },
+          "visibility": "hidden",
+          "disabled": false,
+          "inDialog": false,
+          "href": null,
+          "risk": null,
+          "riskReason": null,
+          "required": false,
+          "groupId": "table:1",
+          "landmark": 2,
+          "navLandmark": null
+        },
+        {
+          "key": "button|Save|7",
+          "role": "button",
+          "name": "Save",
+          "tag": "button",
+          "selector": {
+            "role": "button",
+            "name": "Save",
+            "nth": 7,
+            "testId": null,
+            "css": "#backoff-provider-root > table > tbody > tr:nth-of-type(4) > td:nth-of-type(3) > button"
+          },
+          "box": {
+            "x": 0,
+            "y": 0,
+            "width": 0,
+            "height": 0
+          },
+          "visibility": "hidden",
+          "disabled": false,
+          "inDialog": false,
+          "href": null,
+          "risk": "destructive",
+          "riskReason": "button name matches action pattern /save/",
+          "required": null,
+          "groupId": "table:1",
+          "landmark": 2,
+          "navLandmark": null
+        },
+        {
+          "key": "combobox|Backoff override for openrouter|0",
+          "role": "combobox",
+          "name": "Backoff override for openrouter",
+          "tag": "select",
+          "selector": {
+            "role": "combobox",
+            "name": "Backoff override for openrouter",
+            "nth": 0,
+            "testId": null,
+            "css": "#backoff-provider-root > table > tbody > tr:nth-of-type(5) > td:nth-of-type(3) > select"
+          },
+          "box": {
+            "x": 0,
+            "y": 0,
+            "width": 0,
+            "height": 0
+          },
+          "visibility": "hidden",
+          "disabled": false,
+          "inDialog": false,
+          "href": null,
+          "risk": null,
+          "riskReason": null,
+          "required": false,
+          "groupId": "table:1",
+          "landmark": 2,
+          "navLandmark": null
+        },
+        {
+          "key": "button|Save|8",
+          "role": "button",
+          "name": "Save",
+          "tag": "button",
+          "selector": {
+            "role": "button",
+            "name": "Save",
+            "nth": 8,
+            "testId": null,
+            "css": "#backoff-provider-root > table > tbody > tr:nth-of-type(5) > td:nth-of-type(3) > button"
+          },
+          "box": {
+            "x": 0,
+            "y": 0,
+            "width": 0,
+            "height": 0
+          },
+          "visibility": "hidden",
+          "disabled": false,
+          "inDialog": false,
+          "href": null,
+          "risk": "destructive",
+          "riskReason": "button name matches action pattern /save/",
+          "required": null,
+          "groupId": "table:1",
+          "landmark": 2,
+          "navLandmark": null
+        },
+        {
+          "key": "combobox|Backoff override for subq|0",
+          "role": "combobox",
+          "name": "Backoff override for subq",
+          "tag": "select",
+          "selector": {
+            "role": "combobox",
+            "name": "Backoff override for subq",
+            "nth": 0,
+            "testId": null,
+            "css": "#backoff-provider-root > table > tbody > tr:nth-of-type(6) > td:nth-of-type(3) > select"
+          },
+          "box": {
+            "x": 0,
+            "y": 0,
+            "width": 0,
+            "height": 0
+          },
+          "visibility": "hidden",
+          "disabled": false,
+          "inDialog": false,
+          "href": null,
+          "risk": null,
+          "riskReason": null,
+          "required": false,
+          "groupId": "table:1",
+          "landmark": 2,
+          "navLandmark": null
+        },
+        {
+          "key": "button|Save|9",
+          "role": "button",
+          "name": "Save",
+          "tag": "button",
+          "selector": {
+            "role": "button",
+            "name": "Save",
+            "nth": 9,
+            "testId": null,
+            "css": "#backoff-provider-root > table > tbody > tr:nth-of-type(6) > td:nth-of-type(3) > button"
+          },
+          "box": {
+            "x": 0,
+            "y": 0,
+            "width": 0,
+            "height": 0
+          },
+          "visibility": "hidden",
+          "disabled": false,
+          "inDialog": false,
+          "href": null,
+          "risk": "destructive",
+          "riskReason": "button name matches action pattern /save/",
+          "required": null,
+          "groupId": "table:1",
+          "landmark": 2,
+          "navLandmark": null
+        },
+        {
+          "key": "combobox|Backoff override for grok|0",
+          "role": "combobox",
+          "name": "Backoff override for grok",
+          "tag": "select",
+          "selector": {
+            "role": "combobox",
+            "name": "Backoff override for grok",
+            "nth": 0,
+            "testId": null,
+            "css": "#backoff-provider-root > table > tbody > tr:nth-of-type(7) > td:nth-of-type(3) > select"
+          },
+          "box": {
+            "x": 0,
+            "y": 0,
+            "width": 0,
+            "height": 0
+          },
+          "visibility": "hidden",
+          "disabled": false,
+          "inDialog": false,
+          "href": null,
+          "risk": null,
+          "riskReason": null,
+          "required": false,
+          "groupId": "table:1",
+          "landmark": 2,
+          "navLandmark": null
+        },
+        {
+          "key": "button|Save|10",
+          "role": "button",
+          "name": "Save",
+          "tag": "button",
+          "selector": {
+            "role": "button",
+            "name": "Save",
+            "nth": 10,
+            "testId": null,
+            "css": "#backoff-provider-root > table > tbody > tr:nth-of-type(7) > td:nth-of-type(3) > button"
+          },
+          "box": {
+            "x": 0,
+            "y": 0,
+            "width": 0,
+            "height": 0
+          },
+          "visibility": "hidden",
+          "disabled": false,
+          "inDialog": false,
+          "href": null,
+          "risk": "destructive",
+          "riskReason": "button name matches action pattern /save/",
+          "required": null,
+          "groupId": "table:1",
+          "landmark": 2,
+          "navLandmark": null
+        },
+        {
+          "key": "combobox|Backoff override for ollama|0",
+          "role": "combobox",
+          "name": "Backoff override for ollama",
+          "tag": "select",
+          "selector": {
+            "role": "combobox",
+            "name": "Backoff override for ollama",
+            "nth": 0,
+            "testId": null,
+            "css": "#backoff-provider-root > table > tbody > tr:nth-of-type(8) > td:nth-of-type(3) > select"
+          },
+          "box": {
+            "x": 0,
+            "y": 0,
+            "width": 0,
+            "height": 0
+          },
+          "visibility": "hidden",
+          "disabled": false,
+          "inDialog": false,
+          "href": null,
+          "risk": null,
+          "riskReason": null,
+          "required": false,
+          "groupId": "table:1",
+          "landmark": 2,
+          "navLandmark": null
+        },
+        {
+          "key": "button|Save|11",
+          "role": "button",
+          "name": "Save",
+          "tag": "button",
+          "selector": {
+            "role": "button",
+            "name": "Save",
+            "nth": 11,
+            "testId": null,
+            "css": "#backoff-provider-root > table > tbody > tr:nth-of-type(8) > td:nth-of-type(3) > button"
+          },
+          "box": {
+            "x": 0,
+            "y": 0,
+            "width": 0,
+            "height": 0
+          },
+          "visibility": "hidden",
+          "disabled": false,
+          "inDialog": false,
+          "href": null,
+          "risk": "destructive",
+          "riskReason": "button name matches action pattern /save/",
+          "required": null,
+          "groupId": "table:1",
+          "landmark": 2,
+          "navLandmark": null
+        },
+        {
+          "key": "button|Close|0",
+          "role": "button",
+          "name": "Close",
+          "tag": "button",
+          "selector": {
+            "role": "button",
+            "name": "Close",
+            "nth": 0,
+            "testId": null,
+            "css": "#add-lane-dialog > div:nth-of-type(1) > button"
+          },
+          "box": {
+            "x": 0,
+            "y": 0,
+            "width": 0,
+            "height": 0
+          },
+          "visibility": "hidden",
+          "disabled": false,
+          "inDialog": false,
+          "href": null,
+          "risk": null,
+          "riskReason": null,
+          "required": null,
+          "groupId": null,
+          "landmark": null,
+          "navLandmark": null
+        },
+        {
+          "key": "textbox|Lane id|0",
+          "role": "textbox",
+          "name": "Lane id",
+          "tag": "input",
+          "selector": {
+            "role": "textbox",
+            "name": "Lane id",
+            "nth": 0,
+            "testId": null,
+            "css": "#add-lane-form > div:nth-of-type(1) > label:nth-of-type(1) > input"
+          },
+          "box": {
+            "x": 0,
+            "y": 0,
+            "width": 0,
+            "height": 0
+          },
+          "visibility": "hidden",
+          "disabled": false,
+          "inDialog": false,
+          "href": null,
+          "risk": null,
+          "riskReason": null,
+          "required": true,
+          "groupId": null,
+          "landmark": null,
+          "navLandmark": null
+        },
+        {
+          "key": "textbox|Provider|0",
+          "role": "textbox",
+          "name": "Provider",
+          "tag": "input",
+          "selector": {
+            "role": "textbox",
+            "name": "Provider",
+            "nth": 0,
+            "testId": null,
+            "css": "#add-lane-form > div:nth-of-type(1) > label:nth-of-type(2) > input"
+          },
+          "box": {
+            "x": 0,
+            "y": 0,
+            "width": 0,
+            "height": 0
+          },
+          "visibility": "hidden",
+          "disabled": false,
+          "inDialog": false,
+          "href": null,
+          "risk": null,
+          "riskReason": null,
+          "required": true,
+          "groupId": null,
+          "landmark": null,
+          "navLandmark": null
+        },
+        {
+          "key": "textbox|Model|0",
+          "role": "textbox",
+          "name": "Model",
+          "tag": "input",
+          "selector": {
+            "role": "textbox",
+            "name": "Model",
+            "nth": 0,
+            "testId": null,
+            "css": "#add-lane-form > div:nth-of-type(1) > label:nth-of-type(3) > input"
+          },
+          "box": {
+            "x": 0,
+            "y": 0,
+            "width": 0,
+            "height": 0
+          },
+          "visibility": "hidden",
+          "disabled": false,
+          "inDialog": false,
+          "href": null,
+          "risk": null,
+          "riskReason": null,
+          "required": true,
+          "groupId": null,
+          "landmark": null,
+          "navLandmark": null
+        },
+        {
+          "key": "textbox|Token Show|0",
+          "role": "textbox",
+          "name": "Token Show",
+          "tag": "input",
+          "selector": {
+            "role": "textbox",
+            "name": "Token Show",
+            "nth": 0,
+            "testId": null,
+            "css": "#add-lane-form > div:nth-of-type(1) > label:nth-of-type(4) > span:nth-of-type(2) > input"
+          },
+          "box": {
+            "x": 0,
+            "y": 0,
+            "width": 0,
+            "height": 0
+          },
+          "visibility": "hidden",
+          "disabled": false,
+          "inDialog": false,
+          "href": null,
+          "risk": null,
+          "riskReason": null,
+          "required": true,
+          "groupId": null,
+          "landmark": null,
+          "navLandmark": null
+        },
+        {
+          "key": "button|Show token|0",
+          "role": "button",
+          "name": "Show token",
+          "tag": "button",
+          "selector": {
+            "role": "button",
+            "name": "Show token",
+            "nth": 0,
+            "testId": null,
+            "css": "#add-lane-form > div:nth-of-type(1) > label:nth-of-type(4) > span:nth-of-type(2) > button"
+          },
+          "box": {
+            "x": 0,
+            "y": 0,
+            "width": 0,
+            "height": 0
+          },
+          "visibility": "hidden",
+          "disabled": false,
+          "inDialog": false,
+          "href": null,
+          "risk": null,
+          "riskReason": null,
+          "required": null,
+          "groupId": null,
+          "landmark": null,
+          "navLandmark": null
+        },
+        {
+          "key": "button|Cancel|0",
+          "role": "button",
+          "name": "Cancel",
+          "tag": "button",
+          "selector": {
+            "role": "button",
+            "name": "Cancel",
+            "nth": 0,
+            "testId": null,
+            "css": "#add-lane-form > div:nth-of-type(2) > button:nth-of-type(1)"
+          },
+          "box": {
+            "x": 0,
+            "y": 0,
+            "width": 0,
+            "height": 0
+          },
+          "visibility": "hidden",
+          "disabled": false,
+          "inDialog": false,
+          "href": null,
+          "risk": null,
+          "riskReason": null,
+          "required": null,
+          "groupId": null,
+          "landmark": null,
+          "navLandmark": null
+        },
+        {
+          "key": "button|Add lane|2",
+          "role": "button",
+          "name": "Add lane",
+          "tag": "button",
+          "selector": {
+            "role": "button",
+            "name": "Add lane",
+            "nth": 2,
+            "testId": null,
+            "css": "#add-lane-form > div:nth-of-type(2) > button:nth-of-type(2)"
+          },
+          "box": {
+            "x": 0,
+            "y": 0,
+            "width": 0,
+            "height": 0
+          },
+          "visibility": "hidden",
+          "disabled": false,
+          "inDialog": false,
+          "href": null,
+          "risk": "form-submit",
+          "riskReason": "submit control inside a form",
+          "required": null,
+          "groupId": null,
+          "landmark": null,
+          "navLandmark": null
+        }
+      ],
+      "discoveredAt": "2026-12-31T02:01:38.999Z",
+      "explored": true,
+      "actionsCapped": 0,
+      "depthCapped": true,
+      "screenshot": {
+        "path": "screens/d9a578b129500ac4.webp",
+        "kind": "full-page",
+        "format": "webp",
+        "width": 1280,
+        "height": 974,
+        "scrollX": 0,
+        "scrollY": 0
+      },
+      "landmarks": [
+        {
+          "role": "banner",
+          "name": null,
+          "box": {
+            "x": 0,
+            "y": 0,
+            "width": 1280,
+            "height": 57
+          }
+        },
+        {
+          "role": "navigation",
+          "name": "Dashboard",
+          "box": {
+            "x": 171,
+            "y": 12,
+            "width": 891,
+            "height": 33
+          }
+        },
+        {
+          "role": "main",
+          "name": null,
+          "box": {
+            "x": 20,
+            "y": 57,
+            "width": 1240,
+            "height": 917
+          }
+        },
+        {
+          "role": "region",
+          "name": "Lanes",
+          "box": {
+            "x": 44,
+            "y": 81,
+            "width": 1192,
+            "height": 805
+          }
+        },
+        {
+          "role": "region",
+          "name": "All lanes",
+          "box": {
+            "x": 44,
+            "y": 256,
+            "width": 1192,
+            "height": 163
+          }
+        },
+        {
+          "role": "region",
+          "name": "Fleet scope",
+          "box": {
+            "x": 44,
+            "y": 443,
+            "width": 487,
+            "height": 159
+          }
+        },
+        {
+          "role": "region",
+          "name": "Last swaps",
+          "box": {
+            "x": 555,
+            "y": 443,
+            "width": 681,
+            "height": 159
+          }
+        },
+        {
+          "role": "region",
+          "name": "Connect a coding agent",
+          "box": {
+            "x": 44,
+            "y": 627,
+            "width": 1192,
+            "height": 260
+          }
+        }
+      ],
+      "stepMarkers": {
+        "ariaCurrentStep": false,
+        "text": null,
+        "current": null,
+        "total": null,
+        "progressbar": false,
+        "stepList": false
+      },
+      "styles": {
+        "sampled": 108,
+        "fontSizes": {
+          "14px": 14,
+          "16px": 5,
+          "13px": 17,
+          "24px": 6,
+          "12.88px": 1,
+          "12px": 7
+        },
+        "fontFamilies": {
+          "system-ui, -apple-system, \"system-ui\", \"Segoe UI\", \"Helvetica Neue\", Arial, sans-serif": 46,
+          "ui-monospace, \"SF Mono\", \"Cascadia Mono\", \"Roboto Mono\", \"JetBrains Mono\", Menlo, Consolas, monospace": 4
+        },
+        "textColors": {
+          "rgb(255, 255, 255)": 2,
+          "rgb(16, 30, 56)": 11,
+          "rgb(71, 87, 117)": 35,
+          "rgb(36, 82, 204)": 2
+        },
+        "spacing": {
+          "8px": 10,
+          "12px": 49,
+          "20px": 6,
+          "24px": 29,
+          "4px": 7,
+          "6px": 15,
+          "16px": 21,
+          "64px": 1,
+          "14px": 1,
+          "5px": 6,
+          "10px": 4
+        }
+      },
+      "contrastSamples": [
+        {
+          "fg": "rgb(71, 87, 117)",
+          "bg": "",
+          "fontSizePx": 14,
+          "fontWeight": 400,
+          "box": {
+            "x": 45,
+            "y": 349,
+            "width": 1190,
+            "height": 69
+          },
+          "controlKey": null
+        },
+        {
+          "fg": "rgb(16, 30, 56)",
+          "bg": "",
+          "fontSizePx": 14,
+          "fontWeight": 700,
+          "box": {
+            "x": 65,
+            "y": 375,
+            "width": 153,
+            "height": 17
+          },
+          "controlKey": null
+        },
+        {
+          "fg": "rgb(71, 87, 117)",
+          "bg": "",
+          "fontSizePx": 14,
+          "fontWeight": 400,
+          "box": {
+            "x": 310,
+            "y": 375,
+            "width": 57,
+            "height": 17
+          },
+          "controlKey": null
+        },
+        {
+          "fg": "rgb(71, 87, 117)",
+          "bg": "",
+          "fontSizePx": 12.88,
+          "fontWeight": 400,
+          "box": {
+            "x": 496,
+            "y": 377,
+            "width": 31,
+            "height": 15
+          },
+          "controlKey": null
+        },
+        {
+          "fg": "rgb(36, 82, 204)",
+          "bg": "",
+          "fontSizePx": 14,
+          "fontWeight": 400,
+          "box": {
+            "x": 812,
+            "y": 375,
+            "width": 31,
+            "height": 17
+          },
+          "controlKey": "link|docs|0"
+        }
+      ],
+      "audits": {
+        "engines": {
+          "axe": {
+            "engine": "axe",
+            "version": "4.14.1",
+            "sec": 0.099749,
+            "violations": [],
+            "rawPath": null,
+            "error": null
+          },
+          "ibm": null
+        },
+        "contrast": {
+          "wcag2Failures": 0,
+          "apcaFailures": 0,
+          "failing": []
+        }
+      }
+    }
+  ],
+  "edges": [
+    {
+      "from": "d9a578b129500ac4",
+      "to": null,
+      "action": {
+        "type": "click",
+        "controlKey": "link|read the script first|0",
+        "value": "https://github.com/mdostal/heimdall/blob/dev/scripts/install.sh"
+      },
+      "label": "click link \"read the script first\"",
+      "activated": false,
+      "risk": "outbound",
+      "targetUrl": "https://github.com/mdostal/heimdall/blob/dev/scripts/install.sh",
+      "note": "link leaves the app (https://github.com)"
+    }
+  ]
+}

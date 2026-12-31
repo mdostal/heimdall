@@ -1,0 +1,11 @@
+{
+  "issue": "PANT-4654",
+  "date": "2026-12-30 America/Chicago (raw timestamps UTC 2026-12-31)",
+  "source_base": "b303e3a988ebf64116b4b7940ddd16e65c40056f",
+  "ariadne_commit": "a30376e4ac3fa78e94c61b0dfa8d765ca62f9664",
+  "plugin_hive_commit": "8be90f57179899a16e797a76ce792e1b9f7f7920",
+  "node": "v24.18.1",
+  "browser": "Playwright Chromium",
+  "role": "isolated local, no production data",
+  "crawl_scope": "Entry screen only, maxStates=1, maxDepth=0. Additional navigation screenshots are supplementary browser checks, not Ariadne crawls."
+}

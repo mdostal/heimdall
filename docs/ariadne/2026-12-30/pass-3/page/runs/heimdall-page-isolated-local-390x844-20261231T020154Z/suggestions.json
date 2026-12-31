@@ -1,0 +1,32 @@
+{
+  "suggestionsVersion": 1,
+  "snapshotId": "heimdall-page-isolated-local-390x844-20261231T020154Z",
+  "crawlSet": "heimdall-page-isolated-local-set-20261231T020154Z",
+  "suggestions": [
+    {
+      "id": "2505304da71ea9fb",
+      "routePrefix": "/heimdall/docs",
+      "name": "Route a build task",
+      "from": {
+        "route": "/heimdall/docs"
+      },
+      "to": {
+        "control": {
+          "role": "button",
+          "name": "Route a build task"
+        }
+      },
+      "evidence": [
+        {
+          "rule": "verb",
+          "stateId": "62afd82f7b3058a4",
+          "detail": "button \"Route a build task\" (verb \"build\")"
+        }
+      ],
+      "featureId": "/heimdall/docs|install",
+      "score": 3,
+      "firstSeenAt": "2026-12-31T02:01:56.728Z",
+      "snapshotId": "heimdall-page-isolated-local-390x844-20261231T020154Z"
+    }
+  ]
+}

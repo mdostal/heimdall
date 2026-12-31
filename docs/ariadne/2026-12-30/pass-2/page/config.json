@@ -1,0 +1,25 @@
+{
+  "target": "heimdall-page",
+  "startUrl": "http://127.0.0.1:18080/heimdall/docs/",
+  "role": {
+    "name": "isolated-local"
+  },
+  "outDir": "$WORKSPACE/heimdall/docs/ariadne/2026-12-30/pass-2/page/runs",
+  "budget": {
+    "maxStates": 1,
+    "maxDepth": 0,
+    "timeLimitSec": 60
+  },
+  "politeness": {
+    "actionDelayMs": 250,
+    "settleTimeoutMs": 1500
+  },
+  "contrast": {
+    "maxStates": 1,
+    "uiLaws": true
+  },
+  "motion": {
+    "enabled": true,
+    "observeCrawl": true
+  }
+}
