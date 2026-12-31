@@ -148,6 +148,7 @@ groups:
     each: {number: n, while: "HEIMDALL_LANE_{n}_ID"}
     title: "HEIMDALL_LANE_{n}_ID"
     overridden_by: HEIMDALL_LANES_JSON
+    affected_by: heimdall.model_tracking
     settings:
       - key: heimdall.lane.{n}.id
         label: Name

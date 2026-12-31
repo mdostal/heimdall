@@ -195,6 +195,15 @@ test("the limits of a number are those of the policy loader", () => {
   }
 });
 
+test("the lanes name the setting that decides which model they use", () => {
+  const { data, service } = load();
+  const group = data.groups.find((item: { id: string }) => item.id === "lane");
+  assert.equal(group.affected_by, "heimdall.model_tracking");
+  // Vesta shows this text above the lanes, so it has to say all that matters there.
+  const about = service.find((setting) => setting.key === group.affected_by)?.about ?? "";
+  for (const said of ["`best`", "`configured`", "newest model", "core-runners"]) assert.ok(about.includes(said), said);
+});
+
 test("everything has a name for the screen", () => {
   const { data, service, lane, policy, worker, machine } = load();
   assert.ok([data, ...data.groups, ...service, ...lane, ...policy, ...worker, ...machine].every((item) => item.label));
