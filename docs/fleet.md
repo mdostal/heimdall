@@ -69,7 +69,8 @@ A worker's `fallback_lanes` (optional, a list of lane ids) are the lanes that ca
 so the worker keeps getting work, and goes back to `lane_id` when that lane recovers. Set it only
 for a worker whose CLI asks `POST /route` with `credential_for` before each run (see
 [api-reference.md](api-reference.md)); on any other worker the run would still use the lane that is
-down.
+down. `GET /fleet/available` marks such a worker `per_run_lane: true`: a limit one of its runs hit says
+nothing about the next run's lane, so a dispatcher follows Heimdall's answer instead of holding the agent.
 
 A worker can also be registered at runtime with `POST /fleet/workers` (persisted in the state
 DB). A declared worker wins over a registered one with the same id. An entry Heimdall can't use

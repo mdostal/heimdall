@@ -408,6 +408,9 @@ test("PANT-4768: a worker with fallback lanes stays available on the first lane 
     assert.deepEqual(pick([api("claude@demo-work", down), api("api@two")]), ["api@two"]);
     assert.deepEqual(pick([api("claude@demo-work", down), api("api@one", down), api("api@two", down)]), []);
     assert.deepEqual(pick([api("claude@demo-work"), api("api@one", down), api("api@two", down)]), ["claude@demo-work"]);
+    // Callers read per_run_lane so they don't bench the agent for an earlier run's limit.
+    assert.equal(fleet.available([api("claude@demo-work")], { now: at(0) }).candidates[0]!.per_run_lane, true);
+    assert.equal(fleet.available([api("claude@demo-work", down)], { now: at(0) }).unavailable_agents[0]!.per_run_lane, true);
   });
 });
 

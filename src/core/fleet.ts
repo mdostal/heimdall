@@ -178,6 +178,8 @@ export interface FleetWorkerView {
   hold: boolean;
   override: "off" | null;
   agents: FleetAgent[];
+  /** Present when the worker has fallback_lanes: one failed run says nothing about the next one's lane. */
+  per_run_lane?: true;
 }
 
 export interface FleetMachineView {
@@ -229,6 +231,8 @@ export interface FleetCandidate {
   cap: number;
   running: number | null;
   agents: FleetAgent[];
+  /** Each run asks Heimdall which lane pays, so callers must not hold this worker for an earlier run's limit. */
+  per_run_lane?: true;
 }
 
 export interface FleetAvailability {
@@ -240,7 +244,7 @@ export interface FleetAvailability {
   pick: FleetCandidate | null;
   candidates: FleetCandidate[];
   /** Agents that must get no new work now, with the reason. */
-  unavailable_agents: Array<{ name: string; role: FleetAgentRole; worker_id: string; reason: string; hold: boolean }>;
+  unavailable_agents: Array<{ name: string; role: FleetAgentRole; worker_id: string; reason: string; hold: boolean; per_run_lane?: true }>;
 }
 
 const POLICY_DEFAULTS = { step_seconds: 60, quiet_minutes: 5, report_stale_seconds: 180 };
@@ -857,6 +861,7 @@ export class Fleet {
         hold,
         override,
         agents: worker.agents,
+        ...(worker.fallback_lanes ? { per_run_lane: true as const } : {}),
       };
     });
 
@@ -911,7 +916,7 @@ export class Fleet {
         const agents = worker.agents.filter(matches);
         if (agents.length === 0) continue;
         if (!worker.available) {
-          for (const agent of agents) unavailable_agents.push({ name: agent.name, role: agent.role, worker_id: worker.worker_id, reason: worker.reason ?? "unavailable", hold: worker.hold });
+          for (const agent of agents) unavailable_agents.push({ name: agent.name, role: agent.role, worker_id: worker.worker_id, reason: worker.reason ?? "unavailable", hold: worker.hold, ...(worker.per_run_lane ? { per_run_lane: true as const } : {}) });
           continue;
         }
         candidates.push({
@@ -928,6 +933,7 @@ export class Fleet {
           cap: worker.cap,
           running: worker.running,
           agents,
+          ...(worker.per_run_lane ? { per_run_lane: true as const } : {}),
           order,
         });
       }
