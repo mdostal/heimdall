@@ -42,7 +42,11 @@ import {
   setRoutingStrategy,
   type AddLaneInput,
 } from "./http-server.js";
-import { getActiveRoutingStrategyName, getModelSwapsReport, getRoutingStrategyNames, getScoredRoute, reportRouteOutcome, parseTaskType } from "../core/route-selector.js";
+import {
+  getActiveRoutingStrategyName, getModelSwapsReport, getRoutingStrategyNames, getScoredRoute, reportRouteOutcome, parseTaskType,
+  parseAttempt, parseCandidateLanes, parsePriority, parseQueuedSince, parseTierPin, PRIORITIES,
+} from "../core/route-selector.js";
+import { TIERS } from "../core/routing/class-policy.js";
 import { COMPLEXITIES, parseComplexity } from "../core/routing/complexity.js";
 import { refreshModelCatalog, getModelCatalog, setModelEnabled } from "../core/model-catalog.js";
 import { getModelRole, getModelRoles, installModelRoles } from "../core/model-roles.js";
@@ -273,6 +277,24 @@ export function listLaneToolsDescriptor() {
             type: "string" as const,
             description: "Workspace/board the task belongs to (e.g. pantheon, firefly-events); recorded for the weekly model-mix report (GET /reports/model-mix).",
           },
+          priority: {
+            type: "string" as const,
+            enum: ["p0", "p1", "p2", "p3"],
+            description:
+              "Route contract v2 (heimdall#136): the ticket priority. Sending priority, tier_pin or candidate_lanes applies the policy's class rules: a class's capability floor is never undercut (queue with retry_after instead), and a class whose rule allows it may downgrade with downgrade_reason.",
+          },
+          queued_since: { type: "string" as const, description: "ISO 8601 time the caller started waiting to dispatch this work; drives downgrade_after rules." },
+          attempt: { type: "integer" as const, minimum: 1, description: "The caller's dispatch attempt number (1 = first)." },
+          tier_pin: {
+            type: "string" as const,
+            enum: ["premium", "standard", "economy"],
+            description: "Route contract v2: pin the ticket to at least this tier; it queues rather than step below.",
+          },
+          candidate_lanes: {
+            type: "array" as const,
+            items: { type: "string" as const },
+            description: "Route contract v2: the only lanes this request may be served by. A lane outside the list is never chosen.",
+          },
         },
         required: ["task_id", "task_type"],
       },
@@ -435,7 +457,10 @@ export function callModelsSetEnabledTool(store: StateStore, args: unknown) {
 }
 
 export function callRouteSelectionTool(registry: LaneRegistry, store: StateStore, args: unknown) {
-  const input = (args ?? {}) as { task_id?: unknown; task_type?: unknown; estimated_cost?: unknown; work_class?: unknown; complexity?: unknown; workspace?: unknown };
+  const input = (args ?? {}) as {
+    task_id?: unknown; task_type?: unknown; estimated_cost?: unknown; work_class?: unknown; complexity?: unknown; workspace?: unknown;
+    priority?: unknown; queued_since?: unknown; attempt?: unknown; tier_pin?: unknown; candidate_lanes?: unknown;
+  };
   const taskId = typeof input.task_id === "string" ? input.task_id : "";
   const taskType = parseTaskType(typeof input.task_type === "string" ? input.task_type : null);
   if (!taskId || !taskType) {
@@ -446,7 +471,31 @@ export function callRouteSelectionTool(registry: LaneRegistry, store: StateStore
   const complexity = parseComplexity(input.complexity);
   if (complexity === null) return textResult({ ok: false, error: "invalid_complexity", allowed_complexities: COMPLEXITIES });
   const workspace = typeof input.workspace === "string" ? input.workspace : undefined;
-  return textResult(getScoredRoute({ task_id: taskId, task_type: taskType, estimated_cost: estimatedCost, work_class: workClass, complexity, workspace }, registry, store));
+  // heimdall#136: route contract v2 fields, parsed the same way POST /route parses them.
+  const priority = parsePriority(input.priority);
+  if (priority === null) return textResult({ ok: false, error: "invalid_priority", allowed_priorities: PRIORITIES });
+  const queuedSince = parseQueuedSince(input.queued_since);
+  if (queuedSince === null) return textResult({ ok: false, error: "invalid_queued_since", message: "queued_since must be an ISO 8601 timestamp" });
+  const attempt = parseAttempt(input.attempt);
+  if (attempt === null) return textResult({ ok: false, error: "invalid_attempt", message: "attempt must be a positive integer" });
+  const tierPin = parseTierPin(input.tier_pin);
+  if (tierPin === null) return textResult({ ok: false, error: "invalid_tier_pin", allowed_tiers: TIERS });
+  const candidateLanes = parseCandidateLanes(input.candidate_lanes);
+  if (candidateLanes === null) return textResult({ ok: false, error: "invalid_candidate_lanes", message: "candidate_lanes must be a non-empty array of lane ids" });
+  return textResult(
+    getScoredRoute(
+      {
+        task_id: taskId, task_type: taskType, estimated_cost: estimatedCost, work_class: workClass, complexity, workspace,
+        ...(priority !== undefined ? { priority } : {}),
+        ...(queuedSince !== undefined ? { queued_since: queuedSince } : {}),
+        ...(attempt !== undefined ? { attempt } : {}),
+        ...(tierPin !== undefined ? { tier_pin: tierPin } : {}),
+        ...(candidateLanes !== undefined ? { candidate_lanes: candidateLanes } : {}),
+      },
+      registry,
+      store,
+    ),
+  );
 }
 
 export function callRouteModelSwapsTool(store: StateStore, args: unknown) {

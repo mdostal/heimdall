@@ -374,8 +374,8 @@ Policy `version: "1.1"` adds the tier rule for each work class: which tier
 (`premium`, `standard`, `economy`) the work may run on, and what happens when
 nothing at its preferred tier is usable. It is additive: a `"1.0"` file loads
 exactly as before, and a `"1.0"` file that uses a 1.1 key is rejected rather
-than having it ignored. **Nothing in routing reads these sections yet**; route
-contract v2 (heimdall#136) does.
+than having it ignored. Route contract v2 (heimdall#136, below) reads these
+sections when a request sends `priority`, `tier_pin` or `candidate_lanes`.
 
 ```yaml
 version: "1.1"
@@ -429,6 +429,59 @@ on), which is unchanged. The two can name the same class. A class marked
 `work_class_tiers` too. A tier rule key put under `work_classes` is rejected
 with a message naming `work_class_tiers`, and the tier rules alone never turn
 level routing on.
+
+### Route contract v2: route, queue or downgrade (heimdall#136)
+
+`POST /route`, MCP `heimdall.route_selection` and `heimdall route` take these
+optional fields (CLI flags in brackets):
+
+| Field | Meaning |
+|---|---|
+| `work_class` | the class to look up in `work_class_tiers`; else `task_type`, else `default_work_class` |
+| `priority` (`--priority`) | `p0`..`p3`; applies `priority_overrides` |
+| `queued_since` (`--queued-since`) | ISO time the work first queued; drives `downgrade_after` |
+| `attempt` (`--attempt`) | integer ≥ 1; recorded |
+| `tier_pin` (`--tier-pin`) | `premium`, `standard` or `economy`; floor and preference become that tier, and the rule `queue` |
+| `candidate_lanes` (`--candidate-lanes a,b`) | the only lanes that may be chosen |
+
+A bad value is `400` (`invalid_tier_pin`, `invalid_candidate_lanes`, ...) over
+HTTP, `{ok:false, error}` over MCP and exit 1 in the CLI.
+
+`candidate_lanes` always narrows the candidates. The class step runs when the
+request sends `priority`, `tier_pin` or `candidate_lanes` **and** the policy is
+1.1. A request with none of them, or `work_class` alone, routes exactly as
+before and its answer has no new keys.
+
+The class step takes `resolveClassPolicy(work_class, priority, tier_pin)` and
+raises its floor to the lowest level heimdall#142's `work_classes` gate
+allows: **the stricter floor wins**. A lane's tier comes from its level, else
+`tier_by_model`, else `standard`. Then:
+
+- **route**: a usable lane at the preferred tier or above. A free-form class
+  instead takes the cheapest healthy tier at or above its floor, and uses a
+  premium lane only when `premium_reserve.free_form_may_use_premium` allows and
+  no observed limit event puts its `used_percent` into the reserved
+  `headroom_fraction` (usage is never estimated; with no observed limit the
+  lane counts as having headroom).
+- **downgrade** (`on_unavailable: downgrade`, or `downgrade_after` once
+  `queued_since` is older than `max_wait`): a lane at `downgrade_to`, never
+  below the floor. The answer carries `downgrade_reason`.
+- **queue**: nothing usable at or above the floor (or `downgrade_after` still
+  waiting). The answer carries `retry_after` and `retry_after_source`:
+  `observed_reset` (the earliest future reset an in-scope lane at the target
+  tier reported: manual reset, status `reset_at`, exhausted limit
+  `resets_at`), `max_wait` (when `downgrade_after` will downgrade), or
+  `poll_interval` (now + 5 minutes).
+- **no_route**: only when `candidate_lanes` was sent and no lane in it serves
+  the floor. A class whose floor lane is simply down queues.
+
+Nothing is ever served below its floor, and no lane outside `candidate_lanes`
+is ever chosen or ranked. The answer adds `class_policy` (`work_class`,
+`tier_floor`, `tier_prefer`, `on_unavailable`, `free_form`, `tier_target`,
+`tier_served`, `candidate_lanes`), and the ledger fills `tier_pin`,
+`candidate_lanes_sent` and `downgrade_reason`, with `tier_requested` set to the
+preferred tier. `premium_max_free_form_inflight` and `alert_after` are not
+enforced yet (heimdall#137).
 
 ## Requesting a route
 

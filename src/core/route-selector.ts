@@ -30,6 +30,9 @@ import {
   type FablePace,
 } from "./routing/complexity.js";
 import { buildModelMixReport, DEFAULT_REPORT_DAYS, reportWindow, type ModelMixReport } from "./routing/model-mix-report.js";
+import { isTier, resolveClassPolicy, type ClassPolicy, type ResolvedClassPolicy, type Tier } from "./routing/class-policy.js";
+import { applyClassRouting, raiseFloor, type RetryAfterSource, type TieredLane } from "./routing/class-routing.js";
+import { getLaneTier } from "./lane-tier.js";
 
 export { TASK_TYPES, type TaskType, parseTaskType };
 
@@ -175,6 +178,8 @@ interface RoutePolicyFilters {
   maxUsage: MaxUsagePolicy;
   /** PANT-2324 — the policy's complexity_routing section when present and enabled. */
   complexity: ComplexityRoutingPolicy | null;
+  /** heimdall#136 — the policy 1.1 class sections; null for a 1.0 file or no file. */
+  classPolicy: ClassPolicy | null;
 }
 let cachedFilters: RoutePolicyFilters | null = null;
 
@@ -189,7 +194,7 @@ let cachedFilters: RoutePolicyFilters | null = null;
 function getRoutePolicyFilters(): RoutePolicyFilters {
   if (cachedFilters) return cachedFilters;
   const path = routePolicyPath ?? DEFAULT_POLICY_PATH;
-  if (!existsSync(path)) return { excluded: new Set(), credentialOrder: {}, levels: null, swap: false, maxUsage: { ...DEFAULT_MAX_USAGE_POLICY }, complexity: null };
+  if (!existsSync(path)) return { excluded: new Set(), credentialOrder: {}, levels: null, swap: false, maxUsage: { ...DEFAULT_MAX_USAGE_POLICY }, complexity: null, classPolicy: null };
   const policy = PolicyLoader.load(path);
   cachedFilters = {
     excluded: new Set(policy.excluded_lanes),
@@ -198,6 +203,7 @@ function getRoutePolicyFilters(): RoutePolicyFilters {
     swap: policy.model_swap.enabled,
     maxUsage: policy.max_usage,
     complexity: policy.complexity_routing?.enabled ? policy.complexity_routing : null,
+    classPolicy: policy.class_policy ?? null,
   };
   return cachedFilters;
 }
@@ -827,7 +833,7 @@ export interface RouteRequest {
   complexity?: Complexity;
   /** PANT-2325 — the workspace/board this task belongs to (e.g. pantheon, firefly-events); recorded for the model-mix report. */
   workspace?: string;
-  /** PANT-2956 — p0..p3; recorded on the ledger row. Routing doesn't act on it yet (heimdall#136). */
+  /** PANT-2956 — p0..p3; recorded on the ledger row. heimdall#136: sending it turns on the class policy (see usesClassPolicy). */
   priority?: Priority;
   /** PANT-2956 — when the caller started waiting to dispatch this work (ISO); the ledger records the wait. */
   queued_since?: string;
@@ -837,6 +843,31 @@ export interface RouteRequest {
   credential_for?: string;
   /** PANT-4768 — the model the run will use; a lane whose limit blocks it is skipped. Only read with credential_for. */
   model?: string;
+  /** heimdall#136 — the ticket's tier pin: raises the floor and preferred tier to it and makes the rule queue. */
+  tier_pin?: Tier;
+  /** heimdall#136 — the only lanes this request may be served by; a lane outside the list is never chosen. */
+  candidate_lanes?: string[];
+}
+
+/** heimdall#136: an optional tier pin. undefined when absent, null when present but not premium/standard/economy. */
+export function parseTierPin(value: unknown): Tier | undefined | null {
+  if (value === undefined || value === null) return undefined;
+  if (typeof value !== "string") return null;
+  const normalized = value.trim().toLowerCase();
+  return isTier(normalized) ? normalized : null;
+}
+
+/**
+ * heimdall#136: an optional list of lane ids. Accepts an array of strings or
+ * a comma-separated string. undefined when absent, null when present but not
+ * a non-empty list of non-empty strings. Duplicates are dropped.
+ */
+export function parseCandidateLanes(value: unknown): string[] | undefined | null {
+  if (value === undefined || value === null) return undefined;
+  const items = typeof value === "string" ? value.split(",") : Array.isArray(value) ? value : null;
+  if (items === null || items.some((item) => typeof item !== "string")) return null;
+  const lanes = [...new Set((items as string[]).map((item) => item.trim()))];
+  return lanes.length > 0 && lanes.every((lane) => lane.length > 0) ? lanes : null;
 }
 
 export const PRIORITIES = ["p0", "p1", "p2", "p3"] as const;
@@ -873,8 +904,9 @@ export interface RouteResult {
   policy_version: string | null;
   /** heimdall#123 — lanes withheld by the policy's excluded_lanes ([] when none). */
   excluded_lanes: readonly string[];
-  /** heimdall#142 slice 3 — "queue" when the level gate left no lane (see RouteVerdict). */
-  verdict: "route" | "queue" | "no_route";
+  /** heimdall#142 slice 3 — "queue" when the level gate left no lane (see RouteVerdict).
+   * heimdall#136 — "downgrade" when the class policy served a lower tier than preferred (never below the floor). */
+  verdict: "route" | "downgrade" | "queue" | "no_route";
   /** For a queue: the earliest reset Heimdall knows of for an allowed-level model; else null. */
   resets_at: string | null;
   /** The work class and levels the decision was judged under; null when the policy configures no levels. */
@@ -907,6 +939,29 @@ export interface RouteResult {
   model_selection: ModelSelection | null;
   /** PANT-4768 — present only for a credential_for request: the chosen lane's credential reference (never a value). */
   credential_ref?: string | null;
+  /** heimdall#136 — ISO time to ask again on a queue under the class policy; null otherwise. Present only on a contract v2 request. */
+  retry_after?: string | null;
+  /** heimdall#136 — where retry_after came from. Present only on a contract v2 request. */
+  retry_after_source?: RetryAfterSource | null;
+  /** heimdall#136 — why a downgrade served a lower tier; null otherwise. Present only on a contract v2 request. */
+  downgrade_reason?: string | null;
+  /** heimdall#136 — the class rule the decision was judged under. Present only on a contract v2 request. */
+  class_policy?: RouteClassPolicyDetail | null;
+}
+
+/** heimdall#136: the resolved class rule on a contract v2 result. */
+export interface RouteClassPolicyDetail {
+  work_class: string | null;
+  tier_floor: Tier;
+  tier_prefer: Tier;
+  on_unavailable: ResolvedClassPolicy["on_unavailable"];
+  free_form: boolean;
+  /** The tier the candidates were taken at; null on a queue or no_route. */
+  tier_target: Tier | null;
+  /** The chosen lane's tier; null with no lane. */
+  tier_served: Tier | null;
+  /** candidate_lanes as sent; null when not sent. */
+  candidate_lanes: readonly string[] | null;
 }
 
 // hdl-rr-03: one module-level ScoredStrategy instance — mirrors
@@ -1026,8 +1081,14 @@ export function getScoredRoute(
     ? getCredentialCandidates(registry, store, request.credential_for!, request.model, options.now ?? new Date())
     : getRoutingCandidates(registry, store, request.task_type, { ...options, workClass: request.work_class, complexity });
   requestDispatchProbes(registry, store);
+  const now = options.now ?? new Date();
+  const classStep = forCredential ? null : applyRequestClassPolicy(request, routing, registry, store, options, now);
   const { candidates, excludedLanes, levelGate, levelWithheld, candidateLevels } = routing;
-  const queued = forCredential ? candidates.length === 0 : isQueue(routing);
+  const queued = forCredential
+    ? candidates.length === 0
+    : classStep
+      ? classStep.outcome.verdict === "queue"
+      : isQueue(routing);
   // The scored strategy still runs on a queue, so the decision (and why no
   // lane was chosen) is in the ledger like every other no-route decision.
   const { lane, detail } = scoredStrategyForRouteEndpoint.selectRoute({
@@ -1050,7 +1111,7 @@ export function getScoredRoute(
     experiment_arm: detail?.experimentArm ?? null,
     policy_version: detail?.policyVersion ?? null,
     excluded_lanes: excludedLanes,
-    verdict: lane ? "route" : queued ? "queue" : "no_route",
+    verdict: lane ? (classStep?.outcome.verdict === "downgrade" ? "downgrade" : "route") : queued ? "queue" : "no_route",
     resets_at: queued ? routing.queueResetsAt : null,
     work_class: levelGate?.work_class ?? routing.complexity?.work_class ?? null,
     allowed_levels: levelGate?.allowed_levels ?? null,
@@ -1065,11 +1126,149 @@ export function getScoredRoute(
     complexity,
     model_selection: routing.complexity ? modelSelection(routing.complexity, lane?.lane_id ?? null) : null,
   };
+  if (classStep) {
+    const { rule, outcome, tiers } = classStep;
+    const tierServed = lane ? (tiers.get(lane.lane_id) ?? null) : null;
+    result.retry_after = lane ? null : outcome.retry_after;
+    result.retry_after_source = lane ? null : outcome.retry_after_source;
+    result.downgrade_reason = lane ? outcome.downgrade_reason : null;
+    result.work_class = result.work_class ?? request.work_class ?? rule.work_class;
+    result.class_policy = {
+      work_class: rule.work_class,
+      tier_floor: rule.tier_floor,
+      tier_prefer: rule.tier_prefer,
+      on_unavailable: rule.on_unavailable,
+      free_form: rule.free_form,
+      tier_target: outcome.tier_target,
+      tier_served: tierServed,
+      candidate_lanes: request.candidate_lanes ?? null,
+    };
+    if (!lane && queued) result.resets_at = outcome.retry_after_source === "observed_reset" ? outcome.retry_after : routing.queueResetsAt;
+  }
   if (result.decision_id !== null) {
     recordDecisionModel(result, request.workspace);
-    recordDecisionTier(result, request, candidates, options.now ?? new Date());
+    recordDecisionTier(result, request, candidates, now);
   }
   return result;
+}
+
+/**
+ * heimdall#136: contract v2 applies the class policy only when the request
+ * sends one of the v2 fields (priority, tier_pin, candidate_lanes) and the
+ * policy has the 1.1 class sections. A request without them is routed
+ * exactly as before, so existing callers see no change.
+ */
+function usesClassPolicy(request: RouteRequest): boolean {
+  return request.priority !== undefined || request.tier_pin !== undefined || request.candidate_lanes !== undefined;
+}
+
+/** The lowest level the level gate allows (the levels floor); null with no level gate. */
+function levelFloor(gate: LevelGate | null): Tier | null {
+  if (!gate || gate.allowed_levels.length === 0) return null;
+  return [...gate.allowed_levels].sort((a, b) => LEVELS.indexOf(b) - LEVELS.indexOf(a))[0];
+}
+
+interface ClassStep {
+  rule: ResolvedClassPolicy;
+  outcome: ReturnType<typeof applyClassRouting<Lane>>;
+  /** Tier of every lane in scope. */
+  tiers: Map<string, Tier>;
+}
+
+/**
+ * heimdall#136: narrows `routing.candidates` to the request's candidate_lanes,
+ * then applies the class rule (work_class_tiers + priority_overrides + tier
+ * pin, with the levels floor) before the scoring strategy. Mutates
+ * `routing.candidates`. Returns null when contract v2 doesn't apply, in which
+ * case `routing` is untouched.
+ */
+function applyRequestClassPolicy(
+  request: RouteRequest,
+  routing: RoutingCandidates,
+  registry: LaneRegistry,
+  store: StateStore,
+  options: RouteOptions,
+  now: Date,
+): ClassStep | null {
+  const { classPolicy, excluded } = getRoutePolicyFilters();
+  const allowedIds = request.candidate_lanes ? new Set(request.candidate_lanes) : null;
+  if (!usesClassPolicy(request)) return null;
+  if (!classPolicy) {
+    // A 1.0 policy has no class rules; candidate_lanes still narrows, and
+    // never lets a lane outside the list through.
+    if (allowedIds) routing.candidates = routing.candidates.filter((lane) => allowedIds.has(lane.lane_id));
+    return null;
+  }
+
+  const tierByModel = classPolicy.tier_by_model;
+  const tiers = new Map<string, Tier>();
+  const tierOf = (lane: Lane): Tier => {
+    let tier = tiers.get(lane.lane_id);
+    if (tier === undefined) {
+      tier = routing.candidateLevels.get(lane.lane_id) ?? getLaneTier(lane, store, tierByModel).tier;
+      tiers.set(lane.lane_id, tier);
+    }
+    return tier;
+  };
+  const tiered = (lane: Lane): TieredLane<Lane> => ({ lane, lane_id: lane.lane_id, tier: tierOf(lane) });
+
+  const candidates = routing.candidates.filter((lane) => !allowedIds || allowedIds.has(lane.lane_id)).map(tiered);
+  const inScope = registry
+    .list()
+    .filter((lane) =>
+      (!allowedIds || allowedIds.has(lane.lane_id)) &&
+      !excluded.has(lane.lane_id) &&
+      !options.excludeLanes?.has(lane.lane_id) &&
+      store.getManualOverride(lane.lane_id) !== "disabled" &&
+      (lane.credential !== null || subscription(lane) === "personal"))
+    .map(tiered);
+
+  const statuses = new Map(store.getAllCurrentStatuses().map((status) => [status.lane_id, status]));
+  const limitsCache = new Map<string, ReturnType<StateStore["getLimits"]>>();
+  const limitsOf = (laneId: string) => {
+    let limits = limitsCache.get(laneId);
+    if (!limits) {
+      limits = store.getLimits(laneId, now);
+      limitsCache.set(laneId, limits);
+    }
+    return limits;
+  };
+  const observedResetAt = (laneId: string): string | null => {
+    const manual = store.getManualResetAt(laneId);
+    if (manual) return manual;
+    const status = statuses.get(laneId);
+    if (status && status.status !== "up" && status.reset_at) return status.reset_at;
+    const resets = limitsOf(laneId)
+      .filter((limit) => limit.state === "exhausted" && limit.resets_at)
+      .map((limit) => limit.resets_at!)
+      .sort((a, b) => Date.parse(a) - Date.parse(b));
+    return resets[0] ?? null;
+  };
+  const observedUsedPercent = (laneId: string): number | null => {
+    const used = limitsOf(laneId)
+      .map((limit) => limit.used_percent)
+      .filter((value): value is number => typeof value === "number");
+    return used.length > 0 ? Math.max(...used) : null;
+  };
+
+  const rule = raiseFloor(
+    resolveClassPolicy(classPolicy, request.work_class ?? request.task_type, request.priority, request.tier_pin),
+    levelFloor(routing.levelGate),
+  );
+  const outcome = applyClassRouting<Lane>({
+    rule,
+    candidates,
+    inScope,
+    scopeFromRequest: allowedIds !== null,
+    observedResetAt,
+    levelResetsAt: routing.queueResetsAt,
+    observedUsedPercent,
+    premiumReserve: classPolicy.premium_reserve,
+    queuedSince: request.queued_since,
+    now,
+  });
+  routing.candidates = outcome.candidates;
+  return { rule, outcome, tiers };
 }
 
 /** PANT-2956: the best level among `levels` (premium > standard > economy); null for none. */
@@ -1082,8 +1281,10 @@ function bestLevel(levels: readonly Level[] | null): Level | null {
  * PANT-2956 (heimdall#138): writes the decision's tier summary (priority,
  * tier requested and served, wait time, candidates after the tier filter)
  * onto its ledger row, for GET /routing-decisions and the routing-tier
- * metrics. tier_pin, candidate_lanes_sent and downgrade_reason stay null
- * until the route contract carries them (heimdall#136). Never throws.
+ * metrics. heimdall#136: also tier_pin, candidate_lanes_sent and
+ * downgrade_reason; on a contract v2 request the tier requested is the class
+ * rule's preferred tier and the tier served is the chosen lane's tier.
+ * Never throws.
  */
 function recordDecisionTier(result: RouteResult, request: RouteRequest, candidates: readonly Lane[], now: Date): void {
   const waitMs = request.queued_since !== undefined ? Math.max(0, now.getTime() - Date.parse(request.queued_since)) : null;
@@ -1091,12 +1292,15 @@ function recordDecisionTier(result: RouteResult, request: RouteRequest, candidat
     scoredStrategyForRouteEndpoint.recordTierSummary({
       decisionId: result.decision_id!,
       priority: request.priority ?? null,
-      tier_requested: bestLevel(result.allowed_levels),
-      tier_served: result.chosen_level,
+      tier_requested: result.class_policy ? result.class_policy.tier_prefer : bestLevel(result.allowed_levels),
+      tier_served: result.class_policy ? result.class_policy.tier_served : result.chosen_level,
       queued_since: request.queued_since ?? null,
       wait_ms: waitMs,
       attempt: request.attempt ?? null,
       candidate_lanes_after_tier: candidates.map((lane) => lane.lane_id),
+      tier_pin: request.tier_pin ?? null,
+      candidate_lanes_sent: request.candidate_lanes ?? null,
+      downgrade_reason: result.downgrade_reason ?? null,
     });
   } catch (error) {
     console.error(`route: failed to record the tier summary for decision ${result.decision_id} in the ledger`, error);

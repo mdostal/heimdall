@@ -3,7 +3,11 @@
 // same getScoredRoute() shared function POST /route and MCP route_selection
 // use. No duplicated scoring/ledger/experiment-arm logic.
 
-import { getScoredRoute, reportRouteOutcome, parseTaskType } from "../core/route-selector.js";
+import {
+  getScoredRoute, reportRouteOutcome, parseTaskType,
+  parseAttempt, parseCandidateLanes, parsePriority, parseQueuedSince, parseTierPin, PRIORITIES,
+} from "../core/route-selector.js";
+import { TIERS } from "../core/routing/class-policy.js";
 import type { LaneRegistry } from "../core/lane-registry.js";
 import type { StateStore } from "../core/state-store.js";
 import { describeCause } from "../core/model-swap.js";
@@ -19,6 +23,9 @@ export function runRouteCommand(args: string[], registry: LaneRegistry, store: S
   let rawComplexity: string | undefined;
   let workspace: string | undefined;
   let jsonMode = false;
+  // heimdall#136: route contract v2 flags.
+  const v2: Record<string, string | undefined> = {};
+  const V2_FLAGS = ["priority", "queued-since", "attempt", "tier-pin", "candidate-lanes"];
 
   for (let i = 0; i < args.length; i++) {
     const arg = args[i];
@@ -48,11 +55,17 @@ export function runRouteCommand(args: string[], registry: LaneRegistry, store: S
       workspace = arg.split("=")[1] || undefined;
     } else if (arg === "--workspace") {
       workspace = args[++i] || undefined;
+    } else {
+      const flag = V2_FLAGS.find((name) => arg === `--${name}` || arg.startsWith(`--${name}=`));
+      if (flag) v2[flag] = arg === `--${flag}` ? args[++i] : arg.slice(flag.length + 3);
     }
   }
 
   if (!taskId || !rawTaskType) {
-    console.error("Usage: heimdall route --task-type=<type> --task-id=<id> [--work-class=<class>] [--complexity=standard|complex] [--workspace=<name>] [--estimated-cost=<cost>] [--json]");
+    console.error(
+      "Usage: heimdall route --task-type=<type> --task-id=<id> [--work-class=<class>] [--complexity=standard|complex] [--workspace=<name>] [--estimated-cost=<cost>]" +
+        " [--priority=p0|p1|p2|p3] [--queued-since=<iso>] [--attempt=<n>] [--tier-pin=premium|standard|economy] [--candidate-lanes=<lane,lane>] [--json]",
+    );
     process.exit(1);
   }
 
@@ -68,7 +81,29 @@ export function runRouteCommand(args: string[], registry: LaneRegistry, store: S
     process.exit(1);
   }
 
-  const result = getScoredRoute({ task_id: taskId, task_type: taskType, estimated_cost: estimatedCost, work_class: workClass, complexity, workspace }, registry, store);
+  const priority = parsePriority(v2["priority"]);
+  if (priority === null) fail(`Invalid priority: ${v2["priority"]} (expected ${PRIORITIES.join(", ")})`);
+  const queuedSince = parseQueuedSince(v2["queued-since"]);
+  if (queuedSince === null) fail(`Invalid queued-since: ${v2["queued-since"]} (expected an ISO 8601 timestamp)`);
+  const attempt = v2["attempt"] === undefined ? undefined : parseAttempt(Number(v2["attempt"]));
+  if (attempt === null) fail(`Invalid attempt: ${v2["attempt"]} (expected a positive integer)`);
+  const tierPin = parseTierPin(v2["tier-pin"]);
+  if (tierPin === null) fail(`Invalid tier-pin: ${v2["tier-pin"]} (expected ${TIERS.join(", ")})`);
+  const candidateLanes = parseCandidateLanes(v2["candidate-lanes"]);
+  if (candidateLanes === null) fail(`Invalid candidate-lanes: ${v2["candidate-lanes"]} (expected a comma-separated list of lane ids)`);
+
+  const result = getScoredRoute(
+    {
+      task_id: taskId, task_type: taskType, estimated_cost: estimatedCost, work_class: workClass, complexity, workspace,
+      ...(priority ? { priority } : {}),
+      ...(queuedSince ? { queued_since: queuedSince } : {}),
+      ...(attempt ? { attempt } : {}),
+      ...(tierPin ? { tier_pin: tierPin } : {}),
+      ...(candidateLanes ? { candidate_lanes: candidateLanes } : {}),
+    },
+    registry,
+    store,
+  );
 
   if (jsonMode) {
     console.error(JSON.stringify(result, null, 2));
@@ -79,9 +114,16 @@ export function runRouteCommand(args: string[], registry: LaneRegistry, store: S
       const swap = result.model_swap ? ` (swapped from ${result.preferred_model}: ${describeCause(result.model_swap.cause)})` : "";
       console.log(`Model: ${result.model}${swap}`);
     }
-    if (result.verdict === "queue") console.log(`Verdict: queue until ${result.resets_at ?? "unknown"}`);
+    if (result.verdict === "queue") console.log(`Verdict: queue until ${result.retry_after ?? result.resets_at ?? "unknown"}`);
+    if (result.verdict === "downgrade") console.log(`Verdict: downgrade (${result.downgrade_reason ?? "no reason recorded"})`);
+    if (result.verdict === "no_route" && result.class_policy) console.log(`Verdict: no_route (no lane in scope serves the ${result.class_policy.tier_floor} floor)`);
     console.log(`Rationale: ${result.rationale}`);
   }
+}
+
+function fail(message: string): never {
+  console.error(message);
+  process.exit(1);
 }
 
 // hdl-rof-02: thin wrapper around the same reportRouteOutcome() shared

@@ -160,8 +160,9 @@ complexity_routing:
 # Policy 1.1 (heimdall#135): work classes, priority overrides and tier
 # fallback rules. Auriga tags each dispatch with a work_class, a priority
 # (p0..p3) and any tier pin from the ticket; these sections say which tier
-# (premium | standard | economy) the work may run on. Nothing in routing reads
-# them yet: route contract v2 (heimdall#136) does.
+# (premium | standard | economy) the work may run on. Route contract v2
+# (heimdall#136) reads them when a request sends priority, tier_pin or
+# candidate_lanes.
 #
 # Per work class, under work_class_tiers (work_classes above stays heimdall#142's
 # levels; both are keyed by the same work class names):
