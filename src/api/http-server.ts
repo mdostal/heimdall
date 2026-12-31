@@ -28,12 +28,15 @@ import {
   ROUTING_STRATEGY_SETTING_KEY,
   listRoutingDecisions,
   parseAttempt,
+  parseCandidateLanes,
+  parseTierPin,
   parsePriority,
   parseQueuedSince,
   parseRoutingDecisionQuery,
   PRIORITIES,
 } from "../core/route-selector.js";
 import { COMPLEXITIES, parseComplexity } from "../core/routing/complexity.js";
+import { TIERS } from "../core/routing/class-policy.js";
 import {
   BACKOFF_POLICY_SETTING_KEY,
   getBackoffPolicyNames,
@@ -1893,6 +1896,8 @@ export function createHttpServer(
           priority?: unknown;
           queued_since?: unknown;
           attempt?: unknown;
+          tier_pin?: unknown;
+          candidate_lanes?: unknown;
         };
         const taskId = typeof data.task_id === "string" ? data.task_id : null;
         const taskType = parseTaskType(typeof data.task_type === "string" ? data.task_type : null);
@@ -1945,8 +1950,27 @@ export function createHttpServer(
           res.end(JSON.stringify({ error: credentialFor === null ? "invalid_credential_for" : "invalid_model", message: "expected a non-empty string" }));
           return;
         }
+        // heimdall#136: route contract v2's tier pin and candidate lane list.
+        const tierPin = parseTierPin(data.tier_pin);
+        const candidateLanes = parseCandidateLanes(data.candidate_lanes);
+        if (tierPin === null || candidateLanes === null) {
+          res.writeHead(400, { "content-type": "application/json" });
+          res.end(
+            JSON.stringify(
+              tierPin === null
+                ? { error: "invalid_tier_pin", allowed_tiers: TIERS }
+                : { error: "invalid_candidate_lanes", message: "candidate_lanes must be a non-empty array of lane ids" },
+            ),
+          );
+          return;
+        }
         const result = getScoredRoute(
-          { task_id: taskId, task_type: taskType, estimated_cost: estimatedCost, work_class: workClass, complexity, workspace, priority, queued_since: queuedSince, attempt, credential_for: credentialFor, model },
+          {
+            task_id: taskId, task_type: taskType, estimated_cost: estimatedCost, work_class: workClass, complexity, workspace, priority,
+            queued_since: queuedSince, attempt, credential_for: credentialFor, model,
+            ...(tierPin !== undefined ? { tier_pin: tierPin } : {}),
+            ...(candidateLanes !== undefined ? { candidate_lanes: candidateLanes } : {}),
+          },
           registry,
           store,
         );
