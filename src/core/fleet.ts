@@ -42,6 +42,12 @@ export interface FleetWorker {
   worker_id: string;
   machine: string;
   lane_id: string;
+  /**
+   * PANT-4768 — lanes that can pay for this worker when lane_id can't, in
+   * order. Only for a worker whose CLI asks POST /route (credential_for) for
+   * each run: the view then reports the first of these lanes that is up.
+   */
+  fallback_lanes?: string[];
   /** Substrate runtime id (e.g. the Multica runtime UUID). */
   runtime_id?: string;
   /** Runtime kind label: claude, codex, opencode. */
@@ -325,6 +331,27 @@ function parseAgents(raw: unknown, where: string, errors: string[]): FleetAgent[
   return agents;
 }
 
+/** Why a lane can't take this worker's runs now; null when it can. */
+function laneBlock(worker: FleetWorker, laneId: string, lane: FleetLaneInfo | undefined): string | null {
+  if (!lane) return `lane ${laneId} is not registered in Heimdall`;
+  if (lane.lending?.role === "personal" && (!lane.lending.lending || !worker.runtime_id || worker.runtime_id !== lane.multica_runtime_id)) {
+    return lane.lending.lending ? "personal runtime mismatch" : lane.lending.reason;
+  }
+  if (lane.effective_enabled) return null;
+  return lane.manual_override === "disabled"
+    ? `lane ${lane.lane_id} is disabled by the operator`
+    : `lane ${lane.lane_id} is ${lane.status}${lane.reason ? `: ${lane.reason}` : ""}`;
+}
+
+/** The first of the worker's lanes that can take work; its own lane, with every reason, when none can. */
+function payingLane(worker: FleetWorker, lanes: readonly FleetLaneInfo[]): { laneId: string; lane: FleetLaneInfo | undefined; blocked: string | null } {
+  const tried = [worker.lane_id, ...(worker.fallback_lanes ?? [])].map((laneId) => {
+    const lane = lanes.find((known) => known.lane_id === laneId);
+    return { laneId, lane, blocked: laneBlock(worker, laneId, lane) };
+  });
+  return tried.find((entry) => entry.blocked === null) ?? { ...tried[0]!, blocked: tried.map((entry) => entry.blocked).join("; ") };
+}
+
 /** Parses one worker; returns null (with errors) when it cannot be used. */
 export function parseFleetWorker(raw: unknown, where: string, errors: string[]): FleetWorker | null {
   if (!isRecord(raw)) {
@@ -340,10 +367,16 @@ export function parseFleetWorker(raw: unknown, where: string, errors: string[]):
     errors.push(`${where}.capacity must be an integer >= 0`);
     return null;
   }
+  const fallback = raw.fallback_lanes;
+  if (fallback !== undefined && fallback !== null && !(Array.isArray(fallback) && fallback.every(nonEmptyString))) {
+    errors.push(`${where}.fallback_lanes must be a list of lane ids`);
+    return null;
+  }
   return {
     worker_id: raw.worker_id as string,
     machine: raw.machine as string,
     lane_id: raw.lane_id as string,
+    ...(Array.isArray(fallback) && fallback.length > 0 ? { fallback_lanes: fallback as string[] } : {}),
     ...(nonEmptyString(raw.runtime_id) ? { runtime_id: raw.runtime_id } : {}),
     ...(nonEmptyString(raw.runtime) ? { runtime: raw.runtime } : {}),
     ...(nonEmptyString(raw.account) ? { account: raw.account } : {}),
@@ -769,7 +802,7 @@ export class Fleet {
     const runtimes = state.runtimes && seconds(state.runtimes.observed_at, now) <= POLICY_DEFAULTS.report_stale_seconds ? state.runtimes.online : null;
     let remaining = level;
     const workerViews = workers.map((worker): FleetWorkerView => {
-      const lane = lanes.find((known) => known.lane_id === worker.lane_id);
+      const { laneId, lane, blocked: laneBlocked } = payingLane(worker, lanes);
       const override = state.workers[worker.worker_id]?.override ?? null;
       const reported = reportFresh ? saved.report?.workers[worker.worker_id] : undefined;
       const running = reported?.running ?? null;
@@ -784,14 +817,7 @@ export class Fleet {
       if (override === "off") {
         const why = state.workers[worker.worker_id]?.reason;
         blocked = why ? `worker switched off in Heimdall: ${why}` : "worker switched off in Heimdall";
-      } else if (!lane) blocked = `lane ${worker.lane_id} is not registered in Heimdall`;
-      else if (lane.lending?.role === "personal" && (!lane.lending.lending || !worker.runtime_id || worker.runtime_id !== lane.multica_runtime_id)) {
-        blocked = lane.lending.lending ? "personal runtime mismatch" : lane.lending.reason;
-      } else if (!lane.effective_enabled) {
-        blocked = lane.manual_override === "disabled"
-          ? `lane ${lane.lane_id} is disabled by the operator`
-          : `lane ${lane.lane_id} is ${lane.status}${lane.reason ? `: ${lane.reason}` : ""}`;
-      }
+      } else blocked = laneBlocked;
 
       // The machine's level goes to its workers in declared order; a worker
       // whose lane is out passes its share on to the next one.
@@ -813,9 +839,9 @@ export class Fleet {
       return {
         worker_id: worker.worker_id,
         machine: worker.machine,
-        lane_id: worker.lane_id,
+        lane_id: laneId,
         provider: lane?.provider ?? null,
-        account: worker.account ?? (worker.lane_id.includes("@") ? worker.lane_id.slice(worker.lane_id.indexOf("@") + 1) : worker.lane_id),
+        account: (laneId === worker.lane_id ? worker.account : undefined) ?? (laneId.includes("@") ? laneId.slice(laneId.indexOf("@") + 1) : laneId),
         runtime: worker.runtime ?? null,
         runtime_id: worker.runtime_id ?? null,
         model: worker.model ?? lane?.model ?? null,
