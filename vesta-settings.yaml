@@ -176,7 +176,7 @@ groups:
           model of the same family instead. Heimdall can also use another model if its catalog doesn't have this one or
           has it switched off, and routing can pick another one that the lane serves.
       - key: heimdall.lane.{n}.models
-        label: For planning, build and review
+        label: Models it can serve
         place: ["HEIMDALL_LANE_{n}_MODELS"]
         type: list
         pattern: model-id
