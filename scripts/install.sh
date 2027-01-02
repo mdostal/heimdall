@@ -1,30 +1,10 @@
 #!/usr/bin/env bash
-# scripts/install.sh — Heimdall install-and-onboard script.
-#
-# Live on GitHub Pages (hdl-ao-06) — fetch and run directly with:
-#   curl -fsSL https://mdostal.github.io/heimdall/install.sh | bash
-#
-
-# Core logic (intentionally just these two steps):
-#   1. npm install -g <source>
-#   2. heimdall agent init
-#
-# Everything else below is error handling around that core, not extra scope.
-#
-# t-003 (.pHive/triage/queue.yaml): `pantheon-heimdall` is not yet published
-# to the real npm registry — installs straight from the GitHub repo, pinned
-# to `main` (which only moves on a deliberate, verified release cut — see
-# docs/decisions/DEC-hdl-local-build-verification.md), via `npm install -g
-# git+https://...`. npm runs this package's own "prepare" script (`npm run
-# build`) automatically for a git-sourced install, so `dist/` — normally
-# gitignored and npm-registry-only — gets built locally as part of the
-# install. Switch INSTALL_SOURCE back to the plain npm package name once
-# publishing catches up; nothing else in this script needs to change.
-
+# Install a prebuilt release; no compiler or Git checkout is needed.
 set -euo pipefail
 
 PACKAGE_NAME="pantheon-heimdall"
-INSTALL_SOURCE="git+https://github.com/mdostal/heimdall.git#main"
+# Override only to test a locally staged release before owner-approved publication.
+INSTALL_SOURCE="${HEIMDALL_INSTALL_SOURCE:-https://github.com/mdostal/heimdall/releases/latest/download/pantheon-heimdall.tgz}"
 MIN_NODE_MAJOR=22
 MIN_NODE_MINOR=13
 
@@ -69,10 +49,5 @@ if ! command -v heimdall >/dev/null 2>&1; then
   exit 1
 fi
 
-echo "Running 'heimdall agent init'..."
-if ! heimdall agent init; then
-  err "'heimdall agent init' failed. You can re-run it manually with: heimdall agent init"
-  exit 1
-fi
-
-echo "Heimdall is installed and your agent harness has been onboarded."
+heimdall --help
+echo "Heimdall is installed. Start with 'heimdall serve'; optionally run 'heimdall agent init'."

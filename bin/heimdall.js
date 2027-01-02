@@ -17,7 +17,7 @@
 // Every other verb goes to cli.ts's existing dispatcher (lanes/route/
 // route-outcome).
 
-import { spawnSync } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { dirname, join } from "node:path";
 
@@ -25,16 +25,48 @@ const __dirname = dirname(fileURLToPath(import.meta.url));
 const apiDir = join(__dirname, "..", "dist", "src", "api");
 
 const args = process.argv.slice(2);
-const isMcp = args[0] === "mcp";
-const targetPath = join(apiDir, isMcp ? "mcp-server.js" : "cli.js");
-const forwardedArgs = isMcp ? args.slice(1) : args;
+if (args.includes("--help") || args.includes("-h") || args[0] === "help") {
+  console.log(`Usage: heimdall <command>
 
-const result = spawnSync(process.execPath, [targetPath, ...forwardedArgs], {
-  stdio: "inherit",
-});
+Commands:
+  serve           Start the HTTP service (default port 4870)
+  lanes           List configured lanes
+  status          Show lane health and routing status
+  route           Select a lane for a task
+  report          Show route outcome reports
+  route-outcome   Record a route outcome
+  agent init      Register agent integrations (optional)
+  mcp             Start the MCP server
+  bakeoff         Compare lane performance
 
-if (result.error) {
-  throw result.error;
+Standalone writes require the local operator token. The service prints its
+file location at startup; default: ~/.heimdall/operator-token.
+`);
+  process.exit(0);
 }
+const isMcp = args[0] === "mcp";
+const isServe = args[0] === "serve";
+const targetPath = join(apiDir, isServe ? "../main.js" : isMcp ? "mcp-server.js" : "cli.js");
+const forwardedArgs = isMcp || isServe ? args.slice(1) : args;
 
-process.exit(result.signal ? 1 : (result.status ?? 0));
+if (isServe) {
+  // Service supervisors may signal only this shim, not the process group.
+  const child = spawn(process.execPath, [targetPath, ...forwardedArgs], { stdio: "inherit" });
+  process.on("SIGTERM", () => child.kill("SIGTERM"));
+  process.on("SIGINT", () => child.kill("SIGINT"));
+  child.on("error", error => {
+    console.error(error.message);
+    process.exit(1);
+  });
+  child.on("exit", (code, signal) => process.exit(signal ? 1 : (code ?? 0)));
+} else {
+  const result = spawnSync(process.execPath, [targetPath, ...forwardedArgs], {
+    stdio: "inherit",
+  });
+
+  if (result.error) {
+    throw result.error;
+  }
+
+  process.exit(result.signal ? 1 : (result.status ?? 0));
+}

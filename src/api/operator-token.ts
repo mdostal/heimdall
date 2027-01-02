@@ -25,12 +25,12 @@
 //      pantheon-app use for this same token. The route is exempt from
 //      core-api's guard exactly so a caller can fetch the token it cannot yet
 //      present. Heimdall never talks to Portunus directly.
-//   3. Nothing: writes fail closed with 503, unless
-//      HEIMDALL_ALLOW_UNAUTHENTICATED_WRITES=1 (local development only),
-//      which lets writes through without a token and says so at startup.
+//   3. Standalone: a private, persisted local token, created at startup.
+//      Failure to create/read it leaves writes closed with 503.
 //
 // The token value is never logged.
 
+import { ensureLocalOperatorToken, localOperatorTokenPath, readLocalOperatorToken } from "./local-operator-token.js";
 import { createHash, randomUUID, timingSafeEqual } from "node:crypto";
 import { readFile as readFileAsync, unlink } from "node:fs/promises";
 import type { IncomingMessage } from "node:http";
@@ -42,7 +42,7 @@ export const OPERATOR_TOKEN_HEADER = "x-pantheon-operator-token";
 export const OPERATOR_TOKEN_TAGS = "provider=pantheon,kind=operator-token";
 /** Env var holding the token directly. */
 export const OPERATOR_TOKEN_ENV = "PANTHEON_OPERATOR_TOKEN";
-/** Local-development escape hatch: allow writes when no token is configured. */
+/** Retired escape hatch: ignored; writes always require authentication. */
 export const ALLOW_UNAUTHENTICATED_WRITES_ENV = "HEIMDALL_ALLOW_UNAUTHENTICATED_WRITES";
 
 /** After a miss or a mismatch, re-read the token from core-api at most this often (core-api uses 60 s too). */
@@ -79,8 +79,8 @@ export type OperatorTokenVerdict =
   | { ok: false; status: 401 | 503; error: string; problem: "missing" | "invalid" | "unconfigured" };
 
 export interface OperatorTokenGuard {
-  /** How the guard gets its token: `env`, `pantheon` (core-api facade), `open` (dev flag) or `unconfigured`. */
-  readonly mode: "env" | "pantheon" | "open" | "unconfigured";
+  /** Token source. `open` is reserved for explicit embedded/test guards; environment configuration never selects it. */
+  readonly mode: "env" | "pantheon" | "local" | "open" | "unconfigured";
   /** Judges one request. Reads never reach this; call it only when requiresOperatorToken() is true. */
   check(req: Pick<IncomingMessage, "headers">): Promise<OperatorTokenVerdict>;
 }
@@ -98,10 +98,6 @@ export interface OperatorTokenGuardOptions {
   deleteFile?: (filePath: string) => Promise<void>;
   generateId?: () => string;
   logger?: { warn(message: string): void };
-}
-
-function isTruthy(value: string | undefined): boolean {
-  return value !== undefined && ["1", "true", "yes", "on"].includes(value.trim().toLowerCase());
 }
 
 /**
@@ -171,18 +167,23 @@ export function createOperatorTokenGuard(env: NodeJS.ProcessEnv = process.env, o
   } else if (env.HEIMDALL_CREDENTIAL_SOURCE === "pantheon") {
     mode = "pantheon";
     resolveToken = pantheonOperatorTokenResolver(env, options);
-  } else if (isTruthy(env[ALLOW_UNAUTHENTICATED_WRITES_ENV])) {
-    mode = "open";
   } else {
-    mode = "unconfigured";
+    const file = localOperatorTokenPath(env);
+    try {
+      ensureLocalOperatorToken(file);
+      mode = "local";
+      logger.warn(`[operator-token] local operator token: ${file}. Paste its contents into the dashboard prompt or send Authorization: Bearer <token>.`);
+      resolveToken = async () => {
+        try { return readLocalOperatorToken(file); } catch { return undefined; }
+      };
+    } catch {
+      mode = "unconfigured";
+      logger.warn(`[operator-token] cannot create/read private token file ${file}; check ownership and permissions. Writes remain closed.`);
+    }
   }
 
-  if (mode === "open") {
-    logger.warn(`[operator-token] ${ALLOW_UNAUTHENTICATED_WRITES_ENV} is set and no operator token is configured: write endpoints accept requests WITHOUT a token. Local development only.`);
-    return { mode, check: async () => ({ ok: true }) };
-  }
   if (mode === "unconfigured" || !resolveToken) {
-    logger.warn(`[operator-token] no operator token configured (set ${OPERATOR_TOKEN_ENV}, or HEIMDALL_CREDENTIAL_SOURCE=pantheon): every write endpoint answers 503. Reads are unaffected.`);
+    logger.warn(`[operator-token] no operator token configured (set ${OPERATOR_TOKEN_ENV}, HEIMDALL_OPERATOR_TOKEN_FILE to a private writable location, or HEIMDALL_CREDENTIAL_SOURCE=pantheon): every write endpoint answers 503. Reads are unaffected.`);
     return {
       mode: "unconfigured",
       check: async () => ({ ok: false, status: 503, error: "operator token not configured", problem: "unconfigured" }),

@@ -18,6 +18,12 @@ briefs, design discussions and decision records behind it). Rebuilt on every rel
 curl -fsSL https://mdostal.github.io/heimdall/install.sh | bash
 ```
 
+The installer uses a prebuilt release archive (available after owner-approved
+publication). Run `heimdall --help`, then `heimdall serve`. On first standalone
+start, the service prints the location of a private local operator-token file;
+use its contents in the dashboard prompt to change settings. No Pantheon
+variables are required. See [Getting Started](docs/getting-started.md).
+
 ## What & why
 
 Agent fleets stall for boring reasons: one account hits its weekly cap while

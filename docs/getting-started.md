@@ -15,7 +15,7 @@ nav_order: 2
 
 ## Prerequisites
 
-- **Node.js** >= 22.5.0 (Heimdall uses `node:sqlite`, which landed in 22.5.0)
+- **Node.js** >= 22.13.0
 - A running [Multica](https://github.com/firefly-events/multica) workspace (optional: Heimdall reports lane status to it)
 - At least one LLM API credential (Claude, Codex, Gemini, Kimi, OpenRouter, or a local Ollama instance)
 
@@ -29,13 +29,32 @@ cd heimdall
 npm install
 ```
 
-### Option 2 — Install from npm (when published)
+### Option 2 — Prebuilt release (after owner-approved publication)
 
 ```bash
-npm install -g @mdostal/heimdall
+curl -fsSL https://mdostal.github.io/heimdall/install.sh | bash
+heimdall --help
+heimdall serve
 ```
 
-The `heimdall` binary is then available globally.
+The installer downloads `pantheon-heimdall.tgz` from the latest release.
+It needs Node and npm, but no Git checkout or TypeScript compiler. Agent
+registration is optional: run `heimdall agent init` when you want it.
+
+On first standalone server start, Heimdall creates a token in
+`~/.heimdall/operator-token` and prints the file location. Paste its contents
+into the dashboard prompt to add lanes or change settings. API clients send
+`Authorization: Bearer <token>`. No Pantheon environment variables are needed.
+The token survives restarts and is never printed. Set
+`HEIMDALL_OPERATOR_TOKEN_FILE` to choose another private file location.
+If the file cannot be created or read securely, writes remain closed.
+
+API-created lanes currently require a service restart before they appear in
+the active registry. After adding a lane, stop and restart `heimdall serve`,
+then switch it off in the dashboard or POST `{"state":"disabled"}` to
+`/lanes/<lane-id>/override` with the same token.
+
+Release maintainers: see [release preparation](release-preparation.md).
 
 ## First-time setup
 

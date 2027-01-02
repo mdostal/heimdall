@@ -184,7 +184,9 @@ Every write endpoint (any `POST`, `PATCH`, `PUT` or `DELETE`) needs the Pantheon
 | `HEIMDALL_CREDENTIAL_SOURCE` | _(unset)_ | With `pantheon` and no `PANTHEON_OPERATOR_TOKEN`, Heimdall reads the token through core-api (`POST /api/secrets/inject`, tags `provider=pantheon,kind=operator-token`, file target on the shared secrets volume), the same way Janus, Hermes and pantheon-app do. It is re-read at most once a minute after a miss or a mismatch, so a rotation needs no restart. |
 | `PANTHEON_API_URL` | `http://core-api:3012` | core-api base URL for that read. |
 | `PANTHEON_SECRETS_SHARED_DIR` | `/pantheon-secrets` | The shared secrets volume core-api writes the token file to. Heimdall deletes the file after reading it. |
-| `HEIMDALL_ALLOW_UNAUTHENTICATED_WRITES` | _(unset)_ | Local development only. With `1` / `true` / `yes` / `on` **and no token configured**, writes are accepted without a token, and Heimdall warns at startup. Ignored when a token source is set. Without a token and without this flag, every write answers `503 {"error":"operator token not configured"}` (fail closed). |
+| `HEIMDALL_OPERATOR_TOKEN_FILE` | `~/.heimdall/operator-token` | Standalone token file, generated on first server start with private permissions (0600; directory 0700). Reused across restarts. Startup prints the path, never the value. Creation/read failures deny writes with 503; missing or incorrect request tokens return 401. Environment and Pantheon sources take precedence. |
+
+The former `HEIMDALL_ALLOW_UNAUTHENTICATED_WRITES` bypass is ignored. Writes always require a token. On Windows, keep the token directory protected by your user account's ACL. To rotate a local token, stop the service, delete the token file, then restart and update clients.
 
 ## Argus / OTEL telemetry
 

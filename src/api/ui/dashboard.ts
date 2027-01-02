@@ -676,7 +676,7 @@ heimdall agent status</code>
     return next;
   }
   function ask() {
-    var value = w.prompt("Heimdall needs the Pantheon operator token to make changes. Paste it here (it is kept in this browser only):", "");
+    var value = w.prompt("Heimdall needs the operator token to make changes. For a standalone install, read the token file shown at server startup (default: ~/.heimdall/operator-token). Paste it here (it is kept in this browser only):", "");
     return value ? String(value).trim() : "";
   }
 

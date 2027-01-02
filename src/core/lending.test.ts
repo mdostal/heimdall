@@ -158,7 +158,9 @@ test("HTTP requires operator authorization even with dev writes open and rejects
   t.after(() => store.close());
   const registry = setup(store);
   for (const open of [true, false]) {
-    const guard = createOperatorTokenGuard(open ? { HEIMDALL_ALLOW_UNAUTHENTICATED_WRITES: "1" } : { PANTHEON_OPERATOR_TOKEN: "fixture" });
+    const guard = open
+      ? { mode: "open" as const, check: async () => ({ ok: true as const }) }
+      : createOperatorTokenGuard({ PANTHEON_OPERATOR_TOKEN: "fixture" });
     const server = createHttpServer(registry, store, undefined, undefined, async () => new Response("", { status: 503 }),
       undefined, undefined, undefined, undefined, undefined, false, undefined, guard);
     server.listen(0, "127.0.0.1");

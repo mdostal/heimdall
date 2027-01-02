@@ -1,4 +1,7 @@
 // PANT-2108: the operator token on every Heimdall write endpoint.
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import type { AddressInfo } from "node:net";
@@ -58,7 +61,7 @@ test("env mode: PANTHEON_OPERATOR_TOKEN set -> missing 401, wrong 401, right ok"
 
 test("unconfigured: no token source and no dev flag -> every write 503 (fail closed)", async () => {
   const warnings: string[] = [];
-  const guard = createOperatorTokenGuard({}, { logger: { warn: (m) => warnings.push(m) } });
+  const guard = createOperatorTokenGuard({ HEIMDALL_OPERATOR_TOKEN_FILE: "/dev/null/operator-token" }, { logger: { warn: (m) => warnings.push(m) } });
   assert.equal(guard.mode, "unconfigured");
   assert.equal((await guard.check(withToken(TOKEN))).ok, false);
   const verdict = await guard.check(withToken());
@@ -66,15 +69,29 @@ test("unconfigured: no token source and no dev flag -> every write 503 (fail clo
   assert.match(warnings.join("\n"), /no operator token configured/);
 });
 
-test("dev flag: HEIMDALL_ALLOW_UNAUTHENTICATED_WRITES=1 with no token -> writes allowed, warned", async () => {
-  for (const value of ["1", "true", "yes", "ON"]) {
-    const warnings: string[] = [];
-    const guard = createOperatorTokenGuard({ HEIMDALL_ALLOW_UNAUTHENTICATED_WRITES: value }, { logger: { warn: (m) => warnings.push(m) } });
-    assert.equal(guard.mode, "open", value);
-    assert.deepEqual(await guard.check(withToken()), { ok: true });
-    assert.match(warnings.join("\n"), /WITHOUT a token/);
-  }
-  assert.equal(createOperatorTokenGuard({ HEIMDALL_ALLOW_UNAUTHENTICATED_WRITES: "0" }, { logger: quiet }).mode, "unconfigured");
+test("standalone creates a persistent private token; legacy dev flag never opens writes", async (t) => {
+  const dir = mkdtempSync(path.join(tmpdir(), "heimdall-auth-"));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const file = path.join(dir, "private", "operator-token");
+  const warnings: string[] = [];
+  const env = { HEIMDALL_OPERATOR_TOKEN_FILE: file, HEIMDALL_ALLOW_UNAUTHENTICATED_WRITES: "1" };
+  const guard = createOperatorTokenGuard(env, { logger: { warn: m => warnings.push(m) } });
+  const token = readFileSync(file, "utf8").trim();
+  assert.equal(guard.mode, "local");
+  assert.deepEqual(await guard.check(withToken()), { ok: false, status: 401, error: "operator token required", problem: "missing" });
+  assert.deepEqual(await guard.check(withToken("wrong")), { ok: false, status: 401, error: "invalid operator token", problem: "invalid" });
+  assert.deepEqual(await guard.check(withToken(token)), { ok: true });
+  assert.ok(warnings.some(m => m.includes(file)));
+  assert.ok(warnings.every(m => !m.includes(token)));
+  const restarted = createOperatorTokenGuard(env, { logger: quiet });
+  assert.deepEqual(await restarted.check(withToken(token)), { ok: true });
+  await withServer(restarted, async base => {
+    const added = await fetch(`${base}/lanes`, { method: "POST", headers: { "content-type": "application/json", authorization: `Bearer ${token}` },
+      body: JSON.stringify({ lane_id: "demo", provider: "ollama", model: "demo-model", token: "local-placeholder" }) });
+    assert.equal(added.status, 201);
+    const disabled = await fetch(`${base}/lanes/claude/override`, { method: "POST", headers: { "content-type": "application/json", authorization: `Bearer ${token}` }, body: JSON.stringify({ state: "disabled" }) });
+    assert.equal(disabled.status, 200);
+  });
 });
 
 test("a configured token wins over the dev flag", async () => {
@@ -327,19 +344,11 @@ test("reads stay open without a token: GET /lanes, /healthz, /readyz, /metrics, 
 });
 
 test("unconfigured server: writes 503, reads still work", async () => {
-  const guard = createOperatorTokenGuard({}, { logger: quiet });
+  const guard = createOperatorTokenGuard({ HEIMDALL_OPERATOR_TOKEN_FILE: "/dev/null/operator-token" }, { logger: quiet });
   await withServer(guard, async (base) => {
     const res = await send(base, "POST", "/lanes/claude/override", { "x-pantheon-operator-token": TOKEN });
     assert.equal(res.status, 503);
     assert.deepEqual(await res.json(), { error: "operator token not configured" });
     assert.equal((await fetch(`${base}/lanes`)).status, 200);
-  });
-});
-
-test("dev flag server: writes go through without a token", async () => {
-  const guard = createOperatorTokenGuard({ HEIMDALL_ALLOW_UNAUTHENTICATED_WRITES: "1" }, { logger: quiet });
-  await withServer(guard, async (base) => {
-    const res = await fetch(`${base}/routing-strategy`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ strategy: "priority" }) });
-    assert.equal(res.status, 200);
   });
 });

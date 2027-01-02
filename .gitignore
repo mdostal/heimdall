@@ -107,3 +107,6 @@ app/src-tauri/gen/
 # mkdocs build output
 /site/
 __pycache__/
+
+# Owner-reviewed release candidates
+release/
