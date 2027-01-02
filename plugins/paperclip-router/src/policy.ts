@@ -47,9 +47,37 @@ function usedPercent(limit: UsageLimit): number | null {
   return null;
 }
 
-/** Account-wide limits always count; a limit named for a model counts only for members on that model. */
-function applies(limit: UsageLimit, model: string): boolean {
-  return limit.scope === null || model.toLowerCase().includes(limit.scope.toLowerCase());
+/** Limits that gate every request on the account, whatever the model. */
+const ACCOUNT_SCOPES = new Set(["api_key", "seat_plan"]);
+const MODEL_FAMILY = /\b(opus|sonnet|haiku)\b/;
+
+function sameModel(limitModel: string, memberModel: string): boolean {
+  const a = limitModel.toLowerCase().replaceAll(/[-_.]/g, " ");
+  const b = memberModel.toLowerCase().replaceAll(/[-_.]/g, " ");
+  const family = a.match(MODEL_FAMILY)?.[1];
+  return family ? b.includes(family) : b.includes(a) || a.includes(b);
+}
+
+/**
+ * Whether a usage limit gates this member. Scopes as the host reports them:
+ * `null`, `api_key` and `seat_plan` cover the whole account; `seven_day_<family>`
+ * and `model:<name>` parts cover one model family; a group with no model or
+ * surface is its own allowance and counts. Everything else is skipped:
+ * `overage` (extra spend past the plan), `free_models`, a `surface:` (another
+ * client than the agent's), and feature limits such as `code_review` or
+ * `seven_day_oauth_apps`.
+ */
+export function applies(limit: UsageLimit, model: string): boolean {
+  const scope = limit.scope;
+  if (scope === null) return true;
+  if (ACCOUNT_SCOPES.has(scope)) return true;
+  const legacy = scope.match(/^seven_day_(opus|sonnet|haiku)$/);
+  if (legacy) return sameModel(legacy[1], model);
+  const parts = scope.split(" · ").map((part) => part.trim());
+  if (!parts.every((part) => /^(group|model|surface):/.test(part))) return false;
+  if (parts.some((part) => part.startsWith("surface:"))) return false;
+  const modelPart = parts.find((part) => part.startsWith("model:"));
+  return modelPart ? sameModel(modelPart.slice("model:".length), model) : true;
 }
 
 /**
