@@ -1,0 +1,5 @@
+node_modules/
+dist/
+# Copied from ../../src/core/lane-choice.ts by scripts/sync-lane-choice.mjs.
+src/lane-choice.ts
+*.tgz

@@ -1,0 +1,38 @@
+{
+  "name": "pantheon-heimdall-paperclip-router",
+  "version": "0.1.0",
+  "description": "Heimdall's headroom-aware account choice as a Paperclip AI connection router plug-in, for self-hosted Paperclip.",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/mdostal/heimdall.git",
+    "directory": "plugins/paperclip-router"
+  },
+  "type": "module",
+  "engines": {
+    "node": ">=24.11.0"
+  },
+  "files": [
+    "dist",
+    "README.md"
+  ],
+  "paperclipPlugin": {
+    "manifest": "./dist/manifest.js",
+    "worker": "./dist/worker.js"
+  },
+  "scripts": {
+    "sync": "node scripts/sync-lane-choice.mjs",
+    "build": "npm run sync && rm -rf dist && tsc -p tsconfig.json",
+    "typecheck": "npm run sync && tsc -p tsconfig.json --noEmit",
+    "test": "npm run sync && node --import tsx --test \"src/**/*.test.ts\"",
+    "prepack": "npm run build"
+  },
+  "dependencies": {
+    "@paperclipai/plugin-sdk": "2026.1221.0"
+  },
+  "devDependencies": {
+    "@types/node": "^24.0.0",
+    "tsx": "^4.19.0",
+    "typescript": "^5.7.0"
+  }
+}
