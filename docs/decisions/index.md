@@ -19,4 +19,5 @@ Architecture Decision Records (ADRs) for Heimdall. Each record captures a key de
 | [DEC-hdl-reason-aware-recovery](DEC-hdl-reason-aware-recovery.md) | Reason-aware recovery and reset_at |
 | [DEC-hdl-role-actuation](DEC-hdl-role-actuation.md) | Heimdall's original sensor + actuator design (mechanism retired) |
 | [DEC-hdl-scheduler-backend](DEC-hdl-scheduler-backend.md) | Scheduler backend selection |
+| [DEC-hdl-usage-headroom-routing](DEC-hdl-usage-headroom-routing.md) | Proposed (PANT-4922). Usage history, headroom chart and headroom-aware routing across all bound lanes |
 | [client-checkin-out](client-checkin-out.md) | Client check-in/check-out pattern |

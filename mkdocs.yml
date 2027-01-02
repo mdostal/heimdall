@@ -122,6 +122,7 @@ nav:
           - decisions/DEC-hdl-reason-aware-recovery.md
           - decisions/DEC-hdl-role-actuation.md
           - decisions/DEC-hdl-scheduler-backend.md
+          - decisions/DEC-hdl-usage-headroom-routing.md
           - decisions/client-checkin-out.md
   - Process:
       - process/index.md
