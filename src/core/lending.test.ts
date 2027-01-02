@@ -14,9 +14,13 @@ import { RotationController } from "./rotation-controller.js";
 import { planAgentFailover } from "./agent-failover.js";
 import { createHttpServer, getLaneStatuses } from "../api/http-server.js";
 import { createOperatorTokenGuard } from "../api/operator-token.js";
+import { configureLaneSharing, DEFAULT_LANE_SHARING } from "./lane-sharing.js";
+
+// The lanes below named claude@team are shared by config (PANT-4999).
+configureLaneSharing({ ...DEFAULT_LANE_SHARING, shared_lanes: ["claude@team"] });
 
 useRouteLedgerPath(":memory:");
-const shared = "claude@ffevents";
+const shared = "claude@team";
 const first = "claude@owner-a";
 const second = "claude@owner-b";
 const now = new Date("2026-12-30T11:00:00Z");

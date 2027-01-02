@@ -11,7 +11,7 @@ import { StateStore } from "./state-store.js";
 
 useRouteLedgerPath(":memory:");
 
-const ORDER = ["claude@ffevents", "claude-api@ffevents", "claude-api@mathew.dostal", "claude-api@me.mdostal"];
+const ORDER = ["claude@team", "claude-api@team", "claude-api@owner-a", "claude-api@owner-b"];
 const OPUS = "claude-opus-5-6";
 const RESET = new Date(Date.now() + 24 * 3_600_000).toISOString();
 const LATER = new Date(Date.now() + 48 * 3_600_000).toISOString();
@@ -27,7 +27,7 @@ function scenario(fn: (ask: (extra?: Partial<RouteRequest>) => ReturnType<typeof
   const path = join(mkdtempSync(join(tmpdir(), "heimdall-credential-")), "routing-policy.yaml");
   writeFileSync(path, `${basePolicy}\ncredential_order:\n  claude: ${JSON.stringify(order)}\n`, "utf8");
   useRoutePolicyPath(path);
-  const registry = new LaneRegistry(lanes, { resolve: (ref) => (ref.endsWith("claude@mathew.dostal") ? "sk-ant-oat01-personal" : "secret-value") });
+  const registry = new LaneRegistry(lanes, { resolve: (ref) => (ref.endsWith("claude@owner-a") ? "sk-ant-oat01-personal" : "secret-value") });
   const store = new StateStore(":memory:");
   const set: Set = (lane_id, status, reset_at = null) =>
     store.recordStatus({ lane_id, status, reset_at, reason: null, signal_source: "active_probe", observed_at: new Date().toISOString() });
@@ -45,8 +45,8 @@ test("a healthy subscription pays, and the answer carries its reference but neve
   scenario((ask) => {
     const result = ask();
     assert.equal(result.verdict, "route");
-    assert.equal(result.chosen_lane, "claude@ffevents");
-    assert.equal(result.credential_ref, "provider=anthropic,project=claude@ffevents");
+    assert.equal(result.chosen_lane, "claude@team");
+    assert.equal(result.credential_ref, "provider=anthropic,project=claude@team");
     assert.equal(result.model, OPUS);
     assert.ok(result.decision_id);
     assert.ok(!JSON.stringify(result).includes("secret-value"));
@@ -55,23 +55,23 @@ test("a healthy subscription pays, and the answer carries its reference but neve
 
 test("used up: the API lanes pay in policy order, then the subscription returns by itself", () => {
   scenario((ask, set) => {
-    set("claude@ffevents", "out_of_credit", RESET);
-    assert.equal(ask().chosen_lane, "claude-api@ffevents");
-    set("claude-api@ffevents", "out_of_credit");
-    assert.equal(ask().chosen_lane, "claude-api@mathew.dostal");
-    set("claude-api@mathew.dostal", "out_of_credit");
-    assert.equal(ask().chosen_lane, "claude-api@me.mdostal");
-    set("claude@ffevents", "up");
-    assert.equal(ask().chosen_lane, "claude@ffevents");
+    set("claude@team", "out_of_credit", RESET);
+    assert.equal(ask().chosen_lane, "claude-api@team");
+    set("claude-api@team", "out_of_credit");
+    assert.equal(ask().chosen_lane, "claude-api@owner-a");
+    set("claude-api@owner-a", "out_of_credit");
+    assert.equal(ask().chosen_lane, "claude-api@owner-b");
+    set("claude@team", "up");
+    assert.equal(ask().chosen_lane, "claude@team");
   });
 });
 
 test("all down: queued until the earliest known reset, with no lane and no credential", () => {
   scenario((ask, set) => {
-    set("claude@ffevents", "out_of_credit", RESET);
-    set("claude-api@ffevents", "out_of_credit");
-    set("claude-api@mathew.dostal", "down");
-    set("claude-api@me.mdostal", "out_of_credit", LATER);
+    set("claude@team", "out_of_credit", RESET);
+    set("claude-api@team", "out_of_credit");
+    set("claude-api@owner-a", "down");
+    set("claude-api@owner-b", "out_of_credit", LATER);
     const result = ask();
     assert.equal(result.verdict, "queue");
     assert.equal(result.resets_at, RESET);
@@ -82,31 +82,31 @@ test("all down: queued until the earliest known reset, with no lane and no crede
 
 test("an operator's disabled lane, a lane missing from the registry and one with no order are never chosen", () => {
   scenario((ask, _set, store) => {
-    store.setManualOverride("claude@ffevents", "disabled");
-    assert.equal(ask().chosen_lane, "claude-api@ffevents");
+    store.setManualOverride("claude@team", "disabled");
+    assert.equal(ask().chosen_lane, "claude-api@team");
     assert.equal(ask({ credential_for: "codex" }).verdict, "queue");
     assert.equal(ask({ credential_for: "constructor" }).verdict, "queue");
   }, ["claude@nowhere", ...ORDER]);
 });
 
 test("a personal subscription in the order stays off while it isn't lending", () => {
-  scenario((ask) => assert.equal(ask().chosen_lane, "claude-api@ffevents"),
-    ["claude@mathew.dostal", "claude-api@ffevents"],
-    [lane("claude@mathew.dostal"), lane("claude-api@ffevents")]);
+  scenario((ask) => assert.equal(ask().chosen_lane, "claude-api@team"),
+    ["claude@owner-a", "claude-api@team"],
+    [lane("claude@owner-a"), lane("claude-api@team")]);
 });
 
 test("a limit on the requested model skips the lane for that model only", () => {
   scenario((ask, _set, store) => {
-    store.recordLimit("claude@ffevents", { kind: `weekly_model:${OPUS}`, scope: "model", model: OPUS, state: "exhausted", used_percent: 100, resets_at: RESET, reason: null }, "active_probe", new Date().toISOString());
-    assert.equal(ask().chosen_lane, "claude-api@ffevents");
-    assert.equal(ask({ model: "claude-sonnet-5-6" }).chosen_lane, "claude@ffevents");
+    store.recordLimit("claude@team", { kind: `weekly_model:${OPUS}`, scope: "model", model: OPUS, state: "exhausted", used_percent: 100, resets_at: RESET, reason: null }, "active_probe", new Date().toISOString());
+    assert.equal(ask().chosen_lane, "claude-api@team");
+    assert.equal(ask({ model: "claude-sonnet-5-6" }).chosen_lane, "claude@team");
   });
 });
 
 test("the decision takes an outcome for the lane that paid", () => {
   scenario((ask) => {
     const { decision_id } = ask();
-    assert.deepEqual(reportRouteOutcome({ decisionId: decision_id!, outcome: "failure", dispatchedLane: "claude@ffevents" }), { ok: true });
+    assert.deepEqual(reportRouteOutcome({ decisionId: decision_id!, outcome: "failure", dispatchedLane: "claude@team" }), { ok: true });
   });
 });
 
