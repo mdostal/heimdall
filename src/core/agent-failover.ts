@@ -273,7 +273,7 @@ export class FailoverTransitionLog {
     for (const plan of plans) {
       const previous = this.lastAssigned.get(plan.agent_id);
       if (previous !== undefined && previous !== plan.assigned_lane) {
-        void this.actuator.apply({
+        void Promise.resolve(this.actuator.apply({
           consumer_id: plan.agent_id,
           consumer_name: plan.name,
           preferred: plan.preferred_lane,
@@ -281,7 +281,7 @@ export class FailoverTransitionLog {
           to: plan.assigned_lane,
           wait_until: null,
           reason: plan.reason,
-        });
+        })).catch((error) => console.error(`agent-failover: ${this.actuator.kind} actuator failed: ${error instanceof Error ? error.message : String(error)}`));
       }
       this.lastAssigned.set(plan.agent_id, plan.assigned_lane);
     }

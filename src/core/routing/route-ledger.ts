@@ -233,7 +233,7 @@ export interface RouteModelSelectionInput {
   model_reason: string | null;
   /** The cause type when `model` is a fallback away from `desired_model` (pacing | limit | model_disabled | not_served); else null. */
   fallback_type: string | null;
-  /** The workspace/board the caller routed for (e.g. pantheon, firefly-events); null when not given. */
+  /** The workspace/board the caller routed for (e.g. pantheon, acme); null when not given. */
   workspace: string | null;
 }
 
