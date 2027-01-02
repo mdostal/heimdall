@@ -121,6 +121,35 @@ It lists every setting and asks first. With Docker Compose, also add `--defaults
 
 This needs Vesta 0.10.0 or newer. Credentials, tokens and settings that decide access are left out on purpose. If you add a provider or change how lanes are read, update the file: `test/vesta-settings.test.ts` compares it with the code.
 
+## Lane sharing (PANT-4999)
+
+Which Claude subscription lanes anyone may use, and which belong to one person, is config. By default no lane is shared.
+
+| Variable | Default | Description |
+|---|---|---|
+| `HEIMDALL_LANE_SHARING_JSON` | _(unset)_ | Sharing rules; every key is optional. |
+| `HEIMDALL_LANE_SHARING_PATH` | _(unset)_ | The same JSON from a file; used when `HEIMDALL_LANE_SHARING_JSON` is unset. |
+
+```json
+{
+  "shared_lanes": ["claude@team"],
+  "personal_lane_prefixes": ["claude-personal@"],
+  "api_lane_prefixes": ["claude-api@"]
+}
+```
+
+- `shared_lanes`: lanes anyone may dispatch to; they need no lending policy. Default `[]`.
+- `personal_lane_prefixes`: a lane whose id starts with one of these is personal. Default `["claude-personal@"]`.
+- `api_lane_prefixes`: a runtime-bound lane whose id starts with one of these is an API lane, never personal. Default `["claude-api@"]`.
+
+A Claude plan lane that isn't listed in `shared_lanes` counts as personal, so it only takes work while its owner lends it. A deployment that had shared lanes before this setting existed must list them here to keep them shared. Bad config stops Heimdall at start.
+
+### Choosing a lane without Heimdall's runtime
+
+`chooseLane` in `src/core/lane-choice.ts` is a plain function: give it the lanes in preference order, each lane's usage windows (`used_percent`, `resets_at`) and the limits (`max_used_percent`, default 100), and it returns the lane to use, or `wait_until` when every usable lane is at its limit. A lane drains while a window is at its limit and comes back when that window resets.
+
+Acting on the choice goes through one interface, `LaneActuator` (`src/core/actuation/lane-actuator.ts`): `binding(lane)` gives what a consumer needs to run on a lane, and `apply(change)` carries out a switch. `LaneSwitcher` calls it whenever a consumer's lane changes. `MulticaAgentActuator` is the Multica implementation used by agent failover; `RecordingLaneActuator` only records.
+
 ## Agent failover (PANT-2954)
 
 | Variable | Default | Description |
@@ -135,7 +164,7 @@ This needs Vesta 0.10.0 or newer. Credentials, tokens and settings that decide a
     "claude@demo-work": { "CLAUDE_CONFIG_DIR": "/path/to/claude-sub" }
   },
   "agents": [
-    { "agent_id": "<multica agent id>", "name": "flayr-build-host-b",
+    { "agent_id": "<multica agent id>", "name": "build-agent-b",
       "lanes": ["claude@demo-lane", "claude@demo-work"], "min_level": "premium" }
   ]
 }

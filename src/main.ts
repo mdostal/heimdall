@@ -1,4 +1,5 @@
 import { subscription } from "./core/lending.js";
+import { configureLaneSharing, loadLaneSharing } from "./core/lane-sharing.js";
 // Real service entrypoint — composes everything built across the
 // lane-health-status, hdl-scheduler, and hdl-actuation epics into one
 // running Heimdall: lane registry + state store + Argus telemetry + per-lane
@@ -129,6 +130,8 @@ function buildRotationControllers(registry: LaneRegistry, store: StateStore): Ma
 export function composeService(options: ComposeServiceOptions = {}): ComposedService {
   const port = options.port ?? Number(process.env.PORT ?? 4870);
   const env = options.env ?? process.env;
+  // PANT-4999: fail at boot, not on first dispatch, when the sharing config is bad.
+  configureLaneSharing(loadLaneSharing(env));
 
   const dbPath = resolveDefaultDbPath(env);
   const store = new StateStore(dbPath);

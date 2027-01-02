@@ -275,7 +275,7 @@ export function listLaneToolsDescriptor() {
           },
           workspace: {
             type: "string" as const,
-            description: "Workspace/board the task belongs to (e.g. pantheon, firefly-events); recorded for the weekly model-mix report (GET /reports/model-mix).",
+            description: "Workspace/board the task belongs to (e.g. pantheon, acme); recorded for the weekly model-mix report (GET /reports/model-mix).",
           },
           priority: {
             type: "string" as const,

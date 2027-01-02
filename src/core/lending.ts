@@ -3,17 +3,19 @@
 import type { Lane } from "./lane-registry.js";
 import type { StateStore } from "./state-store.js";
 import { isClaudePlanCredential } from "./chat/claude-cli.js";
+import { laneSharing, type LaneSharingRules } from "./lane-sharing.js";
 
-const SHARED = new Set(["claude@ffevents", "claude@ff.events"]);
 const FRESH_MS = 60_000;
 const HOUR = 3_600_000;
 
-export function subscription(lane: Lane): "shared" | "personal" | null {
+// PANT-4999: which lanes are shared or personal comes from config (lane-sharing.ts).
+export function subscription(lane: Lane, rules: LaneSharingRules = laneSharing()): "shared" | "personal" | null {
   if (lane.provider !== "claude") return null;
   if (lane.credential?.trim().startsWith("sk-ant-api")) return null;
-  if (SHARED.has(lane.lane_id)) return "shared";
-  if (lane.lane_id.startsWith("claude-personal@") ||
-      (lane.source === "multica" && !lane.lane_id.startsWith("claude-api@")) ||
+  if (rules.shared_lanes.includes(lane.lane_id)) return "shared";
+  const startsWith = (prefixes: string[]) => prefixes.some(prefix => lane.lane_id.startsWith(prefix));
+  if (startsWith(rules.personal_lane_prefixes) ||
+      (lane.source === "multica" && !startsWith(rules.api_lane_prefixes)) ||
       (lane.credential && isClaudePlanCredential(lane.credential.trim()))) return "personal";
   return null;
 }

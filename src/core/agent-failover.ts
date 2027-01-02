@@ -12,6 +12,10 @@ import { subscription } from "./lending.js";
 // actuator that applies it with PUT /api/agents/{id}/env is Pantheon
 // core-api's. Heimdall never writes to Multica.
 //
+// PANT-4999: the lane pick is chooseLane (lane-choice.ts) and the env comes
+// from a LaneActuator; MulticaAgentActuator is the default, so another host
+// can pass its own.
+//
 // The capability floor: a fallback must be at least the agent's min_level
 // (premium by default), resolved from config exactly as routing does
 // (levels.ts). A fallback whose level nothing binds is never assumed
@@ -31,6 +35,9 @@ import type { LaneRegistry, Lane } from "./lane-registry.js";
 import type { StateStore } from "./state-store.js";
 import type { LaneStatusValue } from "./status-model.js";
 import { isLevel, LEVELS, resolveLevel, type Level, type LevelPolicy } from "./routing/levels.js";
+import { chooseLane } from "./lane-choice.js";
+import type { LaneActuator } from "./actuation/lane-actuator.js";
+import { MulticaAgentActuator } from "./actuation/multica-agent-actuator.js";
 
 export interface AgentFailoverAgent {
   agent_id: string;
@@ -209,6 +216,7 @@ export function planAgentFailover(
   registry: LaneRegistry,
   store: StateStore,
   levelPolicy: LevelPolicy | null,
+  actuator: LaneActuator = new MulticaAgentActuator(config.lane_env),
 ): AgentFailoverPlan[] {
   const policy = levelPolicy ?? EMPTY_LEVEL_POLICY;
   return config.agents.map((agent) => {
@@ -216,7 +224,8 @@ export function planAgentFailover(
     const candidates = agent.lanes.map((laneId, index) =>
       assess(laneId, index === 0 ? "preferred" : "fallback", agent, registry, store, policy),
     );
-    const chosen = candidates.find((candidate) => candidate.eligible);
+    const pick = chooseLane({ lanes: candidates.map((c) => ({ lane_id: c.lane_id, available: c.eligible })) }).lane_id;
+    const chosen = candidates.find((candidate) => candidate.lane_id === pick);
     const preferredCandidate = candidates[0];
     if (!chosen) {
       const preferredLane = registry.get(preferred);
@@ -228,7 +237,7 @@ export function planAgentFailover(
         failed_over: false,
         held: true,
         reason: "no listed lane is eligible; staying on the preferred lane",
-        env: preferredLane && subscription(preferredLane) === "personal" ? {} : config.lane_env[preferred],
+        env: preferredLane && subscription(preferredLane) === "personal" ? {} : actuator.binding(preferred),
         candidates,
       };
     }
@@ -241,7 +250,7 @@ export function planAgentFailover(
       failed_over: failedOver,
       held: false,
       reason: failedOver ? `preferred lane ${preferred}: ${preferredCandidate.reason}` : "preferred lane is up",
-      env: config.lane_env[chosen.lane_id],
+      env: actuator.binding(chosen.lane_id),
       candidates,
     };
   });
@@ -249,23 +258,30 @@ export function planAgentFailover(
 
 /**
  * Logs each agent's lane change between successive plans, so a failover and
- * its swap-back both leave a line in the service log.
+ * its swap-back both leave a line in the service log. The line itself is
+ * the actuator's (MulticaAgentActuator by default).
  */
 export class FailoverTransitionLog {
   private readonly lastAssigned = new Map<string, string>();
+  private readonly actuator: LaneActuator;
 
-  constructor(private readonly log: (line: string) => void = (line) => console.log(line)) {}
+  constructor(log: ((line: string) => void) | LaneActuator = (line) => console.log(line)) {
+    this.actuator = typeof log === "function" ? new MulticaAgentActuator({}, log) : log;
+  }
 
   observe(plans: AgentFailoverPlan[]): void {
     for (const plan of plans) {
       const previous = this.lastAssigned.get(plan.agent_id);
       if (previous !== undefined && previous !== plan.assigned_lane) {
-        const label = plan.name ?? plan.agent_id;
-        this.log(
-          plan.failed_over
-            ? `agent-failover: ${label} ${previous} -> ${plan.assigned_lane} (${plan.reason})`
-            : `agent-failover: ${label} back to preferred lane ${plan.assigned_lane} (was ${previous})`,
-        );
+        void Promise.resolve(this.actuator.apply({
+          consumer_id: plan.agent_id,
+          consumer_name: plan.name,
+          preferred: plan.preferred_lane,
+          from: previous,
+          to: plan.assigned_lane,
+          wait_until: null,
+          reason: plan.reason,
+        })).catch((error) => console.error(`agent-failover: ${this.actuator.kind} actuator failed: ${error instanceof Error ? error.message : String(error)}`));
       }
       this.lastAssigned.set(plan.agent_id, plan.assigned_lane);
     }

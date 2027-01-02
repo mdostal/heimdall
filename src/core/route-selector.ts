@@ -831,7 +831,7 @@ export interface RouteRequest {
   work_class?: string;
   /** PANT-2324 — standard (default) or complex; picks Fable vs Opus under complexity_routing. */
   complexity?: Complexity;
-  /** PANT-2325 — the workspace/board this task belongs to (e.g. pantheon, firefly-events); recorded for the model-mix report. */
+  /** PANT-2325 — the workspace/board this task belongs to (e.g. pantheon, acme); recorded for the model-mix report. */
   workspace?: string;
   /** PANT-2956 — p0..p3; recorded on the ledger row. heimdall#136: sending it turns on the class policy (see usesClassPolicy). */
   priority?: Priority;

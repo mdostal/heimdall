@@ -4,6 +4,8 @@
 
 ### Changed
 
+- **Heimdall works without Multica or owner names (PANT-4999).** Which lanes are shared or personal now comes from `HEIMDALL_LANE_SHARING_JSON` / `HEIMDALL_LANE_SHARING_PATH` instead of lane names in the code, and by default no lane is shared: a deployment with shared lanes must list them in `shared_lanes`. The lane pick is a plain function, `chooseLane(lanes, usage, limits)`, that returns a lane or `wait_until`. Acting on it goes through the `LaneActuator` interface; agent failover uses `MulticaAgentActuator`, so `GET /agent-failover` and its log lines are unchanged. See `docs/configuration.md#lane-sharing-pant-4999`.
+
 - **Outcome attribution (heimdall#139).** HTTP, MCP and CLI route outcomes now store `dispatched_lane`, `agent`, and `pass`. Passive lane health is updated only when `dispatched_lane` exactly matches the chosen lane. Missing or mismatched lanes still record the outcome with `attributed: false`; legacy callers must now send the lane to feed health. Existing ledger outcomes default to unattributed. See [Auriga#283](https://github.com/mdostal/auriga/issues/283).
 
 ### Added
